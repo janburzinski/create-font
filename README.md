@@ -33,7 +33,7 @@ Edits are also kept in localStorage until the server confirms them, so nothing i
 
 ```sh
 bun install
-bunx wrangler d1 migrations apply inkform --local
+bunx wrangler d1 migrations apply create --local
 bun run dev                # vite + the worker in workerd, http://localhost:5173
 bun scripts/smoke.ts       # compile every glyph for every preset
 ```
