@@ -52,13 +52,3 @@ export function Icon(props: { name: keyof typeof P | string; size?: number; clas
   );
 }
 
-export function LogoMark() {
-  return (
-    <span class="brand-mark">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M6 19 12 5l6 14" />
-        <path d="M8.6 13.5h6.8" />
-      </svg>
-    </span>
-  );
-}

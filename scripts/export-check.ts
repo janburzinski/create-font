@@ -5,7 +5,7 @@ import { PRESETS } from "../src/constants/defaults";
 
 const out = "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode/";
 for (const preset of ["Geometric", "Broad nib", "Black"]) {
-  const doc = newDoc("Inkform " + preset, "template");
+  const doc = newDoc("Create " + preset, "template");
   Object.assign(doc.params, PRESETS.find((p) => p.name === preset)!.params);
   const buf = buildFont(doc);
   const font = parse(buf) as any;

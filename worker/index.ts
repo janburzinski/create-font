@@ -71,9 +71,9 @@ const fontSummary = (r: FontRow) => ({
 const versionSummary = (r: VersionRow) => ({ id: r.id, label: r.label, preview: r.preview, auto: !!r.auto, createdAt: r.created_at });
 
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
-  const key = req.headers.get("x-inkform-key") ?? "";
+  const key = req.headers.get("x-create-key") ?? "";
   if (!KEY_RE.test(key)) throw new HttpError(401, "Missing or invalid studio key");
-  const owner = await sha256("inkform:" + key);
+  const owner = await sha256("create:" + key);
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const method = req.method;
   const db = env.DB;

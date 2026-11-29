@@ -1,8 +1,8 @@
-# Inkform
+# create
 
 A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf).
 
-Live: https://inkform.janburzinski.workers.dev
+Live: https://create.janburzinski.workers.dev
 
 ## How it works
 

@@ -2,7 +2,7 @@ import { Match, Show, Switch, createEffect, on, onCleanup, onMount } from "solid
 import { route, navigate } from "./lib/router";
 import { closeFont, dismissToast, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
 import { historyOpen, setHistoryOpen, setSelectedChar } from "./lib/ui-state";
-import { TopBar } from "./components/TopBar";
+import { ChromeBar, TabBar } from "./components/TopBar";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { Library } from "./views/Library";
 import { DesignView } from "./views/DesignView";
@@ -49,7 +49,9 @@ export function App() {
 
   return (
     <div class="app">
-      <TopBar />
+      <ChromeBar />
+      <div class="surface">
+      <TabBar />
       <main class="main">
         <Switch>
           <Match when={route().name === "library"}>
@@ -87,6 +89,7 @@ export function App() {
           </Match>
         </Switch>
       </main>
+      </div>
       <Show when={historyOpen() && route().name === "font" && doc()}>
         <HistoryPanel />
       </Show>

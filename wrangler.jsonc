@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "inkform",
+  "name": "create",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
@@ -11,8 +11,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "inkform",
-      "database_id": "f1813827-c71b-4716-9491-a7c48460057b",
+      "database_name": "create",
+      "database_id": "2b597125-8659-427f-b2c8-2d0644a3fdf5",
       "migrations_dir": "migrations"
     }
   ]

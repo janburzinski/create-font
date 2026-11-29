@@ -1,6 +1,6 @@
 import type { FontDoc, FontRecord, FontSummary, VersionSummary } from "../types/font";
 
-const KEY_STORAGE = "inkform:key";
+const KEY_STORAGE = "create:key";
 
 function makeKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -10,10 +10,13 @@ function makeKey() {
 
 export function getKey(): string {
   let key = localStorage.getItem(KEY_STORAGE);
-  if (!key || !/^[a-z0-9]{24,64}$/.test(key)) {
-    key = makeKey();
-    localStorage.setItem(KEY_STORAGE, key);
+  if (!key) {
+    // carry over a library key from before the rename
+    key = localStorage.getItem("inkform:key");
+    if (key) localStorage.removeItem("inkform:key");
   }
+  if (!key || !/^[a-z0-9]{24,64}$/.test(key)) key = makeKey();
+  localStorage.setItem(KEY_STORAGE, key);
   return key;
 }
 
@@ -35,7 +38,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch("/api" + path, {
       ...init,
-      headers: { "content-type": "application/json", "x-inkform-key": getKey(), ...(init.headers ?? {}) },
+      headers: { "content-type": "application/json", "x-create-key": getKey(), ...(init.headers ?? {}) },
     });
   } catch {
     throw new ApiError(0, "You're offline. Changes stay on this device until the connection is back.");

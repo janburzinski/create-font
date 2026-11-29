@@ -61,7 +61,7 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
     unitsPerEm: m.upm,
     ascender: Math.max(m.ascender, m.capHeight + 120),
     descender: Math.min(m.descender, -1),
-    designer: "Made with Inkform",
+    designer: "Made with create",
     version: "1.0",
     italicAngle: -doc.params.slant,
     weightClass: Math.round(Math.max(100, Math.min(900, 100 + (doc.params.weight - 10) * 4.2)) / 100) * 100,
@@ -75,7 +75,7 @@ let currentFace: FontFace | null = null;
 
 /** Loads the compiled font into the page under a fresh family name. */
 export async function loadLiveFace(doc: FontDoc): Promise<string> {
-  const family = `inkform-live-${++faceCounter}`;
+  const family = `create-live-${++faceCounter}`;
   const buffer = buildFont(doc, family);
   const face = new FontFace(family, buffer);
   await face.load();

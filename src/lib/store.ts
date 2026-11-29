@@ -161,7 +161,7 @@ export function clearGlyph(char: string) {
 
 // ---- persistence ---------------------------------------------------------------
 
-const DRAFT = (id: string) => `inkform:draft:${id}`;
+const DRAFT = (id: string) => `create:draft:${id}`;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let faceTimer: ReturnType<typeof setTimeout> | undefined;

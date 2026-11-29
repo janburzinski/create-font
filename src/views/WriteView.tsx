@@ -35,7 +35,13 @@ export function WriteView(props: { doc: FontDoc }) {
     const c = char();
     queueMicrotask(() => {
       const cell = strip?.querySelector<HTMLElement>(`[data-char="${CSS.escape(c)}"]`);
-      cell?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      // scroll only the strip; scrollIntoView would also shift the clipped page around it
+      if (cell && strip) {
+        const left = cell.offsetLeft - strip.offsetLeft;
+        if (left < strip.scrollLeft || left + cell.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+          strip.scrollTo({ left: left - strip.clientWidth / 2 + cell.offsetWidth / 2, behavior: "smooth" });
+        }
+      }
     });
   });
 
@@ -96,7 +102,9 @@ export function WriteView(props: { doc: FontDoc }) {
           </div>
           <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} />
           <div class="editor-proof">
-            <svg viewBox={proof().vb} preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d={proof().d} /></svg>
+            <Show when={proof().d} fallback={<div class="help" style={{ height: "100%", display: "grid", "align-items": "center" }}>Letters you write show up here in a sample line.</div>}>
+              <svg viewBox={proof().vb} preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d={proof().d} /></svg>
+            </Show>
           </div>
         </div>
         <aside class="write-side">

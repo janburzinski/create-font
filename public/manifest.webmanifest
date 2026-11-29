@@ -1,11 +1,11 @@
 {
-  "name": "Inkform",
-  "short_name": "Inkform",
+  "name": "create",
+  "short_name": "create",
   "description": "Make your own fonts.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#14120b",
-  "theme_color": "#14120b",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
   "icons": [
     {
       "src": "/icon.svg",

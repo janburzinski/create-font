@@ -45,7 +45,8 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
       <Stage doc={props.doc} fontId={props.fontId} />
       <div class="controls">
         <div class="controls-top">
-          <span class="label">Presets</span>
+          <div class="ctl-group">
+          <span class="label">Preset</span>
           <div class="presets">
             <For each={PRESETS}>
               {(p) => (
@@ -58,7 +59,9 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
               <Icon name="sparkle" /> Surprise me
             </button>
           </div>
+          </div>
           <div style={{ flex: 1 }} />
+          <div class="ctl-group">
           <span class="label">Ends</span>
           <Segmented<Cap>
             label="Stroke ends"
@@ -66,6 +69,8 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
             onChange={(v) => setParam("cap", v)}
             options={[{ value: "round", label: "Round" }, { value: "flat", label: "Flat" }, { value: "square", label: "Square" }]}
           />
+          </div>
+          <div class="ctl-group">
           <span class="label">Corners</span>
           <Segmented<Join>
             label="Corners"
@@ -73,29 +78,38 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
             onChange={(v) => setParam("join", v)}
             options={[{ value: "round", label: "Round" }, { value: "miter", label: "Sharp" }, { value: "bevel", label: "Bevel" }]}
           />
+          </div>
         </div>
-        <div class="controls-grid">
-          <div class="group-title label">Pen</div>
-          <For each={STROKE_SPECS}>{slider}</For>
-          <div class="group-title label">Shape</div>
-          <For each={SHAPE_SPECS}>{slider}</For>
-          <div class="group-title label">Metrics</div>
-          <For each={METRIC_SPECS}>
-            {(m) => (
-              <RulerSlider
-                label={m.label}
-                value={props.doc.metrics[m.key]}
-                min={m.min}
-                max={m.max}
-                step={1}
-                def={DEFAULT_METRICS[m.key]}
-                onInput={(v) => setMetric(m.key, v, { transient: true })}
-                onCommit={commit}
-              />
-            )}
-          </For>
-          <div class="group-title label">Spacing</div>
-          <For each={SPACING_SPECS}>{slider}</For>
+        <div class="control-cards">
+          <section class="control-card">
+            <header><span class="card-title">Pen</span><span class="card-sub">How every stroke is drawn</span></header>
+            <For each={STROKE_SPECS}>{slider}</For>
+          </section>
+          <section class="control-card">
+            <header><span class="card-title">Shape</span><span class="card-sub">Proportions of the letters</span></header>
+            <For each={SHAPE_SPECS}>{slider}</For>
+          </section>
+          <section class="control-card">
+            <header><span class="card-title">Metrics</span><span class="card-sub">Where letters sit and reach</span></header>
+            <For each={METRIC_SPECS}>
+              {(m) => (
+                <RulerSlider
+                  label={m.label}
+                  value={props.doc.metrics[m.key]}
+                  min={m.min}
+                  max={m.max}
+                  step={1}
+                  def={DEFAULT_METRICS[m.key]}
+                  onInput={(v) => setMetric(m.key, v, { transient: true })}
+                  onCommit={commit}
+                />
+              )}
+            </For>
+          </section>
+          <section class="control-card">
+            <header><span class="card-title">Spacing</span><span class="card-sub">Room around and between letters</span></header>
+            <For each={SPACING_SPECS}>{slider}</For>
+          </section>
         </div>
       </div>
     </div>

@@ -54,7 +54,7 @@ export function Library() {
     try {
       await api.deleteFont(f.id);
       setFonts((l) => (l ?? []).filter((x) => x.id !== f.id));
-      localStorage.removeItem(`inkform:draft:${f.id}`);
+      localStorage.removeItem(`create:draft:${f.id}`);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not delete", "error");
@@ -66,10 +66,10 @@ export function Library() {
       <div class="library-inner">
         <div class="lib-hero">
           <div>
-            <h1>Your fonts</h1>
-            <p>Shape a typeface with parameters, edit every point, or write it by hand. Everything saves as you go, with a history to step back through.</p>
+            <h1>{fonts() == null ? "Fonts" : fonts()!.length === 0 ? "No fonts yet" : fonts()!.length === 1 ? "1 font" : `${fonts()!.length} fonts`}</h1>
+            <p>Shape a typeface with parameters, edit every point, or write it by hand.</p>
           </div>
-          <button class="btn btn-primary btn-lg" onClick={() => setNewOpen(true)}>
+          <button class="btn btn-primary" onClick={() => setNewOpen(true)}>
             <Icon name="plus" /> New font
           </button>
         </div>
@@ -82,7 +82,7 @@ export function Library() {
         <Show when={fonts()} fallback={<div class="center-fill" style={{ height: "200px" }}><div class="spinner" /></div>}>
           <div class="cards">
             <button class="card card-new" onClick={() => setNewOpen(true)}>
-              <Icon name="plus" size={22} />
+              <Icon name="plus" size={18} />
               <span>Start a new font</span>
             </button>
             <For each={fonts()!}>
