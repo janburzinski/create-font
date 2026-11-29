@@ -1,0 +1,143 @@
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import type { FontDoc } from "../types/font";
+import { CHARSET_GROUPS } from "../constants/charset";
+import { DEFAULT_PARAMS } from "../constants/defaults";
+import { contoursToD, layoutText } from "../lib/compile";
+import { hasTemplate } from "../lib/template";
+import { clearGlyph, commit, resetGlyph, setParam, undo } from "../lib/store";
+import { penOnly, selectedChar, setPenOnly, setSelectedChar } from "../lib/ui-state";
+import { GlyphEditor } from "../components/GlyphEditor";
+import { GlyphSvg } from "../components/GlyphTile";
+import { RulerSlider } from "../components/ui/RulerSlider";
+import { Segmented } from "../components/ui/Segmented";
+import { Icon } from "../components/ui/Icon";
+
+type GroupId = (typeof CHARSET_GROUPS)[number]["id"];
+
+export function WriteView(props: { doc: FontDoc }) {
+  const [group, setGroup] = createSignal<GroupId>(/[A-Z]/.test(selectedChar()) ? "upper" : /[0-9]/.test(selectedChar()) ? "digits" : "lower");
+  const [ghost, setGhost] = createSignal(true);
+  const chars = createMemo(() => [...(CHARSET_GROUPS.find((g) => g.id === group())?.chars ?? [])] as string[]);
+  const char = () => (chars().includes(selectedChar()) ? selectedChar() : chars()[0]);
+  const isHand = (c: string) => props.doc.glyphs[c]?.mode === "custom" && props.doc.glyphs[c]?.source === "hand";
+  const done = createMemo(() => chars().filter(isHand).length);
+  const g = () => props.doc.glyphs[char()];
+
+  const step = (dir: 1 | -1) => {
+    const list = chars();
+    const i = list.indexOf(char());
+    const next = list[(i + dir + list.length) % list.length];
+    setSelectedChar(next);
+  };
+
+  let strip!: HTMLDivElement;
+  createEffect(() => {
+    const c = char();
+    queueMicrotask(() => {
+      const cell = strip?.querySelector<HTMLElement>(`[data-char="${CSS.escape(c)}"]`);
+      cell?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    });
+  });
+
+  onMount(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey) return;
+      if (e.key === "ArrowRight" || e.key === "Tab" && !e.shiftKey) { e.preventDefault(); step(1); }
+      else if (e.key === "ArrowLeft" || e.key === "Tab" && e.shiftKey) { e.preventDefault(); step(-1); }
+    };
+    window.addEventListener("keydown", kd);
+    onCleanup(() => window.removeEventListener("keydown", kd));
+  });
+
+  const proofText = () => {
+    const sample = group() === "upper" ? "HAMBURGEFONTSIV" : group() === "digits" ? "0123456789" : group() === "punct" ? "Hi! What? (yes), no; ok." : group() === "extra" ? "Grüße aus Köln" : "handgloves quickly";
+    return sample;
+  };
+  const proof = createMemo(() => {
+    const { items, width } = layoutText(props.doc, proofText());
+    const m = props.doc.metrics;
+    let d = "";
+    for (const it of items) if (it.glyph) d += contoursToD(it.glyph.contours, it.x + it.glyph.dx, 0);
+    return { d, vb: `-40 ${-m.ascender - 40} ${width + 80} ${m.ascender - m.descender + 80}` };
+  });
+
+  return (
+    <div class="write">
+      <div class="write-head">
+        <Segmented<GroupId>
+          label="Character set"
+          value={group()}
+          onChange={(v) => {
+            setGroup(v);
+            setSelectedChar(CHARSET_GROUPS.find((x) => x.id === v)!.chars[0]);
+          }}
+          options={CHARSET_GROUPS.map((x) => ({ value: x.id, label: x.label }))}
+        />
+        <div style={{ flex: 1 }} />
+        <span class="mono faint">{done()}/{chars().length} written</span>
+        <div class="progress" style={{ width: "90px" }}><i style={{ width: `${(done() / chars().length) * 100}%` }} /></div>
+      </div>
+
+      <div class="write-body">
+        <div class="write-pad">
+          <div class="editor-toolbar">
+            <button class="btn btn-icon" aria-label="Previous letter" onClick={() => step(-1)}><Icon name="left" /></button>
+            <div class="write-char" aria-live="polite">{char()}</div>
+            <button class="btn btn-icon" aria-label="Next letter" onClick={() => step(1)}><Icon name="right" /></button>
+            <div style={{ flex: 1 }} />
+            <button class="btn btn-sm" onClick={undo} title="Undo the last stroke"><Icon name="undo" /> Undo</button>
+            <button class="btn btn-sm" onClick={() => clearGlyph(char())} disabled={!g()?.paths.length && g()?.mode === "custom"}><Icon name="trash" /> Clear</button>
+            <Show when={hasTemplate(char()) && g()?.mode !== "template"}>
+              <button class="btn btn-sm hide-sm" onClick={() => resetGlyph(char())} title="Go back to the built-in letter"><Icon name="reset" /> Template</button>
+            </Show>
+            <button class="btn btn-sm hide-sm" aria-pressed={ghost()} onClick={() => setGhost(!ghost())} title="Show a faint letter to trace">Guide</button>
+            <button class="btn btn-primary btn-sm" onClick={() => step(1)}>Next <Icon name="right" /></button>
+          </div>
+          <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} />
+          <div class="editor-proof">
+            <svg viewBox={proof().vb} preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d={proof().d} /></svg>
+          </div>
+        </div>
+        <aside class="write-side">
+          <div class="insp-sec">
+            <div class="label">Pen</div>
+            <RulerSlider label="Weight" value={props.doc.params.weight} min={8} max={240} step={1} def={DEFAULT_PARAMS.weight}
+              onInput={(v) => setParam("weight", v, { transient: true })} onCommit={commit} />
+            <RulerSlider label="Pressure" value={props.doc.params.pressure} min={0} max={1} step={0.01} def={DEFAULT_PARAMS.pressure}
+              hint="How much Apple Pencil pressure changes the width" onInput={(v) => setParam("pressure", v, { transient: true })} onCommit={commit} />
+            <RulerSlider label="Contrast" value={props.doc.params.contrast} min={0} max={1} step={0.01} def={0}
+              onInput={(v) => setParam("contrast", v, { transient: true })} onCommit={commit} />
+          </div>
+          <div class="insp-sec">
+            <div class="label">Input</div>
+            <div class="insp-row">
+              <span>{penOnly() ? "Pencil draws, fingers pan" : "Any touch draws"}</span>
+              <button class="btn btn-sm" aria-pressed={penOnly()} onClick={() => setPenOnly(!penOnly())}>Pencil only</button>
+            </div>
+          </div>
+          <div class="help">
+            <p>Write between the blue lines: the baseline is where letters sit, x-height is the top of letters like “x”.</p>
+            <p>The first stroke on a template letter replaces it. Every stroke becomes editable points in Glyphs.</p>
+            <p><span class="kbd">←</span> <span class="kbd">→</span> move between letters · <span class="kbd">⌘Z</span> undoes a stroke.</p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="strip">
+        <div class="strip-row" role="list" ref={strip}>
+          <For each={chars()}>
+            {(c) => (
+              <button class="strip-cell" role="listitem" data-char={c} aria-current={char() === c} aria-label={`Write ${c}`} onClick={() => setSelectedChar(c)}>
+                <Show when={props.doc.glyphs[c]} fallback={<span>{c}</span>}>
+                  <GlyphSvg doc={props.doc} char={c} pad={40} />
+                </Show>
+                <Show when={isHand(c)}><span class="done" /></Show>
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+    </div>
+  );
+}

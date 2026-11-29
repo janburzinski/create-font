@@ -1,0 +1,46 @@
+# Inkform
+
+A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf).
+
+Live: https://inkform.janburzinski.workers.dev
+
+## How it works
+
+Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellipse (round at zero contrast, a flat nib at full contrast), so one set of parameters (weight, contrast, pen angle, width, slant, roundness, wobble, metrics, spacing) reshapes the whole font at once.
+
+- `src/lib/template.ts`: the 97 built-in skeletons, written in a small path language that refers to metrics (`x`, `c`, `a`, `d`) and pen size (`h`).
+- `src/lib/stroke.ts`: expands skeletons into ink with the elliptical pen, then `compile.ts` merges everything with a Clipper union.
+- `src/lib/fit.ts`: turns handwriting (with Apple Pencil pressure) into editable Bézier skeletons, and fits outlines for "Expand to outline".
+- `src/lib/otf.ts`: builds the OpenType file with opentype.js and loads it live via `FontFace` for the Test view.
+- `worker/index.ts`: a Cloudflare Worker API over D1 for fonts and versions.
+
+## Workspaces
+
+- **Design**: a construction drawing of a sample word. Drag points, drag the blue metric lines, or use the sliders and presets.
+- **Glyphs**: point editor with Select (V), Pen (P), Draw (D) and Erase (E), a per-point pen width, corner/smooth handles, sidebearings and Expand to outline.
+- **Write**: a big writing pad per letter. Once a pencil is used, fingers pan and zoom instead of drawing, and touches while the pencil draws are ignored.
+- **Test**: type with the real compiled font, see a waterfall and the character set, and download the .otf.
+
+Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an automatic one is taken every 10 minutes of editing and before every restore.
+
+## Sync
+
+There are no accounts. Each browser gets a random studio key (stored in localStorage) that owns its fonts. Open **Sync devices** on the library page and paste the same key on the iPad to share a library. Treat the key like a password.
+
+Edits are also kept in localStorage until the server confirms them, so nothing is lost offline.
+
+## Develop
+
+```sh
+bun install
+bunx wrangler d1 migrations apply inkform --local
+bun run dev                # vite + the worker in workerd, http://localhost:5173
+bun scripts/smoke.ts       # compile every glyph for every preset
+```
+
+## Deploy
+
+```sh
+bun run db:migrate:remote
+bun run deploy             # vite build && wrangler deploy
+```

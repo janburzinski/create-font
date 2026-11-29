@@ -1,0 +1,292 @@
+import type { GlyphPath, Metrics, Params, PathNode } from "../types/font";
+import { uid } from "./id";
+
+/**
+ * Skeleton templates. Every glyph is drawn as centre lines that the stroker
+ * expands with the pen. Coordinates are font units, y up, and use:
+ * w glyph width, x x-height, c cap height, a ascender, d descender,
+ * o overshoot, h half the pen weight, t the inset a terminal needs.
+ *
+ * Commands: M x y, L x y, C x1 y1 x2 y2 x y, Z,
+ * A cx cy rx ry fromDeg toDeg (elliptical arc, joins the current point),
+ * E cx cy rx ry (closed ellipse), D cx cy r (filled dot).
+ * Expressions must not contain spaces.
+ */
+export interface GlyphSpec {
+  w: number;
+  v?: Record<string, string>;
+  p: string[];
+  /** composite: base glyph plus marks */
+  ref?: string;
+  marks?: "dieresis-lc" | "dieresis-uc";
+}
+
+const R = "(x/2-h+o)/2";
+
+export const TEMPLATES: Record<string, GlyphSpec> = {
+  a: { w: 380, p: ["E w/2 x/2 w/2 x/2-h+o", "M w x-t L w t"] },
+  b: { w: 380, p: ["M 0 a-t L 0 t", "E w/2 x/2 w/2 x/2-h+o"] },
+  c: { w: 360, p: ["A w/2 x/2 w/2 x/2-h+o 48 312"] },
+  d: { w: 380, p: ["E w/2 x/2 w/2 x/2-h+o", "M w a-t L w t"] },
+  e: { w: 380, p: ["M 0 x/2 L w x/2 A w/2 x/2 w/2 x/2-h+o 0 318"] },
+  f: { w: 230, v: { r: "100" }, p: ["M 80 t L 80 a-h-r A 80+r a-h-r r r 180 55", "M 0 x-h L 210 x-h"] },
+  g: { w: 380, v: { r: "x*0.3" }, p: ["E w/2 x/2 w/2 x/2-h+o", "M w x-t L w d+h+r A w/2 d+h+r w/2 r-o 0 -158"] },
+  h: { w: 360, v: { r: "w*0.45" }, p: ["M 0 a-t L 0 t", "M 0 x-h-r A w/2 x-h-r w/2 r+o 180 0 L w t"] },
+  i: { w: 0, p: ["M 0 x-t L 0 t", "D 0 x+100+h h*1.15"] },
+  j: { w: 150, v: { r: "110" }, p: ["M w x-t L w d+h+r A w-r d+h+r r r 0 -165", "D w x+100+h h*1.15"] },
+  k: { w: 360, p: ["M 0 a-t L 0 t", "M w*0.96 x-t L 0 x*0.3", "M w*0.32 x*0.52 L w t"] },
+  l: { w: 0, p: ["M 0 a-t L 0 t"] },
+  m: { w: 600, v: { r: "w*0.24" }, p: ["M 0 x-t L 0 t", "M 0 x-h-r A w/4 x-h-r w/4 r+o 180 0 L w/2 t", "M w/2 x-h-r A w*0.75 x-h-r w/4 r+o 180 0 L w t"] },
+  n: { w: 360, v: { r: "w*0.45" }, p: ["M 0 x-t L 0 t", "M 0 x-h-r A w/2 x-h-r w/2 r+o 180 0 L w t"] },
+  o: { w: 400, p: ["E w/2 x/2 w/2 x/2-h+o"] },
+  p: { w: 380, p: ["M 0 x-t L 0 d+t", "E w/2 x/2 w/2 x/2-h+o"] },
+  q: { w: 380, p: ["E w/2 x/2 w/2 x/2-h+o", "M w x-t L w d+t"] },
+  r: { w: 230, v: { r: "w*0.6" }, p: ["M 0 x-t L 0 t", "M 0 x-h-r A r x-h-r r r+o 180 62"] },
+  s: { w: 320, v: { R }, p: ["A w/2 x/2+R w/2 R 28 270 A w/2 x/2-R w/2 R 90 -152"] },
+  t: { w: 220, v: { r: "90" }, p: ["M 80 x+170 L 80 h+r A 80+r h+r r r+o 180 290", "M 0 x-h L 210 x-h"] },
+  u: { w: 360, v: { r: "w*0.45" }, p: ["M 0 x-t L 0 h+r A w/2 h+r w/2 r+o 180 360", "M w x-t L w t"] },
+  v: { w: 400, p: ["M 0 x-t L w/2 h*0.5 L w x-t"] },
+  w: { w: 620, p: ["M 0 x-t L w*0.25 h*0.5 L w/2 x*0.82 L w*0.75 h*0.5 L w x-t"] },
+  x: { w: 380, p: ["M 0 x-t L w t", "M w x-t L 0 t"] },
+  y: { w: 400, p: ["M w x-t L w*0.12 d+t", "M 0 x-t L w*0.4 h*0.4"] },
+  z: { w: 340, p: ["M 0 x-h L w x-h L 0 h L w h"] },
+
+  A: { w: 560, p: ["M 0 t L w/2 c-h*0.5 L w t", "M w*0.17 c*0.3 L w*0.83 c*0.3"] },
+  B: { w: 440, v: { m: "c*0.54", r1: "(c-h-m)/2", r2: "(m-h)/2" }, p: ["M 0 m L 0 c-h L w*0.88-r1 c-h A w*0.88-r1 c-h-r1 r1 r1 90 -90 L 0 m", "M 0 m L 0 h L w-r2 h A w-r2 h+r2 r2 r2 -90 90 L 0 m"] },
+  C: { w: 580, p: ["A w/2 c/2 w/2 c/2-h+o 46 314"] },
+  D: { w: 540, v: { r: "(c-2*h)*0.46" }, p: ["M 0 h L 0 c-h L w-r c-h A w-r c-h-r r r 90 0 L w h+r A w-r h+r r r 0 -90 Z"] },
+  E: { w: 440, p: ["M w c-h L 0 c-h L 0 h L w h", "M 0 c*0.51 L w*0.86 c*0.51"] },
+  F: { w: 430, p: ["M w c-h L 0 c-h L 0 t", "M 0 c*0.5 L w*0.84 c*0.5"] },
+  G: { w: 600, p: ["A w/2 c/2 w/2 c/2-h+o 46 360 L w*0.56 c/2"] },
+  H: { w: 500, p: ["M 0 c-t L 0 t", "M w c-t L w t", "M 0 c*0.5 L w c*0.5"] },
+  I: { w: 0, p: ["M 0 c-t L 0 t"] },
+  J: { w: 360, v: { r: "w/2" }, p: ["M w c-t L w h+r A w/2 h+r w/2 r+o 0 -172"] },
+  K: { w: 480, p: ["M 0 c-t L 0 t", "M w c-t L 0 c*0.36", "M w*0.3 c*0.56 L w t"] },
+  L: { w: 400, p: ["M 0 c-t L 0 h L w h"] },
+  M: { w: 640, p: ["M 0 t L 0 c-h L w/2 c*0.22 L w c-h L w t"] },
+  N: { w: 520, p: ["M 0 t L 0 c-h L w h L w c-t"] },
+  O: { w: 660, p: ["E w/2 c/2 w/2 c/2-h+o"] },
+  P: { w: 440, v: { r: "(c-h-c*0.42)/2" }, p: ["M 0 t L 0 c-h L w-r c-h A w-r c-h-r r r 90 -90 L 0 c-h-2*r"] },
+  Q: { w: 660, p: ["E w/2 c/2 w/2 c/2-h+o", "M w*0.6 c*0.24 L w+20 -40"] },
+  R: { w: 450, v: { r: "(c-h-c*0.42)/2" }, p: ["M 0 t L 0 c-h L w-r c-h A w-r c-h-r r r 90 -90 L 0 c-h-2*r", "M w*0.42 c*0.42 L w t"] },
+  S: { w: 480, v: { R: "(c/2-h+o)/2" }, p: ["A w/2 c/2+R w*0.46 R 32 270 A w/2 c/2-R w/2 R 90 -148"] },
+  T: { w: 520, p: ["M 0 c-h L w c-h", "M w/2 c-h L w/2 t"] },
+  U: { w: 520, v: { r: "w/2" }, p: ["M 0 c-t L 0 h+r A w/2 h+r w/2 r+o 180 360 L w c-t"] },
+  V: { w: 560, p: ["M 0 c-t L w/2 h*0.5 L w c-t"] },
+  W: { w: 840, p: ["M 0 c-t L w*0.24 h*0.5 L w/2 c-h L w*0.76 h*0.5 L w c-t"] },
+  X: { w: 520, p: ["M 0 c-t L w t", "M w c-t L 0 t"] },
+  Y: { w: 540, p: ["M 0 c-t L w/2 c*0.45 L w c-t", "M w/2 c*0.45 L w/2 t"] },
+  Z: { w: 480, p: ["M 0 c-h L w c-h L 0 h L w h"] },
+
+  "0": { w: 440, p: ["E w/2 c/2 w/2 c/2-h+o"] },
+  "1": { w: 200, p: ["M w*0.05 c*0.78 L w c-h L w t"] },
+  "2": { w: 440, v: { r: "w*0.46" }, p: ["A w/2 c-h-r w/2 r+o 158 -28 L 0 h L w h"] },
+  "3": { w: 420, v: { r1: "(c-2*h)*0.23", r2: "(c-2*h)*0.27" }, p: ["A w/2 c-h-r1 w*0.44 r1+o 150 -90 A w/2 h+r2 w/2 r2+o 90 -150"] },
+  "4": { w: 460, p: ["M w*0.74 t L w*0.74 c-h L 0 c*0.3 L w c*0.3"] },
+  "5": { w: 430, v: { r: "c*0.31" }, p: ["M w*0.92 c-h L w*0.1 c-h L w*0.04 c*0.56 A w/2 h+r w/2 r+o 145 -150"] },
+  "6": { w: 440, v: { r: "c*0.31" }, p: ["E w/2 h+r w/2 r+o", "M 0 h+r C 0 c*0.78 w*0.3 c-h w*0.82 c-h"] },
+  "7": { w: 440, p: ["M 0 c-h L w c-h L w*0.3 t"] },
+  "8": { w: 440, v: { r1: "(c-2*h)*0.23", r2: "(c-2*h)*0.27" }, p: ["E w/2 c-h-r1 w*0.42 r1+o", "E w/2 h+r2 w/2 r2+o"] },
+  "9": { w: 440, v: { r: "c*0.31" }, p: ["E w/2 c-h-r w/2 r+o", "M w c-h-r C w c*0.22 w*0.7 h w*0.18 h"] },
+
+  ".": { w: 0, p: ["D 0 h*1.2 h*1.2"] },
+  ",": { w: 0, p: ["D 0 h*1.2 h*1.2", "M h*0.3 h*1.2 L -h*0.7 -130"] },
+  ":": { w: 0, p: ["D 0 h*1.2 h*1.2", "D 0 x-h*1.2 h*1.2"] },
+  ";": { w: 0, p: ["D 0 x-h*1.2 h*1.2", "D 0 h*1.2 h*1.2", "M h*0.3 h*1.2 L -h*0.7 -130"] },
+  "!": { w: 0, p: ["M 0 c-t L 0 c*0.3", "D 0 h*1.2 h*1.2"] },
+  "?": { w: 380, v: { r: "c*0.21" }, p: ["A w/2 c-h-r w/2 r+o 160 -90 L w/2 c*0.28", "D w/2 h*1.2 h*1.2"] },
+  "'": { w: 0, p: ["M 0 c-t L 0 c*0.7"] },
+  '"': { w: 150, p: ["M 0 c-t L 0 c*0.7", "M w c-t L w c*0.7"] },
+  "-": { w: 240, p: ["M 0 x*0.5 L w x*0.5"] },
+  "–": { w: 480, p: ["M 0 x*0.5 L w x*0.5"] },
+  "(": { w: 150, p: ["M w a-t C -w*0.15 a*0.6 -w*0.15 d*0.45 w d+t"] },
+  ")": { w: 150, p: ["M 0 a-t C w*1.15 a*0.6 w*1.15 d*0.45 0 d+t"] },
+  "[": { w: 140, p: ["M w a-h L 0 a-h L 0 d+h L w d+h"] },
+  "]": { w: 140, p: ["M 0 a-h L w a-h L w d+h L 0 d+h"] },
+  "/": { w: 320, p: ["M 0 d+t L w a-t"] },
+  "\\": { w: 320, p: ["M 0 a-t L w d+t"] },
+  "&": { w: 520, p: ["M w t L w*0.16 c*0.64 C 0 c*0.82 w*0.12 c-h w*0.36 c-h C w*0.62 c-h w*0.7 c*0.8 w*0.5 c*0.66 L w*0.12 c*0.36 C -w*0.04 c*0.2 w*0.08 h w*0.38 h C w*0.64 h w*0.84 c*0.2 w*0.92 c*0.4"] },
+  "#": { w: 480, p: ["M w*0.36 c-t L w*0.22 t", "M w*0.78 c-t L w*0.64 t", "M 0 c*0.64 L w c*0.64", "M 0 c*0.34 L w c*0.34"] },
+  "%": { w: 600, p: ["E w*0.18 c*0.76 w*0.16 c*0.2", "E w*0.82 c*0.24 w*0.16 c*0.2", "M w*0.08 t L w*0.92 c-t"] },
+  "+": { w: 420, v: { m: "c*0.38" }, p: ["M 0 m L w m", "M w/2 m-w/2 L w/2 m+w/2"] },
+  "=": { w: 420, v: { m: "c*0.38" }, p: ["M 0 m+80 L w m+80", "M 0 m-80 L w m-80"] },
+  "*": { w: 340, v: { m: "c*0.72", r: "w/2" }, p: ["M w/2 m+r L w/2 m-r", "M w/2-r*0.87 m+r*0.5 L w/2+r*0.87 m-r*0.5", "M w/2-r*0.87 m-r*0.5 L w/2+r*0.87 m+r*0.5"] },
+  _: { w: 480, p: ["M 0 d*0.5 L w d*0.5"] },
+  "<": { w: 380, v: { m: "c*0.38" }, p: ["M w m+w*0.55 L 0 m L w m-w*0.55"] },
+  ">": { w: 380, v: { m: "c*0.38" }, p: ["M 0 m+w*0.55 L w m L 0 m-w*0.55"] },
+  "@": { w: 760, v: { r: "x*0.32" }, p: ["E w*0.48 c*0.38 w*0.14 r", "M w*0.62 c*0.38+r L w*0.62 c*0.24 C w*0.62 c*0.08 w*0.92 c*0.08 w*0.94 c*0.36 C w*0.98 c*0.8 w*0.68 c-h w*0.46 c-h C w*0.14 c-h 0 c*0.66 0 c*0.4 C 0 c*0.1 w*0.2 -h*2 w*0.5 -h*2 C w*0.64 -h*2 w*0.74 -h w*0.8 h*0.5"] },
+  $: { w: 480, v: { R: "(c/2-h+o)/2" }, p: ["A w/2 c/2+R w*0.46 R 32 270 A w/2 c/2-R w/2 R 90 -148", "M w/2 c+70 L w/2 -70"] },
+  "€": { w: 560, p: ["A w*0.56 c/2 w*0.48 c/2-h+o 46 314", "M 0 c*0.58 L w*0.66 c*0.58", "M 0 c*0.4 L w*0.6 c*0.4"] },
+
+  ä: { w: 0, p: [], ref: "a", marks: "dieresis-lc" },
+  ö: { w: 0, p: [], ref: "o", marks: "dieresis-lc" },
+  ü: { w: 0, p: [], ref: "u", marks: "dieresis-lc" },
+  Ä: { w: 0, p: [], ref: "A", marks: "dieresis-uc" },
+  Ö: { w: 0, p: [], ref: "O", marks: "dieresis-uc" },
+  Ü: { w: 0, p: [], ref: "U", marks: "dieresis-uc" },
+  ß: { w: 420, v: { r: "(c-h)*0.25" }, p: ["M 0 t L 0 c-r A w*0.42 c-r w*0.42 r+o 180 -90 A w*0.47 h+r w*0.47 r+o 90 -150"] },
+};
+
+const VAR_NAMES = ["w", "x", "c", "a", "d", "o", "h", "t"] as const;
+const exprCache = new Map<string, (...args: number[]) => number>();
+
+function compileExpr(expr: string, extra: string[]): (...args: number[]) => number {
+  const key = extra.join(",") + "|" + expr;
+  let fn = exprCache.get(key);
+  if (!fn) {
+    // template strings are static and authored here, never user input
+    fn = new Function(...VAR_NAMES, ...extra, `return (${expr});`) as (...args: number[]) => number;
+    exprCache.set(key, fn);
+  }
+  return fn;
+}
+
+export interface TemplateEnv {
+  metrics: Metrics;
+  params: Params;
+}
+
+const isCommand = (tok: string) => /^[MLCZAED]$/.test(tok);
+
+function roundnessFactor(roundness: number) {
+  // 0.5 is a true ellipse, 0 pinches the curves, 1 pushes them toward a square
+  return roundness <= 0.5 ? 0.62 + (roundness / 0.5) * 0.38 : 1 + ((roundness - 0.5) / 0.5) * 0.66;
+}
+
+/** Adds an elliptical arc to the node list, as cubic segments of at most 90 degrees. */
+export function appendArc(nodes: PathNode[], cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, rf: number) {
+  const rad = Math.PI / 180;
+  const sweep = a1 - a0;
+  const n = Math.max(1, Math.ceil(Math.abs(sweep) / 90 - 1e-6));
+  const step = (sweep / n) * rad;
+  const k = (4 / 3) * Math.tan(step / 4) * rf;
+  const pt = (a: number) => [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as const;
+  const der = (a: number) => [-rx * Math.sin(a), ry * Math.cos(a)] as const;
+  const start = pt(a0 * rad);
+  const last = nodes[nodes.length - 1];
+  if (!last || Math.hypot(last.x - start[0], last.y - start[1]) > 0.5) {
+    nodes.push({ x: start[0], y: start[1] });
+  }
+  for (let i = 0; i < n; i++) {
+    const s = a0 * rad + step * i;
+    const e = s + step;
+    const p1 = pt(e);
+    const d0 = der(s);
+    const d1 = der(e);
+    const prev = nodes[nodes.length - 1];
+    prev.ho = [k * d0[0], k * d0[1]];
+    nodes.push({ x: p1[0], y: p1[1], hi: [-k * d1[0], -k * d1[1]] });
+  }
+}
+
+function closeNodes(nodes: PathNode[]) {
+  if (nodes.length > 2) {
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 0.5) {
+      if (last.hi) first.hi = last.hi;
+      nodes.pop();
+    }
+  }
+}
+
+export function evalSpec(spec: GlyphSpec, env: TemplateEnv): GlyphPath[] {
+  const { metrics: m, params: p } = env;
+  const h = p.weight / 2;
+  const t = p.cap === "flat" ? 0 : h;
+  const base: Record<string, number> = {
+    w: spec.w,
+    x: m.xHeight,
+    c: m.capHeight,
+    a: m.ascender,
+    d: m.descender,
+    o: p.overshoot,
+    h,
+    t,
+  };
+  const extraNames = Object.keys(spec.v ?? {});
+  const extraVals: number[] = [];
+  const baseVals = VAR_NAMES.map((n) => base[n]);
+  for (const name of extraNames) {
+    const fn = compileExpr(spec.v![name], extraNames.slice(0, extraVals.length));
+    extraVals.push(fn(...baseVals, ...extraVals));
+  }
+  const evaluate = (tok: string) => {
+    const n = Number(tok);
+    if (Number.isFinite(n)) return n;
+    return compileExpr(tok, extraNames)(...baseVals, ...extraVals);
+  };
+  const rf = roundnessFactor(p.roundness);
+  const out: GlyphPath[] = [];
+
+  for (const src of spec.p) {
+    const toks = src.trim().split(/\s+/);
+    let nodes: PathNode[] = [];
+    let closed = false;
+    let kind: GlyphPath["kind"] = "stroke";
+    const flush = () => {
+      if (nodes.length >= 2 || (nodes.length === 1 && kind === "stroke")) {
+        out.push({ id: uid(), kind, closed, nodes });
+      }
+      nodes = [];
+      closed = false;
+      kind = "stroke";
+    };
+    let i = 0;
+    const num = () => evaluate(toks[i++]);
+    while (i < toks.length) {
+      const cmd = toks[i++];
+      if (!isCommand(cmd)) throw new Error(`Bad template token "${cmd}" in "${src}"`);
+      switch (cmd) {
+        case "M":
+          flush();
+          nodes.push({ x: num(), y: num() });
+          break;
+        case "L":
+          nodes.push({ x: num(), y: num() });
+          break;
+        case "C": {
+          const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num();
+          const prev = nodes[nodes.length - 1];
+          prev.ho = [x1 - prev.x, y1 - prev.y];
+          nodes.push({ x, y, hi: [x2 - x, y2 - y] });
+          break;
+        }
+        case "A": {
+          const cx = num(), cy = num(), rx = num(), ry = num(), a0 = num(), a1 = num();
+          appendArc(nodes, cx, cy, rx, ry, a0, a1, rf);
+          break;
+        }
+        case "E": {
+          flush();
+          const cx = num(), cy = num(), rx = num(), ry = num();
+          appendArc(nodes, cx, cy, rx, ry, 90, 450, rf);
+          closeNodes(nodes);
+          closed = true;
+          flush();
+          break;
+        }
+        case "D": {
+          flush();
+          const cx = num(), cy = num(), r = num();
+          appendArc(nodes, cx, cy, r, r, 90, 450, 1);
+          closeNodes(nodes);
+          closed = true;
+          kind = "fill";
+          flush();
+          break;
+        }
+        case "Z":
+          closeNodes(nodes);
+          closed = true;
+          break;
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
+export function hasTemplate(char: string) {
+  return char in TEMPLATES;
+}

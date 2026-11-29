@@ -1,0 +1,203 @@
+interface Env {
+  DB: D1Database;
+}
+
+const MAX_BODY = 4 * 1024 * 1024;
+const KEY_RE = /^[a-z0-9]{24,64}$/;
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return [...bytes].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+}
+
+async function readBody<T>(req: Request): Promise<T> {
+  const len = Number(req.headers.get("content-length") ?? 0);
+  if (len > MAX_BODY) throw new HttpError(413, "Font is too large to save");
+  const text = await req.text();
+  if (text.length > MAX_BODY) throw new HttpError(413, "Font is too large to save");
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new HttpError(400, "Invalid JSON");
+  }
+}
+
+interface SaveBody {
+  name?: string;
+  doc?: unknown;
+  preview?: string | null;
+  glyphCount?: number;
+  label?: string;
+  auto?: boolean;
+}
+
+function cleanName(name: unknown, fallback = "Untitled") {
+  return typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : fallback;
+}
+
+function cleanPreview(p: unknown) {
+  return typeof p === "string" ? p.slice(0, 200_000) : null;
+}
+
+type FontRow = { id: string; name: string; preview: string | null; glyph_count: number; created_at: number; updated_at: number; doc?: string };
+type VersionRow = { id: string; label: string; preview: string | null; auto: number; created_at: number; doc?: string };
+
+const fontSummary = (r: FontRow) => ({
+  id: r.id,
+  name: r.name,
+  preview: r.preview,
+  glyphCount: r.glyph_count,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+const versionSummary = (r: VersionRow) => ({ id: r.id, label: r.label, preview: r.preview, auto: !!r.auto, createdAt: r.created_at });
+
+async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
+  const key = req.headers.get("x-inkform-key") ?? "";
+  if (!KEY_RE.test(key)) throw new HttpError(401, "Missing or invalid studio key");
+  const owner = await sha256("inkform:" + key);
+  const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  const method = req.method;
+  const db = env.DB;
+
+  const loadFont = async (id: string) => {
+    const row = await db.prepare("SELECT * FROM fonts WHERE id = ? AND owner = ?").bind(id, owner).first<FontRow>();
+    if (!row) throw new HttpError(404, "Font not found");
+    return row;
+  };
+
+  // /api/fonts
+  if (parts[0] === "fonts" && parts.length === 1) {
+    if (method === "GET") {
+      const { results } = await db
+        .prepare("SELECT id, name, preview, glyph_count, created_at, updated_at FROM fonts WHERE owner = ? ORDER BY updated_at DESC LIMIT 200")
+        .bind(owner)
+        .all<FontRow>();
+      return json(results.map(fontSummary));
+    }
+    if (method === "POST") {
+      const body = await readBody<SaveBody>(req);
+      if (!body.doc || typeof body.doc !== "object") throw new HttpError(400, "doc is required");
+      const id = newId();
+      const now = Date.now();
+      const name = cleanName(body.name);
+      await db
+        .prepare("INSERT INTO fonts (id, owner, name, doc, preview, glyph_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, owner, name, JSON.stringify(body.doc), cleanPreview(body.preview), Number(body.glyphCount) || 0, now, now)
+        .run();
+      return json({ id, name, preview: cleanPreview(body.preview), glyphCount: Number(body.glyphCount) || 0, createdAt: now, updatedAt: now }, 201);
+    }
+  }
+
+  // /api/fonts/:id
+  if (parts[0] === "fonts" && parts.length === 2) {
+    const id = parts[1];
+    if (method === "GET") {
+      const row = await loadFont(id);
+      return json({ ...fontSummary(row), doc: JSON.parse(row.doc!) });
+    }
+    if (method === "PUT") {
+      const body = await readBody<SaveBody>(req);
+      if (!body.doc || typeof body.doc !== "object") throw new HttpError(400, "doc is required");
+      const now = Date.now();
+      const res = await db
+        .prepare("UPDATE fonts SET name = ?, doc = ?, preview = ?, glyph_count = ?, updated_at = ? WHERE id = ? AND owner = ?")
+        .bind(cleanName(body.name), JSON.stringify(body.doc), cleanPreview(body.preview), Number(body.glyphCount) || 0, now, id, owner)
+        .run();
+      if (!res.meta.changes) throw new HttpError(404, "Font not found");
+      return json({ ok: true, updatedAt: now });
+    }
+    if (method === "DELETE") {
+      await db.batch([
+        db.prepare("DELETE FROM versions WHERE font_id = ? AND owner = ?").bind(id, owner),
+        db.prepare("DELETE FROM fonts WHERE id = ? AND owner = ?").bind(id, owner),
+      ]);
+      return json({ ok: true });
+    }
+  }
+
+  // /api/fonts/:id/versions
+  if (parts[0] === "fonts" && parts[2] === "versions" && parts.length === 3) {
+    const id = parts[1];
+    await loadFont(id);
+    if (method === "GET") {
+      const { results } = await db
+        .prepare("SELECT id, label, preview, auto, created_at FROM versions WHERE font_id = ? AND owner = ? ORDER BY created_at DESC LIMIT 300")
+        .bind(id, owner)
+        .all<VersionRow>();
+      return json(results.map(versionSummary));
+    }
+    if (method === "POST") {
+      const body = await readBody<SaveBody>(req);
+      if (!body.doc || typeof body.doc !== "object") throw new HttpError(400, "doc is required");
+      const vid = newId();
+      const now = Date.now();
+      const label = cleanName(body.label, body.auto ? "Autosave" : "Version");
+      await db
+        .prepare("INSERT INTO versions (id, font_id, owner, label, doc, preview, auto, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(vid, id, owner, label, JSON.stringify(body.doc), cleanPreview(body.preview), body.auto ? 1 : 0, now)
+        .run();
+      // keep the newest 60 automatic snapshots per font
+      await db
+        .prepare(
+          "DELETE FROM versions WHERE font_id = ? AND owner = ? AND auto = 1 AND id NOT IN (SELECT id FROM versions WHERE font_id = ? AND owner = ? AND auto = 1 ORDER BY created_at DESC LIMIT 60)",
+        )
+        .bind(id, owner, id, owner)
+        .run();
+      return json({ id: vid, label, preview: cleanPreview(body.preview), auto: !!body.auto, createdAt: now }, 201);
+    }
+  }
+
+  // /api/versions/:vid
+  if (parts[0] === "versions" && parts.length === 2) {
+    const vid = parts[1];
+    if (method === "GET") {
+      const row = await db.prepare("SELECT * FROM versions WHERE id = ? AND owner = ?").bind(vid, owner).first<VersionRow>();
+      if (!row) throw new HttpError(404, "Version not found");
+      return json({ ...versionSummary(row), doc: JSON.parse(row.doc!) });
+    }
+    if (method === "PATCH") {
+      const body = await readBody<SaveBody>(req);
+      await db.prepare("UPDATE versions SET label = ?, auto = 0 WHERE id = ? AND owner = ?").bind(cleanName(body.label, "Version"), vid, owner).run();
+      return json({ ok: true });
+    }
+    if (method === "DELETE") {
+      await db.prepare("DELETE FROM versions WHERE id = ? AND owner = ?").bind(vid, owner).run();
+      return json({ ok: true });
+    }
+  }
+
+  throw new HttpError(404, "Not found");
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+    try {
+      return await handleApi(req, env, url);
+    } catch (err) {
+      if (err instanceof HttpError) return json({ error: err.message }, err.status);
+      console.error(err);
+      return json({ error: "Something went wrong on the server" }, 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;

@@ -1,0 +1,230 @@
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import type { FontDoc, Vec } from "../types/font";
+import type { EditorTool } from "../types/ui";
+import { CHARSET_GROUPS } from "../constants/charset";
+import { compileGlyph, contoursToD, layoutText } from "../lib/compile";
+import { contourToPath } from "../lib/fit";
+import { inversePoint } from "../lib/geometry";
+import { hasTemplate } from "../lib/template";
+import { clearGlyph, commit, editPaths, mutate, resetGlyph } from "../lib/store";
+import { selectedChar, setSelectedChar, setTool, tool } from "../lib/ui-state";
+import { fmtNum } from "../lib/format";
+import { GlyphEditor, type Sel } from "../components/GlyphEditor";
+import { GlyphSvg } from "../components/GlyphTile";
+import { RulerSlider } from "../components/ui/RulerSlider";
+import { Segmented } from "../components/ui/Segmented";
+import { Icon } from "../components/ui/Icon";
+
+export function GlyphsView(props: { doc: FontDoc }) {
+  const [sel, setSel] = createSignal<Sel[]>([]);
+  const [showInspector, setShowInspector] = createSignal(false);
+  const char = () => selectedChar();
+  const glyph = () => props.doc.glyphs[char()];
+  const compiled = createMemo(() => compileGlyph(props.doc, char()));
+
+  onMount(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const map: Record<string, EditorTool> = { v: "select", p: "pen", d: "draw", b: "draw", e: "erase" };
+      if (map[e.key]) setTool(map[e.key]);
+    };
+    window.addEventListener("keydown", kd);
+    onCleanup(() => window.removeEventListener("keydown", kd));
+  });
+
+  const selectedNodes = createMemo(() => {
+    const paths = compiled()?.skeleton ?? [];
+    const src = glyph()?.mode === "custom" ? glyph()!.paths : null;
+    return sel()
+      .map((s) => ({ s, node: (src ?? paths)[s.p]?.nodes[s.n] }))
+      .filter((x) => x.node);
+  });
+  const selectedPaths = createMemo(() => [...new Set(sel().map((s) => s.p))]);
+
+  const setNodeProp = (fn: (n: import("../types/font").PathNode) => import("../types/font").PathNode, transient = false) => {
+    const set = new Set(sel().map((s) => s.p + ":" + s.n));
+    editPaths(char(), (paths) => paths.map((p, pi) => ({ ...p, nodes: p.nodes.map((n, ni) => (set.has(pi + ":" + ni) ? fn(n) : n)) })), "edit", { transient });
+  };
+
+  const setPathProp = (fn: (p: import("../types/font").GlyphPath) => import("../types/font").GlyphPath) => {
+    const set = new Set(selectedPaths());
+    editPaths(char(), (paths) => paths.map((p, i) => (set.has(i) ? fn(p) : p)));
+  };
+
+  const expandToOutline = () => {
+    const g = compiled();
+    if (!g || !g.contours.length) return;
+    const params = props.doc.params;
+    const paths = g.contours
+      .map((c) => c.map(([x, y]) => inversePoint(params, x, y) as Vec))
+      .map((c) => contourToPath(c, 1.2))
+      .filter((p): p is NonNullable<typeof p> => !!p);
+    editPaths(char(), () => paths, "outline");
+    setSel([]);
+  };
+
+  const setBearing = (key: "lsb" | "rsb", v: number, transient = false) => {
+    mutate((d) => {
+      const g = d.glyphs[char()];
+      if (!g || g[key] === v) return d;
+      return { ...d, glyphs: { ...d.glyphs, [char()]: { ...g, [key]: v } } };
+    }, { transient });
+  };
+
+  const proof = createMemo(() => {
+    const c = char();
+    const ctx = /[a-zß]/.test(c) ? `n${c}n o${c}o ${c}${c}` : /[A-ZÄÖÜ]/.test(c) ? `H${c}H O${c}O ${c}${c}` : /[0-9]/.test(c) ? `1${c}0 ${c}${c}` : `n${c}n H${c}H`;
+    const { items, width } = layoutText(props.doc, ctx);
+    const m = props.doc.metrics;
+    let d = "";
+    let hd = "";
+    for (const it of items) {
+      if (!it.glyph) continue;
+      const pd = contoursToD(it.glyph.contours, it.x + it.glyph.dx, 0);
+      if (it.char === c) hd += pd;
+      else d += pd;
+    }
+    return { d, hd, vb: `-40 ${-m.ascender - 30} ${width + 80} ${m.ascender - m.descender + 60}` };
+  });
+
+  const nodeW = () => selectedNodes()[0]?.node.w ?? 1;
+
+  return (
+    <div class="glyphs" classList={{ "show-inspector": showInspector() }}>
+      <nav class="glyph-list" aria-label="Glyphs">
+        <For each={CHARSET_GROUPS}>
+          {(group) => (
+            <section style={{ display: "grid", gap: "8px" }}>
+              <div class="label">{group.label}</div>
+              <div class="tile-grid">
+                <For each={group.chars as readonly string[]}>
+                  {(c) => {
+                    const g = () => props.doc.glyphs[c];
+                    return (
+                      <button class="tile" classList={{ "empty-tile": !g() }} aria-current={char() === c} aria-label={`Glyph ${c}`} onClick={() => setSelectedChar(c)}>
+                        <GlyphSvg doc={props.doc} char={c} />
+                        <span class="ch">{c}</span>
+                        <Show when={g()?.mode === "custom"}>
+                          <span class={`badge ${g()!.source}`} title={g()!.source === "hand" ? "Handwritten" : "Edited"} />
+                        </Show>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            </section>
+          )}
+        </For>
+      </nav>
+
+      <div class="editor-wrap">
+        <div class="editor-toolbar">
+          <Segmented<EditorTool>
+            label="Tool"
+            value={tool()}
+            onChange={setTool}
+            options={[
+              { value: "select", label: <><Icon name="select" /> Select</>, title: "Select and move points (V)" },
+              { value: "pen", label: <><Icon name="pen" /> Pen</>, title: "Click to place points, drag for curves (P)" },
+              { value: "draw", label: <><Icon name="pencil" /> Draw</>, title: "Draw freehand strokes (D)" },
+              { value: "erase", label: <><Icon name="eraser" /> Erase</>, title: "Remove whole strokes (E)" },
+            ]}
+          />
+          <div style={{ flex: 1 }} />
+          <span class="help hide-sm">
+            {tool() === "select" && "Drag points · shift-click to add · double-click toggles corner"}
+            {tool() === "pen" && "Click to add points · drag for curves · click the first point to close · Enter to finish"}
+            {tool() === "draw" && "Draw a stroke; it becomes editable points"}
+            {tool() === "erase" && "Tap or drag across strokes to remove them"}
+          </span>
+          <button class="btn btn-sm btn-icon inspector-toggle" aria-pressed={showInspector()} title="Inspector" aria-label="Toggle inspector" onClick={() => setShowInspector(!showInspector())}>
+            <Icon name="inspector" />
+          </button>
+        </div>
+        <GlyphEditor doc={props.doc} char={char()} tool={tool()} mode="edit" selection={sel} setSelection={setSel} />
+        <div class="editor-proof">
+          <svg viewBox={proof().vb} preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+            <path d={proof().d} style={{ opacity: 0.55 }} />
+            <path d={proof().hd} />
+          </svg>
+        </div>
+      </div>
+
+      <aside class="inspector" aria-label="Inspector">
+        <div class="insp-sec">
+          <div style={{ display: "flex", "align-items": "flex-end", "justify-content": "space-between" }}>
+            <div class="insp-big">{char()}</div>
+            <div class="mono faint" style={{ "text-align": "right", "font-size": "11px" }}>
+              U+{char().codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}
+              <br />
+              {glyph() ? (glyph()!.mode === "template" ? "template" : glyph()!.source === "hand" ? "handwritten" : glyph()!.source === "outline" ? "outline" : "edited") : "empty"}
+            </div>
+          </div>
+          <div class="insp-row"><span>Advance</span><span class="mono">{compiled()?.advance ?? "–"}</span></div>
+          <Show when={glyph()}>
+            <div class="insp-row">
+              <span>Left side</span>
+              <input class="input num-input" type="number" value={glyph()!.lsb} step={5} onChange={(e) => setBearing("lsb", Number(e.currentTarget.value) || 0)} aria-label="Left sidebearing adjustment" />
+            </div>
+            <div class="insp-row">
+              <span>Right side</span>
+              <input class="input num-input" type="number" value={glyph()!.rsb} step={5} onChange={(e) => setBearing("rsb", Number(e.currentTarget.value) || 0)} aria-label="Right sidebearing adjustment" />
+            </div>
+          </Show>
+          <div class="stack">
+            <Show when={hasTemplate(char()) && glyph()?.mode !== "template"}>
+              <button class="btn btn-sm" onClick={() => resetGlyph(char())}><Icon name="reset" /> Use template</button>
+            </Show>
+            <Show when={!glyph()}>
+              <button class="btn btn-sm" onClick={() => editPaths(char(), (p) => p, "edit")}><Icon name="plus" /> Add glyph</button>
+            </Show>
+            <Show when={glyph()}>
+              <button class="btn btn-sm" onClick={() => clearGlyph(char())}><Icon name="trash" /> Clear</button>
+              <button class="btn btn-sm" onClick={expandToOutline} disabled={!compiled()?.contours.length} title="Turn the strokes into outline points you can edit directly">
+                <Icon name="outline" /> Expand to outline
+              </button>
+            </Show>
+          </div>
+        </div>
+
+        <Show when={sel().length > 0}>
+          <div class="insp-sec">
+            <div class="label">{sel().length === 1 ? "Point" : `${sel().length} points`}</div>
+            <Show when={selectedNodes().length === 1}>
+              <div class="insp-row">
+                <span>Position</span>
+                <span class="mono">{fmtNum(selectedNodes()[0].node.x, 1)}, {fmtNum(selectedNodes()[0].node.y, 1)}</span>
+              </div>
+            </Show>
+            <RulerSlider label="Pen width here" value={nodeW()} min={0} max={3} step={0.05} unit="×" def={1}
+              onInput={(v) => setNodeProp((n) => ({ ...n, w: v }), true)} onCommit={commit} />
+            <div class="stack">
+              <button class="btn btn-sm" onClick={() => setNodeProp((n) => ({ ...n, corner: true }))}>Corner</button>
+              <button class="btn btn-sm" onClick={() => setNodeProp((n) => ({ ...n, corner: false }))}>Smooth</button>
+              <button class="btn btn-sm" onClick={() => setNodeProp((n) => ({ ...n, hi: undefined, ho: undefined, corner: true }))} title="Remove the curve handles">Straighten</button>
+            </div>
+            <div class="label" style={{ "margin-top": "4px" }}>Path</div>
+            <div class="stack">
+              <button class="btn btn-sm" onClick={() => setPathProp((p) => ({ ...p, kind: p.kind === "stroke" ? "fill" : "stroke" }))} title="A stroke is drawn with the pen; a fill is an outline">
+                {props.doc.glyphs[char()]?.paths[selectedPaths()[0]]?.kind === "fill" ? "Make stroke" : "Make fill"}
+              </button>
+              <button class="btn btn-sm" onClick={() => setPathProp((p) => ({ ...p, closed: !p.closed && p.nodes.length >= 3 }))}>Open / close</button>
+              <button class="btn btn-sm btn-danger" onClick={() => {
+                const set = new Set(selectedPaths());
+                editPaths(char(), (paths) => paths.filter((_, i) => !set.has(i)));
+                setSel([]);
+              }}>Delete path</button>
+            </div>
+          </div>
+        </Show>
+
+        <div class="help">
+          <p><span class="kbd">V</span> select · <span class="kbd">P</span> pen · <span class="kbd">D</span> draw · <span class="kbd">E</span> erase</p>
+          <p>Arrows nudge (shift for 10) · <span class="kbd">⌫</span> deletes points · space-drag or two fingers pan · pinch or ⌘-scroll zooms.</p>
+          <p>Strokes follow the pen settings in Design. “Expand to outline” turns them into fixed outlines you can edit point by point.</p>
+        </div>
+      </aside>
+    </div>
+  );
+}
