@@ -1,7 +1,8 @@
 import { batch, For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/pointer";
 import { frameUpdate } from "../lib/frame";
-import type { FontDoc, Glyph, GlyphPath, Metrics, StageEdit, Vec } from "../types/font";
+import type { FontDoc, Glyph, GlyphPath, Metrics, Vec } from "../types/font";
+import type { StageEdit } from "../types/editor";
 import { METRIC_SPECS } from "../constants/defaults";
 import { contoursToD, editablePaths, layoutText, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
 import { inverseDelta } from "../lib/geometry";

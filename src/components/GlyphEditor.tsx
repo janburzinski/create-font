@@ -1,7 +1,8 @@
 import { batch, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/pointer";
 import { frameUpdate } from "../lib/frame";
-import type { Bounds, CanvasView, GlyphAction, GlyphEditorProps, GlyphPath, GlyphGesture, NodeRef, PathNode, Vec } from "../types/font";
+import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../types/font";
+import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../types/editor";
 import { compileGlyph, contoursToD, editablePaths, skeletonToD } from "../lib/compile";
 import { distToPolyline, flattenPath, inverseDelta, inversePoint, pointInPolygons, roundTenth } from "../lib/geometry";
 import { strokeFromInk } from "../lib/fit";

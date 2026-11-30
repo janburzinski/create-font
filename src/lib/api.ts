@@ -1,4 +1,4 @@
-import type { FontDoc, FontRecord, FontSummary, VersionSummary } from "../types/font";
+import type { FontDoc, FontMetadata, FontRecord, FontSummary, VersionSummary } from "../types/font";
 
 let onSignedOut: () => void = () => {};
 export const setOnSignedOut = (fn: () => void) => (onSignedOut = fn);
@@ -23,7 +23,7 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
   }
   if (!res.ok) {
     if (res.status === 401) {
-      prefetched.clear();
+      forgetPrefetchedFonts();
       onSignedOut();
     }
     let msg = res.statusText;
@@ -37,16 +37,16 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
   return (await res.json()) as T;
 }
 
-export interface SavePayload {
+export interface SavePayload extends FontMetadata {
   name: string;
   doc: FontDoc;
-  preview: string | null;
-  glyphCount: number;
   baseUpdatedAt?: number;
 }
 
 // a font fetched on hover in the library, picked up by the click that follows
 const prefetched = new Map<string, { expiresAt: number; font: Promise<FontRecord> }>();
+/** fonts fetched on hover belong to whoever was signed in; drop them whenever that changes */
+export const forgetPrefetchedFonts = () => prefetched.clear();
 const PREFETCH_FRESH_MS = 10_000;
 
 function getFont(id: string) {
