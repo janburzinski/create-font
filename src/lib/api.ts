@@ -40,7 +40,24 @@ export interface SavePayload {
   baseUpdatedAt?: number;
 }
 
+// a font fetched on hover in the library, picked up by the click that follows
+const prefetched = new Map<string, { at: number; font: Promise<FontRecord> }>();
+const PREFETCH_FRESH_MS = 10_000;
+
 export const api = {
+  prefetchFont: (id: string) => {
+    const hit = prefetched.get(id);
+    if (hit && Date.now() - hit.at < PREFETCH_FRESH_MS) return;
+    const font = request<FontRecord>(`/fonts/${id}`);
+    font.catch(() => prefetched.delete(id));
+    prefetched.set(id, { at: Date.now(), font });
+  },
+  /** opening a font may use the copy fetched on hover; everything else always asks the server */
+  openFont: (id: string) => {
+    const hit = prefetched.get(id);
+    prefetched.delete(id);
+    return hit && Date.now() - hit.at < PREFETCH_FRESH_MS ? hit.font : request<FontRecord>(`/fonts/${id}`);
+  },
   listFonts: () => request<FontSummary[]>("/fonts"),
   createFont: (p: SavePayload) => request<FontSummary>("/fonts", { method: "POST", body: JSON.stringify(p) }),
   getFont: (id: string) => request<FontRecord>(`/fonts/${id}`),

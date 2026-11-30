@@ -100,7 +100,7 @@ export function Library(props: { preloadFont: () => void }) {
               {(f) => {
                 let trash!: HTMLButtonElement;
                 return (
-                <div class="card" role="link" tabIndex={0} onPointerEnter={props.preloadFont} onFocus={props.preloadFont}
+                <div class="card" role="link" tabIndex={0} onPointerEnter={() => { props.preloadFont(); api.prefetchFont(f.id); }} onFocus={() => { props.preloadFont(); api.prefetchFont(f.id); }}
                   onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
                   onKeyDown={(e) => e.key === "Enter" && navigate({ name: "font", id: f.id, view: "design" })}>
                   <div class="card-preview"><PreviewSvg preview={f.preview} /></div>

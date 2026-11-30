@@ -343,7 +343,7 @@ export async function openFont(id: string) {
     draft = null;
   }
   try {
-    const rec = await api.getFont(id);
+    const rec = await api.openFont(id);
     if (fontId() !== id) return;
     baseAt = rec.updatedAt;
     setSavedAt(rec.updatedAt);

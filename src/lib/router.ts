@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, startTransition } from "solid-js";
 import type { Route, View } from "../types/ui";
 
 const VIEWS: View[] = ["design", "glyphs", "write", "test"];
@@ -13,12 +13,13 @@ function parse(hash: string): Route {
 }
 
 const [route, setRoute] = createSignal<Route>(parse(location.hash));
-window.addEventListener("hashchange", () => setRoute(parse(location.hash)));
+// a transition: the current view stays on screen until the next one has loaded, instead of a spinner
+window.addEventListener("hashchange", () => void startTransition(() => setRoute(parse(location.hash))));
 
 export { route };
 
 export function navigate(r: Route) {
   const hash = r.name === "library" ? "#/" : `#/f/${r.id}/${r.view}`;
   if (location.hash !== hash) location.hash = hash;
-  else setRoute(r);
+  else void startTransition(() => setRoute(r));
 }

@@ -75,6 +75,19 @@ export function App() {
     }),
   );
 
+  // Once a font is open, fetch the other sections and panels while the browser is idle, so switching never waits.
+  let warmed = false;
+  createEffect(() => {
+    if (warmed || !fontVisible()) return;
+    warmed = true;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 600));
+    idle(() => {
+      for (const view of Object.values(fontViews)) void view.preload().catch(() => {});
+      void Preview.preload().catch(() => {});
+      void HistoryPanel.preload().catch(() => {});
+    });
+  });
+
   // Fetch the route's view alongside the editor store, before the font request finishes.
   createEffect(() => {
     const current = fontRoute();

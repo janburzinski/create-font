@@ -240,14 +240,19 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
   display: flex; gap: 2px; padding: 5px; border-radius: 999px;
   background: var(--dock-bg); border: 1px solid var(--dock-line); box-shadow: var(--shadow-pop);
 }
+.dock-pill { position: absolute; z-index: 2; top: 5px; bottom: 5px; left: 0; overflow: hidden; border-radius: 999px; background: var(--text); pointer-events: none; }
+.dock-ink { position: absolute; top: -5px; left: 0; display: flex; gap: 2px; padding: 5px; }
+.dock .dock-ink .section { color: var(--bg); }
+.dock-pill.glide, .dock-pill.glide .dock-ink { transition: transform 0.22s var(--ease), width 0.22s var(--ease); }
 .dock .section {
+  position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px;
   color: var(--dock-ink); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; touch-action: manipulation;
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 .dock .section svg { width: 16px; height: 16px; flex: none; }
 .dock .section:hover { background: var(--dock-hover); color: var(--text); }
-.dock .section[aria-current="page"] { background: var(--text); color: var(--bg); }
+.dock .section[aria-current="page"]:hover { background: transparent; }
 .dock .section:focus-visible { outline-offset: 1px; }
 /* room under the content so the dock never covers the last controls */
 .app.has-dock .workspace { padding-bottom: 72px; }
@@ -550,6 +555,12 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .center-fill { height: 100%; display: grid; place-items: center; color: var(--text-2); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--panel-3); border-top-color: var(--text-2); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* quick loads never flash a spinner; it shows only past a quarter second */
+.center-fill .spinner { opacity: 0; animation: spin 0.8s linear infinite, appear 0.2s ease 0.25s forwards; }
+@keyframes appear { to { opacity: 1; } }
+/* each view fades in when it mounts: quick, and opacity only so fixed overlays inside stay put */
+.library, .design, .glyphs, .write, .test { animation: view-in 0.16s var(--ease) both; }
+@keyframes view-in { from { opacity: 0; } }
 
 @media (max-width: 1280px) {
   .control-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -595,7 +606,8 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
 @media (prefers-reduced-motion: reduce) {
   html.theme-switching, html.theme-switching * { transition: none !important; }
   .preview-dock, .menu, .popover { animation: none; }
-  .dock .section { transition: none; }
+  .dock .section, .dock-pill.glide, .dock-pill.glide .dock-ink { transition: none; }
+  .library, .design, .glyphs, .write, .test { animation: none; }
   .reveal, .reveal[data-open="true"], .auth-seg::before { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

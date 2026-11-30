@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
@@ -161,8 +161,39 @@ function PreviewButton() {
 /** Design / Glyphs / Write / Test, in a capsule floating at the bottom of the window. */
 export function FontDock() {
   const current = () => (route() as { view?: View }).view;
+  let nav!: HTMLElement;
+  const [pill, setPill] = createSignal<{ x: number; w: number } | null>(null);
+  const [glide, setGlide] = createSignal(false);
+  const measure = () => {
+    const a = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (a) setPill({ x: a.offsetLeft, w: a.offsetWidth });
+  };
+  createEffect(on(current, () => queueMicrotask(measure)));
+  onMount(() => {
+    measure();
+    // no slide on first paint, only between sections
+    requestAnimationFrame(() => requestAnimationFrame(() => setGlide(true)));
+    const ro = new ResizeObserver(measure);
+    ro.observe(nav);
+    onCleanup(() => ro.disconnect());
+  });
   return (
-    <nav class="dock" aria-label="Sections">
+    <nav ref={nav} class="dock" aria-label="Sections">
+      <Show when={pill()}>
+        {/* the highlight carries a dark copy of the labels, so text flips colour exactly where it passes */}
+        <span class="dock-pill" classList={{ glide: glide() }} aria-hidden="true" style={{ transform: `translateX(${pill()!.x}px)`, width: `${pill()!.w}px` }}>
+          <span class="dock-ink" style={{ transform: `translateX(${-pill()!.x}px)`, width: `${nav.clientWidth}px` }}>
+            <For each={VIEWS}>
+              {(v) => (
+                <span class="section">
+                  <Icon name={v.icon} />
+                  <span class="section-label">{v.label}</span>
+                </span>
+              )}
+            </For>
+          </span>
+        </span>
+      </Show>
       <For each={VIEWS}>
         {(v) => (
           <a class="section" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-label={v.label} aria-current={current() === v.value ? "page" : undefined}>
