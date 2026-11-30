@@ -72,13 +72,16 @@ export interface FontDoc {
   sample: string;
 }
 
-export interface FontSummary {
+export interface FontMetadata {
+  preview: string | null;
+  glyphCount: number;
+}
+
+export interface FontSummary extends FontMetadata {
   id: string;
   name: string;
   createdAt: number;
   updatedAt: number;
-  preview: string | null;
-  glyphCount: number;
 }
 
 export interface VersionSummary {

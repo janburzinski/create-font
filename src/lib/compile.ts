@@ -36,24 +36,15 @@ function area(p: Vec[]) {
   return -a / 2;
 }
 
-// ---- hashing for the cache --------------------------------------------------
-
-const hashes = new WeakMap<object, string>();
-function fnv(str: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+// Keep structural reuse across copies of a document, including worker messages.
+const serialized = new WeakMap<object, string>();
+function structuralKey(value: object): string {
+  let key = serialized.get(value);
+  if (key === undefined) {
+    key = JSON.stringify(value);
+    serialized.set(value, key);
   }
-  return (h >>> 0).toString(36) + str.length.toString(36);
-}
-function hashOf(obj: object): string {
-  let h = hashes.get(obj);
-  if (!h) {
-    h = fnv(JSON.stringify(obj));
-    hashes.set(obj, h);
-  }
-  return h;
+  return key;
 }
 
 // ---- skeletons --------------------------------------------------------------
@@ -109,16 +100,22 @@ export function materialize(doc: FontDoc, char: string): GlyphPath[] {
   }));
 }
 
+/** The existing custom paths, or a fresh editable copy of the template. */
+export function editablePaths(doc: FontDoc, char: string): GlyphPath[] {
+  const glyph = doc.glyphs[char];
+  return glyph?.mode === "custom" ? glyph.paths : materialize(doc, char);
+}
+
 // ---- compile ----------------------------------------------------------------
 
-const cache = new Map<string, CompiledGlyph>();
+const cache = new Map<string, { outline: ReturnType<typeof compileOutline>; glyph: CompiledGlyph }>();
 const outlineParams = new WeakMap<Params, string>();
 
 function outlineParamsKey(p: Params) {
   let key = outlineParams.get(p);
   if (key === undefined) {
     const { spacing: _spacing, wordSpace: _wordSpace, ...geometry } = p;
-    key = hashOf(geometry);
+    key = JSON.stringify(geometry);
     outlineParams.set(p, key);
   }
   return key;
@@ -126,7 +123,7 @@ function outlineParamsKey(p: Params) {
 
 function skeletonKey(doc: FontDoc, char: string, g: Glyph, depth = 0): string {
   const spec = TEMPLATES[char];
-  if (g.mode === "custom" || !spec) return "paths:" + hashOf(g.paths);
+  if (g.mode === "custom" || !spec) return "paths:" + structuralKey(g.paths);
   if (!spec.ref) return "template";
   const base = doc.glyphs[spec.ref];
   return "ref:" + (base && depth <= 2 ? skeletonKey(doc, spec.ref, base, depth + 1) : "-");
@@ -154,19 +151,22 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   }
   const g = doc.glyphs[char];
   if (!g) return null;
-  const key = char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + hashOf(doc.metrics);
-  const hit = cache.get(key);
-  const outline = hit ?? compileOutline(doc, char);
-  const { contours, bounds, skeleton } = outline;
+  const key = JSON.stringify(char) + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
+  const cached = cache.get(key);
+  const outline = cached?.outline ?? compileOutline(doc, char);
+  const { bounds } = outline;
   const sp = doc.params.spacing;
   const width = bounds ? bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
   const advance = Math.max(Math.round(width), 10);
   const dx = bounds ? sp + g.lsb - bounds.minX : sp + g.lsb;
-  if (hit && hit.advance === advance && hit.dx === dx) return hit;
-  const out: CompiledGlyph = { char, contours, bounds, skeleton, advance, dx };
-  if (!hit && cache.size > 3000) cache.clear();
-  cache.set(key, out);
-  return out;
+  if (cached?.glyph.advance === advance && cached.glyph.dx === dx) return cached.glyph;
+  const glyph: CompiledGlyph = { char, ...outline, advance, dx };
+  if (cached) cached.glyph = glyph;
+  else {
+    if (cache.size > 3000) cache.clear();
+    cache.set(key, { outline, glyph });
+  }
+  return glyph;
 }
 
 export function hasInk(doc: FontDoc, char: string) {

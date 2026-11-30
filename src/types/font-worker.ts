@@ -1,5 +1,4 @@
-import type { FontDoc } from "./font";
-import type { SavePayload } from "../lib/api";
+import type { FontDoc, FontMetadata } from "./font";
 
 export interface FontBuildRequest {
   doc: FontDoc;
@@ -7,7 +6,7 @@ export interface FontBuildRequest {
 }
 
 export interface PreparedFont {
-  metadata: Pick<SavePayload, "preview" | "glyphCount">;
+  metadata: FontMetadata;
   buffer: ArrayBuffer;
 }
 

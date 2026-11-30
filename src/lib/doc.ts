@@ -1,6 +1,6 @@
 import { CHARSET } from "../constants/charset";
 import { DEFAULT_METRICS, DEFAULT_PARAMS } from "../constants/defaults";
-import type { FontDoc, Glyph, GlyphPath } from "../types/font";
+import type { FontDoc, FontMetadata, Glyph, GlyphPath } from "../types/font";
 import type { SavePayload } from "./api";
 import { compileGlyph, textPreview } from "./compile";
 import { hasTemplate } from "./template";
@@ -60,17 +60,21 @@ function previewOf(d: FontDoc) {
   return JSON.stringify({ d: path, w: Math.round(width), t: d.metrics.ascender, b: d.metrics.descender });
 }
 
-const metadataByDoc = new WeakMap<FontDoc, Pick<SavePayload, "preview" | "glyphCount">>();
+const metadataByDoc = new WeakMap<FontDoc, FontMetadata>();
 
-export function rememberFontMetadata(d: FontDoc, metadata: Pick<SavePayload, "preview" | "glyphCount">) {
+export function rememberFontMetadata(d: FontDoc, metadata: FontMetadata) {
   metadataByDoc.set(d, metadata);
 }
 
-export function payloadOf(d: FontDoc): SavePayload {
+export function fontMetadata(d: FontDoc): FontMetadata {
   let metadata = metadataByDoc.get(d);
   if (!metadata) {
     metadata = { preview: previewOf(d), glyphCount: glyphCount(d) };
     rememberFontMetadata(d, metadata);
   }
-  return { name: d.name, doc: d, ...metadata };
+  return metadata;
+}
+
+export function payloadOf(d: FontDoc): SavePayload {
+  return { name: d.name, doc: d, ...fontMetadata(d) };
 }
