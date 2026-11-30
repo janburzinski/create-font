@@ -1,8 +1,9 @@
-import { For, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { liveFamily } from "../lib/store";
-import { setPreviewOpen } from "../lib/ui-state";
+import { canDock, dockWidth, setDockWidth, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { RulerSlider } from "./ui/RulerSlider";
+import { capture } from "../lib/pointer";
 import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
 
@@ -20,8 +21,9 @@ const SAMPLES: Record<Sample, { size: number; text: (d: FontDoc) => string }> = 
 };
 
 /** The font as finished type: no guides, no points, just text in it. */
-export function Preview(props: { doc: FontDoc }) {
+export function Preview(props: { doc: FontDoc; docked?: boolean }) {
   let dialog!: HTMLDialogElement;
+  let root!: HTMLElement;
   let area!: HTMLTextAreaElement;
   const [sample, setSample] = createSignal<Sample>("words");
   const [text, setText] = createSignal(SAMPLES.words.text(props.doc));
@@ -61,25 +63,40 @@ export function Preview(props: { doc: FontDoc }) {
   };
 
   onMount(() => {
-    dialog.showModal();
-    dialog.focus();
+    if (!props.docked) {
+      dialog.showModal();
+      dialog.focus();
+    }
     requestAnimationFrame(fitSize);
     // the live font may still be loading on a fresh page
     void document.fonts.ready.then(() => requestAnimationFrame(fitSize));
     const ro = new ResizeObserver(() => requestAnimationFrame(() => (manual ? grow() : fitSize())));
-    ro.observe(dialog);
+    ro.observe(root);
     onCleanup(() => ro.disconnect());
   });
 
-  return (
-    <dialog
-      ref={dialog}
-      class="preview-sheet"
-      data-theme={theme()}
-      tabIndex={-1}
-      aria-label={`Preview of ${props.doc.name}`}
-      onClose={() => setPreviewOpen(false)}
-    >
+  // dragging the left edge of the docked panel resizes it
+  const [resizing, setResizing] = createSignal(false);
+  const startResize = (e: PointerEvent) => {
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    capture(handle, e.pointerId);
+    const right = root.getBoundingClientRect().right;
+    setResizing(true);
+    const mv = (ev: PointerEvent) => setDockWidth(right - ev.clientX);
+    const up = () => {
+      setResizing(false);
+      handle.removeEventListener("pointermove", mv);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+    };
+    handle.addEventListener("pointermove", mv);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+
+  const content = (): JSX.Element => (
+    <>
       <header class="preview-bar">
         <div class="preview-title">
           <span class="card-title">Preview</span>
@@ -107,9 +124,30 @@ export function Preview(props: { doc: FontDoc }) {
             { value: "paper", label: "Paper" },
           ]}
         />
-        <button class="btn btn-icon btn-sm" aria-label="Close preview" title="Close (Esc)" onClick={() => dialog.close()}>
-          <Icon name="x" />
-        </button>
+        <div class="preview-actions">
+          <Show
+            when={props.docked}
+            fallback={
+              <Show when={canDock()}>
+                <button class="btn btn-ghost btn-icon btn-sm" aria-label="Open on the right" title="Open on the right" onClick={() => { setPreviewDocked(true); dialog.close(); }}>
+                  <Icon name="panelRight" />
+                </button>
+              </Show>
+            }
+          >
+            <button class="btn btn-ghost btn-icon btn-sm" aria-label="Open full screen" title="Open full screen" onClick={() => setPreviewOpen(true)}>
+              <Icon name="maximize" />
+            </button>
+          </Show>
+          <button
+            class="btn btn-icon btn-sm"
+            aria-label="Close preview"
+            title={props.docked ? "Close side panel" : "Close (Esc)"}
+            onClick={() => (props.docked ? setPreviewDocked(false) : dialog.close())}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
       </header>
       <div class="preview-body">
         <textarea
@@ -134,6 +172,49 @@ export function Preview(props: { doc: FontDoc }) {
           </For>
         </div>
       </div>
-    </dialog>
+    </>
+  );
+
+  return (
+    <Show
+      when={props.docked}
+      fallback={
+        <dialog
+          ref={(el) => (dialog = root = el)}
+          class="preview-sheet"
+          data-theme={theme()}
+          tabIndex={-1}
+          aria-label={`Preview of ${props.doc.name}`}
+          onClose={() => setPreviewOpen(false)}
+        >
+          {content()}
+        </dialog>
+      }
+    >
+      <aside
+        ref={(el) => (root = el)}
+        class="preview-sheet preview-dock"
+        classList={{ resizing: resizing() }}
+        data-theme={theme()}
+        aria-label={`Preview of ${props.doc.name}`}
+        style={{ width: `${dockWidth()}px` }}
+      >
+        <div
+          class="dock-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize preview"
+          aria-valuenow={dockWidth()}
+          tabIndex={0}
+          onPointerDown={startResize}
+          onKeyDown={(e) => {
+            const step = e.shiftKey ? 64 : 16;
+            if (e.key === "ArrowLeft") (e.preventDefault(), setDockWidth(dockWidth() + step));
+            else if (e.key === "ArrowRight") (e.preventDefault(), setDockWidth(dockWidth() - step));
+          }}
+        />
+        {content()}
+      </aside>
+    </Show>
   );
 }

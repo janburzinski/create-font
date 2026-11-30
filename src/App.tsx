@@ -1,7 +1,7 @@
 import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { route, navigate } from "./lib/router";
 import { closeFont, dismissToast, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
-import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
+import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { Preview } from "./components/Preview";
 import { ChromeBar, TabBar } from "./components/TopBar";
 import { HistoryPanel } from "./components/HistoryPanel";
@@ -90,6 +90,7 @@ export function App() {
         }
       >
       <TabBar />
+      <div class="workspace">
       <main class="main">
         <Switch>
           <Match when={route().name === "library"}>
@@ -128,6 +129,10 @@ export function App() {
           </Match>
         </Switch>
       </main>
+      <Show when={previewDocked() && canDock() && route().name === "font" && doc()}>
+        <Preview doc={doc()!} docked />
+      </Show>
+      </div>
       </Show>
       </div>
       <Show when={ready() && previewOpen() && route().name === "font" && doc()}>

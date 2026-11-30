@@ -1,8 +1,9 @@
-import { For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, redo, saveState, setName, undo, versions } from "../lib/store";
-import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen } from "../lib/ui-state";
+import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
+import { Menu } from "./ui/Menu";
 import { signOut, userEmail } from "../lib/auth";
 import { downloadFont } from "../lib/otf";
 import { Icon } from "./ui/Icon";
@@ -77,6 +78,66 @@ export function ChromeBar() {
 }
 
 /** Underlined tabs at the top of the surface, with the page's main action on the right. */
+/** Preview opens full screen on click; right-click or long-press offers the side panel too. */
+function PreviewButton() {
+  let btn!: HTMLButtonElement;
+  const [menu, setMenu] = createSignal(false);
+  let timer: number | undefined;
+  let held = false;
+  const stop = () => clearTimeout(timer);
+  return (
+    <>
+      <button
+        ref={btn}
+        class="btn btn-sm"
+        classList={{ "is-on": previewDocked() && canDock() }}
+        aria-haspopup="menu"
+        aria-expanded={menu()}
+        title="See your font as finished type · right-click for more"
+        onClick={() => {
+          if (held) return void (held = false);
+          setPreviewOpen(true);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          stop();
+          setMenu(true);
+        }}
+        onPointerDown={(e) => {
+          held = false;
+          if (e.pointerType === "mouse") return;
+          timer = window.setTimeout(() => {
+            held = true;
+            setMenu(true);
+          }, 450);
+        }}
+        onPointerUp={stop}
+        onPointerLeave={stop}
+        onPointerCancel={stop}
+      >
+        <Icon name="eye" />
+        <span class="tab-label">Preview</span>
+      </button>
+      <Show when={menu()}>
+        <Menu
+          anchor={btn}
+          label="Preview"
+          onClose={(refocus) => {
+            setMenu(false);
+            if (refocus) btn.focus();
+          }}
+          items={[
+            { label: "Open full screen", icon: "maximize", onSelect: () => setPreviewOpen(true) },
+            previewDocked() && canDock()
+              ? { label: "Close side panel", icon: "panelRight", onSelect: () => setPreviewDocked(false) }
+              : { label: "Open on the right", icon: "panelRight", disabled: !canDock(), hint: canDock() ? undefined : "Window too narrow", onSelect: () => setPreviewDocked(true) },
+          ]}
+        />
+      </Show>
+    </>
+  );
+}
+
 export function TabBar() {
   const r = () => route();
   return (
@@ -102,10 +163,7 @@ export function TabBar() {
           )}
         </For>
         <div class="tabbar-actions">
-          <button class="btn btn-sm" aria-haspopup="dialog" aria-expanded={previewOpen()} onClick={() => setPreviewOpen(true)} title="See your font as finished type">
-            <Icon name="eye" />
-            <span class="tab-label">Preview</span>
-          </button>
+          <PreviewButton />
           <button class="btn btn-primary btn-sm" data-silent onClick={() => { downloadFont(doc()!); play("success"); }} title="Download an OpenType font file">
             <Icon name="download" />
             Export .otf

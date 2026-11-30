@@ -16,6 +16,8 @@ const P: Record<string, () => JSX.Element> = {
   copy: () => <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
   key: () => <><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6" /><path d="m15.5 7.5 3 3L22 7l-3-3" /></>,
   x: () => <path d="M18 6 6 18M6 6l12 12" />,
+  panelRight: () => <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></>,
+  maximize: () => <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   check: () => <path d="M20 6 9 17l-5-5" />,
   zoomIn: () => <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3M11 8v6M8 11h6" /></>,
   zoomOut: () => <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3M8 11h6" /></>,

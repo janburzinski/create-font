@@ -59,7 +59,7 @@ html { touch-action: manipulation; }
   background: var(--panel-2);
   color: var(--text); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -0.003em;
   box-shadow: var(--hi);
-  cursor: pointer; white-space: nowrap; user-select: none; -webkit-user-select: none;
+  cursor: pointer; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
   touch-action: manipulation;
 }
@@ -167,6 +167,8 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
 .tab[aria-current="page"] svg { color: var(--text); }
 .tabbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .main { flex: 1; min-height: 0; position: relative; }
+.workspace { flex: 1; min-height: 0; display: flex; }
+.workspace > .main { min-width: 0; }
 
 /* ---------- library ---------- */
 .library { height: 100%; overflow: auto; }
@@ -346,14 +348,50 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .export-card { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 20px; flex-wrap: wrap; }
 
 /* ---------- preview ---------- */
-dialog.preview-sheet {
+.preview-sheet {
   --pv-bg: var(--bg); --pv-ink: var(--text); --pv-sub: var(--text-2);
-  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   background: var(--pv-bg); color: var(--pv-ink); display: flex; flex-direction: column; outline: none;
+}
+.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; --pv-sub: #6b6a64; }
+dialog.preview-sheet {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   animation: fade 0.18s var(--ease);
 }
 dialog.preview-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
-dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; --pv-sub: #6b6a64; }
+.preview-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+
+/* docked on the right */
+.preview-dock { flex: none; position: relative; min-width: 0; border-left: 1px solid var(--line); animation: dock-in 0.22s var(--ease); }
+.preview-dock .preview-bar { padding: 10px 12px; gap: 10px; }
+/* title and buttons get the first row to themselves; the controls wrap below */
+.preview-dock .preview-title { flex: 1 1 calc(100% - 90px); }
+.preview-dock .preview-actions { order: 1; margin-left: 0; }
+.preview-dock .preview-bar > .seg { order: 2; }
+.preview-dock .preview-size { order: 3; width: 100%; }
+.preview-dock .preview-body { padding: 24px 20px; gap: 32px; }
+.preview-dock.resizing, .preview-dock.resizing * { user-select: none; cursor: col-resize; }
+.dock-handle { position: absolute; z-index: 2; left: -5px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; outline: none; }
+.dock-handle::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: transparent; transition: background-color 0.15s var(--ease); }
+.dock-handle:hover::after, .dock-handle:focus-visible::after, .preview-dock.resizing .dock-handle::after { width: 2px; left: 3.5px; background: var(--accent); }
+@keyframes dock-in { from { opacity: 0; transform: translateX(16px); } }
+
+/* menus */
+.menu {
+  position: fixed; z-index: 60; min-width: 200px; padding: 4px; display: grid; gap: 1px;
+  background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 9px;
+  box-shadow: var(--hi), 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  transform-origin: top right; animation: menu-in 0.14s var(--ease);
+}
+.menu-item {
+  display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px 0 9px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; outline: none;
+}
+.menu-item svg { width: 14px; height: 14px; color: var(--text-2); flex: none; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--panel-3); }
+.menu-item:disabled { color: var(--text-3); cursor: default; }
+.menu-item:disabled svg { color: var(--text-3); }
+.menu-hint { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--text-3); }
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96) translateY(-2px); } }
 .preview-bar {
   flex: none; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line);
   background: var(--chrome); color: var(--text);
@@ -361,7 +399,6 @@ dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; 
 .preview-title { display: grid; margin-right: auto; min-width: 0; }
 .preview-title .card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preview-size { width: 220px; }
-.preview-bar > [aria-label="Close preview"] { margin-left: auto; }
 .preview-size .ruler { gap: 4px; }
 .preview-size .ruler-head .name { font-size: 12px; }
 .preview-size .ruler-track { height: 24px; }
@@ -453,6 +490,7 @@ dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; 
   .ruler-track { height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .preview-dock, .menu { animation: none; }
   .reveal, .reveal[data-open="true"], .auth-seg::before { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
