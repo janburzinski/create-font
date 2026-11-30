@@ -3,7 +3,7 @@ import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
 import { newDoc } from "../lib/doc";
 import { navigate } from "../lib/router";
-import { forgetDraft, payloadOf, toast } from "../lib/store";
+import { forgetDraft, payloadOf, pruneDrafts, toast } from "../lib/store";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
 import { PreviewSvg } from "../components/GlyphTile";
@@ -19,7 +19,10 @@ export function Library() {
   const load = async () => {
     setError(null);
     try {
-      setFonts(await api.listFonts());
+      const list = await api.listFonts();
+      setFonts(list);
+      // the list holds every font, so drafts for anything not in it are orphans
+      if (list.length < 200) pruneDrafts(list.map((f) => f.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your fonts");
       setFonts([]);

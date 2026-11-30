@@ -151,6 +151,7 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
 .save-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); margin-right: 4px; white-space: nowrap; }
 .save-state:empty { display: none; }
 .save-state .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+.save-state .btn { margin-left: 2px; }
 .btn-ghost[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn-ghost[aria-pressed="true"]:hover { background: var(--panel-2); color: var(--text); }
 

@@ -4,11 +4,13 @@ import { loadVersions, removeVersion, renameVersion, restoreVersion, snapshot, v
 import { setHistoryOpen } from "../lib/ui-state";
 import { clockTime, timeAgo } from "../lib/format";
 import { Icon } from "./ui/Icon";
+import { Popover } from "./ui/Popover";
 import { PreviewSvg } from "./GlyphTile";
 
 export function HistoryPanel() {
   const [label, setLabel] = createSignal("");
   const [confirmDel, setConfirmDel] = createSignal<string | null>(null);
+  const trash: Record<string, HTMLButtonElement> = {};
   const [editing, setEditing] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   onMount(() => void loadVersions());
@@ -81,17 +83,33 @@ export function HistoryPanel() {
                 </div>
                 <div class="ver-actions">
                   <button class="btn btn-sm" onClick={() => restoreVersion(v)} title="Make this the current state">Restore</button>
-                  <Show
-                    when={confirmDel() === v.id}
-                    fallback={
-                      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Delete version" onClick={() => setConfirmDel(v.id)}>
-                        <Icon name="trash" />
-                      </button>
-                    }
+                  <button
+                    ref={(el) => (trash[v.id] = el)}
+                    class="btn btn-ghost btn-icon btn-sm"
+                    classList={{ "is-open": confirmDel() === v.id }}
+                    aria-label={`Delete version ${v.label}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={confirmDel() === v.id}
+                    onClick={() => setConfirmDel(confirmDel() === v.id ? null : v.id)}
                   >
-                    <button class="btn btn-sm btn-danger" onClick={() => { void removeVersion(v); setConfirmDel(null); }} onBlur={() => setConfirmDel(null)}>
-                      Delete
-                    </button>
+                    <Icon name="trash" />
+                  </button>
+                  <Show when={confirmDel() === v.id}>
+                    <Popover
+                      anchor={trash[v.id]}
+                      labelledby={`delv-${v.id}`}
+                      onClose={(refocus) => {
+                        setConfirmDel(null);
+                        if (refocus) trash[v.id]?.focus();
+                      }}
+                    >
+                      <p id={`delv-${v.id}`} class="confirm-title">Delete “{v.label}”?</p>
+                      <p class="confirm-sub">The font itself stays as it is.</p>
+                      <div class="confirm-actions">
+                        <button class="btn btn-sm" data-autofocus onClick={() => { setConfirmDel(null); trash[v.id]?.focus(); }}>Cancel</button>
+                        <button class="btn btn-sm btn-destructive" onClick={() => { setConfirmDel(null); void removeVersion(v); }}>Delete</button>
+                      </div>
+                    </Popover>
                   </Show>
                 </div>
               </div>

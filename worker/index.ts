@@ -28,11 +28,14 @@ async function readBody<T>(req: Request): Promise<T> {
   if (len > MAX_BODY) throw new HttpError(413, "Font is too large to save");
   const text = await req.text();
   if (text.length > MAX_BODY) throw new HttpError(413, "Font is too large to save");
+  let data: unknown;
   try {
-    return JSON.parse(text) as T;
+    data = JSON.parse(text);
   } catch {
     throw new HttpError(400, "Invalid JSON");
   }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new HttpError(400, "Expected a JSON object");
+  return data as T;
 }
 
 interface SaveBody {
@@ -42,6 +45,8 @@ interface SaveBody {
   glyphCount?: number;
   label?: string;
   auto?: boolean;
+  /** the updatedAt this save was based on; a newer copy on the server means someone else saved in between */
+  baseUpdatedAt?: number;
 }
 
 function cleanName(name: unknown, fallback = "Untitled") {
@@ -69,7 +74,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const auth = getAuth(env, url.origin);
   if (url.pathname.startsWith("/api/auth/")) return auth.handler(req);
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  // read the session from the database every time, so a sign-out elsewhere takes effect at once
+  const session = await auth.api.getSession({ headers: req.headers, query: { disableCookieCache: true } });
   if (!session) throw new HttpError(401, "Sign in to continue");
   const owner = session.user.id;
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
@@ -115,12 +121,22 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (method === "PUT") {
       const body = await readBody<SaveBody>(req);
       if (!body.doc || typeof body.doc !== "object") throw new HttpError(400, "doc is required");
-      const now = Date.now();
+      const base = typeof body.baseUpdatedAt === "number" ? body.baseUpdatedAt : null;
+      const row = await db.prepare("SELECT updated_at FROM fonts WHERE id = ? AND owner = ?").bind(id, owner).first<{ updated_at: number }>();
+      if (!row) throw new HttpError(404, "Font not found");
+      // never go backwards in time, even if two saves land in the same millisecond
+      const now = Math.max(Date.now(), row.updated_at + 1);
       const res = await db
-        .prepare("UPDATE fonts SET name = ?, doc = ?, preview = ?, glyph_count = ?, updated_at = ? WHERE id = ? AND owner = ?")
-        .bind(cleanName(body.name), JSON.stringify(body.doc), cleanPreview(body.preview), Number(body.glyphCount) || 0, now, id, owner)
+        .prepare(
+          `UPDATE fonts SET name = ?, doc = ?, preview = ?, glyph_count = ?, updated_at = ? WHERE id = ? AND owner = ?${base === null ? "" : " AND updated_at = ?"}`,
+        )
+        .bind(cleanName(body.name), JSON.stringify(body.doc), cleanPreview(body.preview), Number(body.glyphCount) || 0, now, id, owner, ...(base === null ? [] : [base]))
         .run();
-      if (!res.meta.changes) throw new HttpError(404, "Font not found");
+      if (!res.meta.changes) {
+        const cur = await db.prepare("SELECT updated_at FROM fonts WHERE id = ? AND owner = ?").bind(id, owner).first<{ updated_at: number }>();
+        if (!cur) throw new HttpError(404, "Font not found");
+        return json({ error: "This font was changed somewhere else", updatedAt: cur.updated_at }, 409);
+      }
       return json({ ok: true, updatedAt: now });
     }
     if (method === "DELETE") {
@@ -174,11 +190,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     }
     if (method === "PATCH") {
       const body = await readBody<SaveBody>(req);
-      await db.prepare("UPDATE versions SET label = ?, auto = 0 WHERE id = ? AND owner = ?").bind(cleanName(body.label, "Version"), vid, owner).run();
+      const res = await db.prepare("UPDATE versions SET label = ?, auto = 0 WHERE id = ? AND owner = ?").bind(cleanName(body.label, "Version"), vid, owner).run();
+      if (!res.meta.changes) throw new HttpError(404, "Version not found");
       return json({ ok: true });
     }
     if (method === "DELETE") {
-      await db.prepare("DELETE FROM versions WHERE id = ? AND owner = ?").bind(vid, owner).run();
+      const res = await db.prepare("DELETE FROM versions WHERE id = ? AND owner = ?").bind(vid, owner).run();
+      if (!res.meta.changes) throw new HttpError(404, "Version not found");
       return json({ ok: true });
     }
   }

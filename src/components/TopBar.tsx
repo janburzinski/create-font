@@ -1,10 +1,11 @@
 import { For, Show, createSignal } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
-import { canRedo, canUndo, doc, fontId, redo, saveState, setName, undo, versions } from "../lib/store";
+import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
-import { signOut, userEmail } from "../lib/auth";
+import { userEmail } from "../lib/auth";
+import { signOut } from "../lib/account";
 import { downloadFont } from "../lib/otf";
 import { Icon } from "./ui/Icon";
 import { play, setSoundOn, soundOn } from "../lib/sound";
@@ -44,6 +45,12 @@ export function ChromeBar() {
           <Show when={SAVE_PROBLEM[saveState()]}>
             <span class="dot" />
             {SAVE_PROBLEM[saveState()]}
+          </Show>
+          <Show when={saveState() === "conflict"}>
+            <span class="dot" />
+            Changed on another device
+            <button class="btn btn-sm" onClick={() => void takeServerCopy()} title="Throw away the changes on this device">Load latest</button>
+            <button class="btn btn-sm" onClick={() => void keepLocalCopy()} title="Save this device's version; the other one stays in History">Keep mine</button>
           </Show>
         </span>
         <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>

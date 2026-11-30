@@ -14,10 +14,7 @@ export const userEmail = () => session().data?.user.email ?? "";
 /** Clears what this device kept from before accounts: the old library key and unlabelled drafts. */
 export function forgetPreAccountData() {
   for (const k of Object.keys(localStorage)) {
-    if (k === "create:key" || k === "inkform:key" || /^create:draft:[^:]+$/.test(k)) localStorage.removeItem(k);
+    if (k === "create:key" || k === "inkform:key" || /^create:draft:[^:]+$/.test(k) || k.startsWith("create:draft:signed-out:")) localStorage.removeItem(k);
   }
 }
 
-export async function signOut() {
-  await authClient.signOut();
-}

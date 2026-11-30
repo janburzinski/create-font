@@ -37,6 +37,7 @@ export interface SavePayload {
   doc: FontDoc;
   preview: string | null;
   glyphCount: number;
+  baseUpdatedAt?: number;
 }
 
 export const api = {

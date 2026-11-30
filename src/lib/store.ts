@@ -182,9 +182,33 @@ export function clearGlyph(char: string) {
 
 // ---- persistence ---------------------------------------------------------------
 
-/** unsynced changes kept on this device, filed under the account that made them */
-const DRAFT = (id: string) => `create:draft:${session().data?.user.id ?? "signed-out"}:${id}`;
-export const forgetDraft = (id: string) => localStorage.removeItem(DRAFT(id));
+/** unsynced changes kept on this device, filed under the account that made them; none without an account */
+const DRAFT = (id: string) => {
+  const user = session().data?.user.id;
+  return user ? `create:draft:${user}:${id}` : null;
+};
+export const forgetDraft = (id: string) => {
+  const key = DRAFT(id);
+  if (key) localStorage.removeItem(key);
+};
+/** Drops this account's drafts for fonts that no longer exist (deleted, maybe on another device). */
+export function pruneDrafts(existing: string[]) {
+  const user = session().data?.user.id;
+  if (!user) return;
+  const keep = new Set(existing);
+  const prefix = `create:draft:${user}:`;
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith(prefix) && !keep.has(k.slice(prefix.length))) localStorage.removeItem(k);
+  }
+}
+interface Draft {
+  at: number;
+  /** the server copy these changes were made on top of */
+  base?: number;
+  doc: unknown;
+}
+/** the server's updatedAt for the copy we're editing on top of */
+let baseAt: number | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let faceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -219,10 +243,13 @@ function markDirty() {
   const id = fontId();
   if (!id) return;
   editsSinceSnapshot++;
-  setSaveState("dirty");
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushSave, 1200);
   clearTimeout(draftTimer);
+  // while another device's newer copy is waiting for a decision, keep edits on this device only
+  if (saveState() !== "conflict") {
+    setSaveState("dirty");
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 1200);
+  }
   draftTimer = setTimeout(() => writeDraft(id), 300);
   clearTimeout(faceTimer);
   faceTimer = setTimeout(refreshFace, 350);
@@ -233,9 +260,10 @@ function writeDraft(id: string) {
   // a timer that fires after switching fonts must not file one font under another
   if (fontId() !== id) return;
   const d = doc();
-  if (!d) return;
+  const key = DRAFT(id);
+  if (!d || !key) return;
   try {
-    localStorage.setItem(DRAFT(id), JSON.stringify({ at: Date.now(), doc: d }));
+    localStorage.setItem(key, JSON.stringify({ at: Date.now(), base: baseAt, doc: d } satisfies Draft));
   } catch {
     /* storage full: the server copy is still there */
   }
@@ -247,6 +275,7 @@ async function settleCurrent() {
   if (!id) return;
   clearTimeout(draftTimer);
   if (saveState() !== "saved" && saveState() !== "idle") writeDraft(id);
+  if (saveState() === "conflict") return;
   await flushSave();
   clearTimeout(saveTimer);
   clearTimeout(faceTimer);
@@ -275,15 +304,21 @@ export async function flushSave(): Promise<boolean> {
   saving = true;
   setSaveState("saving");
   try {
-    const res = await api.saveFont(id, payloadOf(d));
+    const res = await api.saveFont(id, { ...payloadOf(d), baseUpdatedAt: baseAt });
     if (fontId() !== id) return true;
+    baseAt = res.updatedAt;
     setSavedAt(res.updatedAt);
     setSaveState(doc() === d ? "saved" : "dirty");
-    if (doc() === d) localStorage.removeItem(DRAFT(id));
+    if (doc() === d) forgetDraft(id);
     if (Date.now() - lastSnapshotAt > SNAPSHOT_EVERY && editsSinceSnapshot > 0) void snapshot("Autosave", true);
     return true;
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 500;
+    if (status === 409) {
+      writeDraft(id);
+      setSaveState("conflict");
+      return false;
+    }
     setSaveState(status === 0 ? "offline" : "error");
     if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
     // offline and server hiccups retry; a font that's gone or a refused key does not
@@ -323,9 +358,11 @@ export async function openFont(id: string) {
   setDoc(null);
   setVersions([]);
   resetHistory();
-  let draft: { at: number; doc: unknown } | null = null;
+  baseAt = undefined;
+  let draft: Draft | null = null;
+  const key = DRAFT(id);
   try {
-    const raw = localStorage.getItem(DRAFT(id));
+    const raw = key && localStorage.getItem(key);
     if (raw) draft = JSON.parse(raw);
   } catch {
     draft = null;
@@ -333,7 +370,10 @@ export async function openFont(id: string) {
   try {
     const rec = await api.getFont(id);
     if (fontId() !== id) return;
-    if (draft && draft.at > rec.updatedAt) {
+    baseAt = rec.updatedAt;
+    setSavedAt(rec.updatedAt);
+    if (draft && draft.base === rec.updatedAt) {
+      // nothing was saved since these changes were made: pick up where this device left off
       setDoc(normalizeDoc(draft.doc));
       setSaveState("dirty");
       toast("Recovered changes that hadn't synced yet.");
@@ -341,7 +381,18 @@ export async function openFont(id: string) {
     } else {
       setDoc(normalizeDoc(rec.doc));
       setSaveState("saved");
-      setSavedAt(rec.updatedAt);
+      if (draft) {
+        // the font was saved somewhere else after these changes: show the saved one, offer the other
+        const kept = draft;
+        toast("This device has older unsynced changes to this font.", "info", {
+          label: "Use them",
+          run: () => {
+            if (fontId() !== id) return;
+            mutate(() => normalizeDoc(kept.doc));
+          },
+        });
+        forgetDraft(id);
+      }
     }
     lastSnapshotAt = Date.now();
     editsSinceSnapshot = 0;
@@ -351,10 +402,11 @@ export async function openFont(id: string) {
     if (fontId() !== id) return;
     if (err instanceof ApiError && err.status === 404) {
       // deleted, possibly on another device: a leftover copy here can't be saved anywhere
-      localStorage.removeItem(DRAFT(id));
+      forgetDraft(id);
       setLoadError("This font doesn't exist anymore.");
       setFontId(null);
     } else if (draft) {
+      baseAt = draft.base;
       setDoc(normalizeDoc(draft.doc));
       setSaveState("offline");
       toast("Opened the copy saved on this device.");
@@ -370,11 +422,57 @@ export async function openFont(id: string) {
 
 export async function closeFont() {
   await settleCurrent();
+  dropFont();
+}
+
+/** Lets go of the open font right away, without saving: for when the account changes. */
+export function dropFont() {
+  clearTimeout(saveTimer);
+  clearTimeout(draftTimer);
+  clearTimeout(faceTimer);
+  baseAt = undefined;
   setFontId(null);
   setDoc(null);
   setVersions([]);
   resetHistory();
   setSaveState("idle");
+}
+
+/** After a conflict: throw away this device's changes and load what was saved elsewhere. */
+export async function takeServerCopy() {
+  const id = fontId();
+  if (!id) return;
+  try {
+    const rec = await api.getFont(id);
+    if (fontId() !== id) return;
+    baseAt = rec.updatedAt;
+    setSavedAt(rec.updatedAt);
+    forgetDraft(id);
+    resetHistory();
+    setDoc(normalizeDoc(rec.doc));
+    setSaveState("saved");
+    void refreshFace();
+    void loadVersions();
+  } catch (err) {
+    toast(err instanceof Error ? err.message : "Could not load the latest copy", "error");
+  }
+}
+
+/** After a conflict: save this device's version over the one saved elsewhere (it stays in History). */
+export async function keepLocalCopy() {
+  const id = fontId();
+  if (!id) return;
+  try {
+    const rec = await api.getFont(id);
+    if (fontId() !== id) return;
+    await api.createVersion(id, { ...payloadOf(normalizeDoc(rec.doc)), label: "From another device" });
+    baseAt = rec.updatedAt;
+    setSaveState("dirty");
+    await flushSave();
+    void loadVersions();
+  } catch (err) {
+    toast(err instanceof Error ? err.message : "Could not save your copy", "error");
+  }
 }
 
 export async function loadVersions() {

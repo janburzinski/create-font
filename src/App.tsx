@@ -1,6 +1,6 @@
-import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { route, navigate } from "./lib/router";
-import { closeFont, dismissToast, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
+import { closeFont, dismissToast, dropFont, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { Preview } from "./components/Preview";
 import { ChromeBar, TabBar } from "./components/TopBar";
@@ -16,11 +16,17 @@ import { forgetPreAccountData, session } from "./lib/auth";
 import { SignIn } from "./views/SignIn";
 
 export function App() {
-  const userId = () => session().data?.user.id ?? null;
+  // a memo: session refreshes (e.g. on window focus) that keep the same account change nothing
+  const userId = createMemo(() => session().data?.user.id ?? null);
   const [ready, setReady] = createSignal(false);
+  let lastUser: string | null = null;
   createEffect(
     on(userId, (id) => {
       setReady(false);
+      // nothing of one account may show up for the next one
+      dropFont();
+      if (id && lastUser && id !== lastUser && route().name === "font") navigate({ name: "library" });
+      if (id) lastUser = id;
       if (!id) return;
       forgetPreAccountData();
       setReady(true);
