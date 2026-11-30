@@ -24,4 +24,6 @@ export default defineConfig({
     },
   ],
   build: { target: "es2022" },
+  // the Worker bundle is minified too: smaller upload and faster cold starts
+  environments: { create: { build: { minify: true } } },
 });
