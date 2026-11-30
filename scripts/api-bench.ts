@@ -98,7 +98,8 @@ try {
   await bench("GET font", () => send(font));
   for (const [label, path] of [["GET fonts (revalidate)", "/fonts"], ["GET font (revalidate)", font]]) {
     const etag = (await expect(await send(path), 200)).headers.get("etag");
-    if (etag) await bench(label, () => send(path, "GET", undefined, { "if-none-match": etag }), 304);
+    if (!etag) throw new Error(`Missing ETag for ${path}`);
+    await bench(label, () => send(path, "GET", undefined, { "if-none-match": etag }), 304);
   }
   await bench("GET versions", () => send(versions));
   await bench("GET version", () => send(version));
