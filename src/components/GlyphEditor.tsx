@@ -1,5 +1,6 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { batch, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { capture } from "../lib/pointer";
+import { frameUpdate } from "../lib/frame";
 import type { FontDoc, GlyphPath, PathNode, Vec } from "../types/font";
 import type { EditorTool } from "../types/ui";
 import { compileGlyph, contoursToD, materialize, skeletonToD } from "../lib/compile";
@@ -109,6 +110,7 @@ export function GlyphEditor(props: Props) {
   });
 
   createEffect(on(() => props.char, () => {
+    moves.cancel();
     setPenPath(null);
     setSel([]);
     queueMicrotask(fit);
@@ -240,6 +242,7 @@ export function GlyphEditor(props: Props) {
       if (running && running.k !== "pinch" && !modeByTouch) return;
       touches.set(e.pointerId, pt);
       if (touches.size === 2) {
+        moves.flush();
         // a second finger turns whatever the first one started into pinch and pan
         if (running) {
           if (running.k === "drag" || running.k === "handle" || running.k === "erase" || running.k === "pen") commit();
@@ -353,10 +356,11 @@ export function GlyphEditor(props: Props) {
   };
 
   const onMove = (e: PointerEvent) => {
-    const pt = local(e);
-    if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, pt);
     const m = mode();
     if (!m) return;
+    const rect = host.getBoundingClientRect();
+    const pt: Vec = [e.clientX - rect.left, e.clientY - rect.top];
+    if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, pt);
     if (m.k === "pinch") {
       if (touches.size < 2) return;
       const [a, b] = [...touches.values()];
@@ -373,11 +377,12 @@ export function GlyphEditor(props: Props) {
         setView({ ...view(), ox: m.ox + pt[0] - m.sx, oy: m.oy + pt[1] - m.sy });
         break;
       case "draw": {
-        const evs = (e.getCoalescedEvents?.() ?? []).length ? e.getCoalescedEvents() : [e];
+        const samples = e.getCoalescedEvents?.();
+        const evs = samples?.length ? samples : [e];
         const pts = [...m.pts];
         const screen = [...m.screen];
         for (const ev of evs) {
-          const lp = local(ev);
+          const lp: Vec = [ev.clientX - rect.left, ev.clientY - rect.top];
           const last = screen[screen.length - 1];
           if (Math.hypot(lp[0] - last[0], lp[1] - last[1]) < 1.2) continue;
           const [x, y] = toSkel(lp);
@@ -466,7 +471,20 @@ export function GlyphEditor(props: Props) {
     }
   };
 
+  const moves = frameUpdate((e: PointerEvent) => batch(() => onMove(e)));
+  const pointerMove = (e: PointerEvent) => {
+    const m = mode();
+    if (!m) return;
+    if (m.k === "drag" || m.k === "xform" || m.k === "handle") {
+      if (m.id === e.pointerId) moves.schedule(e);
+    } else onMove(e);
+  };
+
   const onUp = (e: PointerEvent) => {
+    if (mode()?.k !== "pinch") {
+      const active = mode();
+      if (active && "id" in active && active.id === e.pointerId) moves.flush();
+    }
     touches.delete(e.pointerId);
     const m = mode();
     if (!m) return;
@@ -681,7 +699,7 @@ export function GlyphEditor(props: Props) {
       data-tool={props.tool}
       classList={{ dragging: mode()?.k === "drag" || mode()?.k === "pan" || mode()?.k === "handle" || mode()?.k === "xform", "xf-ready": !!boxInfo() && (metaDown() || !!props.transformAll) }}
       onPointerDown={onDown}
-      onPointerMove={onMove}
+      onPointerMove={pointerMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
       onContextMenu={(e) => e.preventDefault()}
