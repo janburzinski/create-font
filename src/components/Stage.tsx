@@ -8,6 +8,20 @@ import { commit, editPaths, setMetric, setSample } from "../lib/store";
 import { setSelectedChar } from "../lib/ui-state";
 import { navigate } from "../lib/router";
 import { Icon } from "./ui/Icon";
+import { HANDLES, boxMap, dragBox, mapPaths, metricCands, type Guide, type Handle, type SnapSet } from "../lib/transform";
+import type { Bounds } from "../types/font";
+
+interface Xform {
+  char: string;
+  idx: number;
+  handle: Handle;
+  startX: number;
+  startY: number;
+  base: GlyphPath[];
+  box0: Bounds;
+  inset: number;
+  snap: SnapSet;
+}
 
 interface Drag {
   kind: "node" | "hi" | "ho" | "metric";
@@ -35,11 +49,30 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const [solid, setSolid] = createSignal(false);
   const [drag, setDrag] = createSignal<Drag | null>(null);
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null);
+  const [metaDown, setMetaDown] = createSignal(false);
+  const [resizeMode, setResizeMode] = createSignal(false);
+  const [activeIdx, setActiveIdx] = createSignal<number | null>(null);
+  const [xf, setXf] = createSignal<Xform | null>(null);
+  const [guides, setGuides] = createSignal<Guide[]>([]);
+  /** the letter whose resize box is showing */
+  const boxIdx = () => xf()?.idx ?? (metaDown() ? hoverIdx() : resizeMode() ? activeIdx() : null);
+  const resizing = () => metaDown() || resizeMode();
 
   onMount(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(host);
-    onCleanup(() => ro.disconnect());
+    const kd = (e: KeyboardEvent) => (e.key === "Meta" || e.key === "Control") && setMetaDown(true);
+    const ku = (e: KeyboardEvent) => (e.key === "Meta" || e.key === "Control") && setMetaDown(false);
+    const blur = () => setMetaDown(false);
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
+    onCleanup(() => {
+      ro.disconnect();
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+    });
   });
 
   const text = () => props.doc.sample || "Handgloves";
@@ -66,7 +99,33 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     setDrag({ ...d, startX: e.clientX, startY: e.clientY });
   };
 
+  const startXform = (e: PointerEvent, idx: number, handle: Handle) => {
+    const it = layout().items[idx];
+    const g = it?.glyph;
+    if (!g || !g.bounds) return;
+    e.preventDefault();
+    e.stopPropagation();
+    capture(host, e.pointerId);
+    const gl = props.doc.glyphs[it.char];
+    const base = gl?.mode === "custom" ? gl.paths : materialize(props.doc, it.char);
+    const strokes = g.skeleton.some((p) => p.kind === "stroke");
+    setXf({
+      char: it.char, idx, handle, startX: e.clientX, startY: e.clientY, base, box0: g.bounds,
+      inset: strokes ? props.doc.params.weight / 2 : 0,
+      snap: { xs: [], ys: metricCands(props.doc), threshold: 8 / view().s },
+    });
+  };
+
   const onMove = (e: PointerEvent) => {
+    const x = xf();
+    if (x) {
+      const s = view().s;
+      const { box, guides: gs } = dragBox(x.box0, x.handle, (e.clientX - x.startX) / s, -(e.clientY - x.startY) / s, { shift: e.shiftKey, fromCenter: e.altKey }, x.snap);
+      setGuides(gs);
+      const next = mapPaths(x.base, () => true, boxMap(x.box0, box, x.inset), props.doc.params);
+      editPaths(x.char, () => next, "edit", { transient: true });
+      return;
+    }
     const d = drag();
     if (!d) return;
     const s = view().s;
@@ -106,6 +165,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     editPaths(d.char, () => next, "edit", { transient: true });
   };
   const onUp = () => {
+    if (xf()) {
+      setXf(null);
+      setGuides([]);
+      commit();
+      return;
+    }
     if (!drag()) return;
     setDrag(null);
     commit();
@@ -142,7 +207,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     <div
       ref={host}
       class="stage"
-      classList={{ dragging: !!drag() }}
+      classList={{ dragging: !!drag() || !!xf(), "xf-ready": resizing() && hoverIdx() != null }}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -160,6 +225,9 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
       <div class="stage-tools">
         <button class="btn btn-sm" aria-pressed={points() && !solid()} disabled={solid()} onClick={() => setPoints(!points())} title="Show the skeleton points">
           <Icon name="points" /> Points
+        </button>
+        <button class="btn btn-sm" aria-pressed={resizeMode()} onClick={() => { setResizeMode(!resizeMode()); setActiveIdx(null); }} title="Resize letters (or hold ⌘ and drag)">
+          <Icon name="fit" /> Resize
         </button>
         <button class="btn btn-sm" aria-pressed={solid()} onClick={() => setSolid(!solid())} title="Fill the letters">
           Solid
@@ -213,7 +281,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                   transform={`translate(${X(it.x + g().dx)} ${view().oy}) scale(${view().s})`}
                   onDblClick={() => openGlyph(it.char)}
                   onPointerEnter={() => setHoverIdx(i())}
-                  onPointerLeave={() => setHoverIdx(null)}
+                  onPointerLeave={() => !xf() && setHoverIdx(null)}
+                  onPointerDown={(e) => {
+                    if (!(e.metaKey || e.ctrlKey || resizeMode())) return;
+                    setActiveIdx(i());
+                    startXform(e, i(), "move");
+                  }}
                 >
                   <path class="ink" classList={{ outline: !solid() }} d={contoursToD(g().contours)} fill-rule="nonzero" style={{ opacity: hoverIdx() === i() && !solid() ? 1 : undefined }} />
                   <Show when={points() && !solid()}>
@@ -226,7 +299,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         </For>
 
         {/* points */}
-        <Show when={points() && !solid()}>
+        <Show when={points() && !solid() && !resizing()}>
           <For each={layout().items.filter((it) => it.glyph && it.char !== " " && layout().items.findIndex((o) => o.char === it.char) === layout().items.indexOf(it))}>
             {(it) => {
               const g = () => it.glyph!;
@@ -262,8 +335,50 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
             }}
           </For>
         </Show>
+        <Show when={boxIdx() != null && layout().items[boxIdx()!]?.glyph?.bounds}>
+          {(() => {
+            const r = () => {
+              const it = layout().items[boxIdx()!];
+              const b = it.glyph!.bounds!;
+              const ox = it.x + it.glyph!.dx;
+              return { x0: X(ox + b.minX), x1: X(ox + b.maxX), y0: Y(b.maxY), y1: Y(b.minY), w: b.maxX - b.minX, h: b.maxY - b.minY };
+            };
+            const pos = (h: Handle): [number, number] => {
+              const { x0, x1, y0, y1 } = r();
+              return [h.includes("w") ? x0 : h.includes("e") ? x1 : (x0 + x1) / 2, h.includes("n") ? y0 : h.includes("s") ? y1 : (y0 + y1) / 2];
+            };
+            const cursor = (h: Handle) => (h === "n" || h === "s" ? "ns-resize" : h === "e" || h === "w" ? "ew-resize" : h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize");
+            return (
+              <g>
+                <rect class="xf-box" x={r().x0} y={r().y0} width={Math.max(1, r().x1 - r().x0)} height={Math.max(1, r().y1 - r().y0)} />
+                <text class="xf-size" x={r().x0} y={r().y1 + 16}>{Math.round(r().w)} × {Math.round(r().h)}</text>
+                <For each={HANDLES}>
+                  {(h) => (
+                    <>
+                      <rect class="xf-handle" x={pos(h)[0] - 4.5} y={pos(h)[1] - 4.5} width={9} height={9} />
+                      <rect class="xf-hit" x={pos(h)[0] - 9} y={pos(h)[1] - 9} width={18} height={18} style={{ cursor: cursor(h) }}
+                        onPointerDown={(e) => startXform(e, boxIdx()!, h)} />
+                    </>
+                  )}
+                </For>
+              </g>
+            );
+          })()}
+        </Show>
+        <For each={guides()}>
+          {(g) => (
+            <Show when={g.axis === "y"}>
+              <line class="snap-guide" x1={0} x2={size().w} y1={Y(g.at)} y2={Y(g.at)} />
+              <text class="snap-label" x={size().w - 12} y={Y(g.at) - 6} text-anchor="end">{g.label}</text>
+            </Show>
+          )}
+        </For>
       </svg>
-      <div class="stage-hint">Drag points to reshape a letter · drag the blue lines to change metrics · double-click a letter to edit it</div>
+      <div class="stage-hint">
+        {resizing()
+          ? "Drag a corner to resize, an edge to stretch, inside to move · shift frees the corners · ⌥ resizes from the centre"
+          : "Drag points to reshape a letter · drag the blue lines to change metrics · ⌘-drag a letter to resize it · double-click to edit"}
+      </div>
     </div>
   );
 }

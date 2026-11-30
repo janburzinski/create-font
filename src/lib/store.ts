@@ -7,6 +7,7 @@ import { compileGlyph, materialize, textPreview } from "./compile";
 import { customGlyph, normalizeDoc, templateGlyph } from "./doc";
 import { loadLiveFace } from "./otf";
 import { hasTemplate } from "./template";
+import { fitToGuides, handwrittenChars } from "./fit-guides";
 
 // ---- toasts -----------------------------------------------------------------
 
@@ -147,6 +148,20 @@ export function editPaths(char: string, fn: (paths: GlyphPath[]) => GlyphPath[],
     const keepSource = g && g.mode === "custom" && g.source === "hand" && source === "edit" ? "hand" : source;
     return { ...d, glyphs: { ...d.glyphs, [char]: customGlyph(paths, keepSource, g) } };
   }, opts);
+}
+
+/** Sizes letters to the guide lines in one undoable step. */
+export function fitGlyphs(chars: string[] | "hand") {
+  const d = doc();
+  if (!d) return;
+  const list = chars === "hand" ? handwrittenChars(d).filter((c) => d.glyphs[c].source === "hand") : chars;
+  const res = fitToGuides(d, list);
+  if (!res.fitted.length) {
+    toast(chars === "hand" ? "No handwritten letters to fit yet." : "This letter has nothing to fit.");
+    return;
+  }
+  mutate(() => res.doc);
+  toast(res.fitted.length === 1 ? `Fitted “${res.fitted[0]}” to the lines` : `Fitted ${res.fitted.length} letters to the lines`, "info", { label: "Undo", run: undo });
 }
 
 export function resetGlyph(char: string) {

@@ -1,7 +1,7 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import type { Cap, FontDoc, Join, Params } from "../types/font";
 import { DEFAULT_METRICS, DEFAULT_PARAMS, METRIC_SPECS, PRESETS, SHAPE_SPECS, SPACING_SPECS, STROKE_SPECS, type ParamSpec } from "../constants/defaults";
-import { commit, setMetric, setParam, setParams } from "../lib/store";
+import { commit, fitGlyphs, setMetric, setParam, setParams } from "../lib/store";
 import { Stage } from "../components/Stage";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Segmented } from "../components/ui/Segmented";
@@ -105,6 +105,11 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
                 />
               )}
             </For>
+            <Show when={Object.values(props.doc.glyphs).some((g) => g.mode === "custom" && g.source === "hand")}>
+              <button class="btn btn-sm" style={{ "justify-self": "start" }} onClick={() => fitGlyphs("hand")} title="Scale handwritten letters to these lines">
+                <Icon name="fit" /> Fit handwriting to these lines
+              </button>
+            </Show>
           </section>
           <section class="control-card">
             <header><span class="card-title">Spacing</span><span class="card-sub">Room around and between letters</span></header>

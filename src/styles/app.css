@@ -273,6 +273,13 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .editor[data-tool="erase"] { cursor: cell; }
 .editor .ghost-char { font-family: var(--sans); fill: rgba(255, 255, 255, 0.045); }
 .live-ink { fill: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+.xf-box { fill: none; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.xf-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.25; pointer-events: none; }
+.xf-hit { fill: transparent; }
+.xf-size { font-family: var(--mono); font-size: 10.5px; fill: var(--accent); pointer-events: none; }
+.editor.xf-ready, .stage.xf-ready { cursor: move; }
+.snap-guide { stroke: #ff5c8a; stroke-width: 1; pointer-events: none; }
+.snap-label { font-family: var(--mono); font-size: 10.5px; fill: #ff5c8a; paint-order: stroke fill; stroke: var(--bg-sunk); stroke-width: 4px; pointer-events: none; }
 .marquee { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 3 3; }
 .sb-line { stroke: var(--text-3); stroke-width: 1; opacity: 0.6; }
 .sb-label { font-family: var(--mono); font-size: 10.5px; fill: var(--text-3); }

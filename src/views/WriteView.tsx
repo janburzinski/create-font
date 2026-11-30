@@ -4,7 +4,7 @@ import { CHARSET_GROUPS } from "../constants/charset";
 import { DEFAULT_PARAMS } from "../constants/defaults";
 import { contoursToD, layoutText } from "../lib/compile";
 import { hasTemplate } from "../lib/template";
-import { clearGlyph, commit, resetGlyph, setParam, undo } from "../lib/store";
+import { clearGlyph, commit, fitGlyphs, resetGlyph, setParam, undo } from "../lib/store";
 import { penOnly, selectedChar, setPenOnly, setSelectedChar } from "../lib/ui-state";
 import { GlyphEditor } from "../components/GlyphEditor";
 import { GlyphSvg } from "../components/GlyphTile";
@@ -17,6 +17,7 @@ type GroupId = (typeof CHARSET_GROUPS)[number]["id"];
 export function WriteView(props: { doc: FontDoc }) {
   const [group, setGroup] = createSignal<GroupId>(/[A-Z]/.test(selectedChar()) ? "upper" : /[0-9]/.test(selectedChar()) ? "digits" : "lower");
   const [ghost, setGhost] = createSignal(true);
+  const [resize, setResize] = createSignal(false);
   const chars = createMemo(() => [...(CHARSET_GROUPS.find((g) => g.id === group())?.chars ?? [])] as string[]);
   const char = () => (chars().includes(selectedChar()) ? selectedChar() : chars()[0]);
   const isHand = (c: string) => props.doc.glyphs[c]?.mode === "custom" && props.doc.glyphs[c]?.source === "hand";
@@ -97,10 +98,11 @@ export function WriteView(props: { doc: FontDoc }) {
             <Show when={hasTemplate(char()) && g()?.mode !== "template"}>
               <button class="btn btn-sm hide-sm" onClick={() => resetGlyph(char())} title="Go back to the built-in letter"><Icon name="reset" /> Template</button>
             </Show>
+            <button class="btn btn-sm" aria-pressed={resize()} onClick={() => setResize(!resize())} title="Resize and move this letter (or hold ⌘)"><Icon name="fit" /> Resize</button>
             <button class="btn btn-sm hide-sm" aria-pressed={ghost()} onClick={() => setGhost(!ghost())} title="Show a faint letter to trace">Guide</button>
             <button class="btn btn-primary btn-sm" onClick={() => step(1)}>Next <Icon name="right" /></button>
           </div>
-          <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} />
+          <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} transformAll={resize()} />
           <div class="editor-proof">
             <Show when={proof().d} fallback={<div class="help" style={{ height: "100%", display: "grid", "align-items": "center" }}>Letters you write show up here in a sample line.</div>}>
               <svg viewBox={proof().vb} preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d={proof().d} /></svg>
@@ -118,6 +120,14 @@ export function WriteView(props: { doc: FontDoc }) {
               onInput={(v) => setParam("contrast", v, { transient: true })} onCommit={commit} />
           </div>
           <div class="insp-sec">
+            <div class="label">Fit to lines</div>
+            <p class="help" style={{ margin: 0 }}>Scales letters so they sit on the baseline and reach the x-height, ascender or cap height. Their shape stays yours.</p>
+            <div class="stack">
+              <button class="btn btn-sm" onClick={() => fitGlyphs([char()])} disabled={!isHand(char())}>This letter</button>
+              <button class="btn btn-sm" onClick={() => fitGlyphs("hand")}>All written letters</button>
+            </div>
+          </div>
+          <div class="insp-sec">
             <div class="label">Input</div>
             <div class="insp-row">
               <span>{penOnly() ? "Pencil draws, fingers pan" : "Any touch draws"}</span>
@@ -127,7 +137,7 @@ export function WriteView(props: { doc: FontDoc }) {
           <div class="help">
             <p>Write between the blue lines: the baseline is where letters sit, x-height is the top of letters like “x”.</p>
             <p>The first stroke on a template letter replaces it. Every stroke becomes editable points in Glyphs.</p>
-            <p><span class="kbd">←</span> <span class="kbd">→</span> move between letters · <span class="kbd">⌘Z</span> undoes a stroke.</p>
+            <p><span class="kbd">←</span> <span class="kbd">→</span> move between letters · <span class="kbd">⌘Z</span> undoes a stroke · hold <span class="kbd">⌘</span> and drag to resize.</p>
           </div>
         </aside>
       </div>

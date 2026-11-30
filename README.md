@@ -23,6 +23,13 @@ Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellips
 
 Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an automatic one is taken every 10 minutes of editing and before every restore.
 
+## Resizing
+
+- Hold **⌘** (or turn on **Resize**, for iPad) to get a box around the whole letter, in Glyphs, Write and on the Design canvas. Drag a corner to scale (shift frees the proportions), an edge to stretch, the inside to move; **⌥** resizes from the centre.
+- Select two or more points in Glyphs to get a box around just those.
+- Everything snaps to the baseline, x-height, cap height, ascender and descender, and to the edges and centres of the rest of the letter. Single points snap to the lines and to other points.
+- **Fit to lines** (Write sidebar, Glyphs inspector, Design → Metrics) scales handwritten letters evenly so each sits on the baseline and reaches its line: x-height, ascender, descender or cap height.
+
 ## Sync
 
 There are no accounts. Each browser gets a random studio key (stored in localStorage) that owns its fonts. Open **Sync devices** on the library page and paste the same key on the iPad to share a library. Treat the key like a password.
