@@ -1,12 +1,11 @@
 import type { FontBuildRequest, FontBuildResponse, PreparedFont } from "../types/font-worker";
-import { prepareFont } from "./prepare-font";
 
 let worker: Worker | null = null;
 let workerUnavailable = false;
 
 // The store sends one request at a time and keeps only the latest pending one.
 export async function prepareLiveFont(request: FontBuildRequest): Promise<PreparedFont> {
-  if (workerUnavailable) return prepareFont(request);
+  if (workerUnavailable) return (await import("./prepare-font")).prepareFont(request);
   let response: FontBuildResponse;
   try {
     const active = worker ??= new Worker(new URL("./font.worker.ts", import.meta.url), { type: "module" });
@@ -20,7 +19,7 @@ export async function prepareLiveFont(request: FontBuildRequest): Promise<Prepar
     worker?.terminate();
     worker = null;
     workerUnavailable = true;
-    return prepareFont(request);
+    return (await import("./prepare-font")).prepareFont(request);
   }
   if ("error" in response) throw new Error(response.error);
   return response;

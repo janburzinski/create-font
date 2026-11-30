@@ -5,7 +5,7 @@ import { setHistoryOpen } from "../lib/ui-state";
 import { clockTime, timeAgo } from "../lib/format";
 import { Icon } from "./ui/Icon";
 import { Popover } from "./ui/Popover";
-import { PreviewSvg } from "./GlyphTile";
+import { PreviewSvg } from "./PreviewSvg";
 
 export function HistoryPanel() {
   const [label, setLabel] = createSignal("");

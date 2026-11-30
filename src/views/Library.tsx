@@ -1,19 +1,21 @@
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, Suspense, createMemo, createSignal, lazy, onMount } from "solid-js";
 import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
-import { newDoc } from "../lib/doc";
 import { navigate } from "../lib/router";
-import { forgetDraft, payloadOf, pruneDrafts, toast } from "../lib/store";
+import { forgetDraft, pruneDrafts } from "../lib/drafts";
+import { toast } from "../lib/toasts";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
-import { PreviewSvg } from "../components/GlyphTile";
-import { NewFontDialog } from "../components/Dialogs";
+import { PreviewSvg } from "../components/PreviewSvg";
 import { Popover } from "../components/ui/Popover";
 
-export function Library() {
+const NewFontDialog = lazy(() => import("../components/Dialogs").then(({ NewFontDialog }) => ({ default: NewFontDialog })));
+
+export function Library(props: { preloadFont: () => void }) {
   const [fonts, setFonts] = createSignal<FontSummary[] | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [newOpen, setNewOpen] = createSignal(false);
+  const mountNewDialog = createMemo((mounted) => mounted || newOpen(), false);
   const [confirmDel, setConfirmDel] = createSignal<string | null>(null);
 
   const load = async () => {
@@ -32,6 +34,7 @@ export function Library() {
 
   const create = async (name: string, start: "template" | "blank") => {
     try {
+      const [{ newDoc }, { payloadOf }] = await Promise.all([import("../lib/doc"), import("../lib/store")]);
       const doc = newDoc(name, start);
       const f = await api.createFont(payloadOf(doc));
       setNewOpen(false);
@@ -43,7 +46,7 @@ export function Library() {
 
   const duplicate = async (f: FontSummary) => {
     try {
-      const rec = await api.getFont(f.id);
+      const [{ payloadOf }, rec] = await Promise.all([import("../lib/store"), api.getFont(f.id)]);
       const doc = { ...rec.doc, name: rec.doc.name + " copy" };
       const copy = await api.createFont(payloadOf(doc));
       setFonts((l) => [copy, ...(l ?? [])]);
@@ -97,7 +100,8 @@ export function Library() {
               {(f) => {
                 let trash!: HTMLButtonElement;
                 return (
-                <div class="card" role="link" tabIndex={0} onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
+                <div class="card" role="link" tabIndex={0} onPointerEnter={props.preloadFont} onFocus={props.preloadFont}
+                  onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
                   onKeyDown={(e) => e.key === "Enter" && navigate({ name: "font", id: f.id, view: "design" })}>
                   <div class="card-preview"><PreviewSvg preview={f.preview} /></div>
                   <div class="card-body">
@@ -153,7 +157,11 @@ export function Library() {
           </div>
         </Show>
       </div>
-      <NewFontDialog open={newOpen()} onClose={() => setNewOpen(false)} onCreate={create} />
+      <Show when={mountNewDialog()}>
+        <Suspense>
+          <NewFontDialog open={newOpen()} onClose={() => setNewOpen(false)} onCreate={create} />
+        </Suspense>
+      </Show>
     </div>
   );
 }
