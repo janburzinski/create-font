@@ -70,22 +70,6 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
   return font.toArrayBuffer();
 }
 
-let faceCounter = 0;
-let currentFace: FontFace | null = null;
-
-/** Loads the compiled font into the page under a fresh family name. */
-export async function loadLiveFace(doc: FontDoc): Promise<string> {
-  const family = `create-live-${++faceCounter}`;
-  const buffer = buildFont(doc, family);
-  const face = new FontFace(family, buffer);
-  await face.load();
-  document.fonts.add(face);
-  const old = currentFace;
-  currentFace = face;
-  if (old) setTimeout(() => document.fonts.delete(old), 1500);
-  return family;
-}
-
 export function downloadFont(doc: FontDoc) {
   const buffer = buildFont(doc);
   const blob = new Blob([buffer], { type: "font/otf" });

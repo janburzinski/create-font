@@ -1,5 +1,6 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { batch, For, Index, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { capture } from "../lib/pointer";
+import { frameUpdate } from "../lib/frame";
 import type { FontDoc, GlyphPath, Metrics } from "../types/font";
 import { METRIC_SPECS } from "../constants/defaults";
 import { contoursToD, layoutText, materialize, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
@@ -59,6 +60,8 @@ const METRIC_LINES: { key: keyof Metrics; label: string }[] = [
   { key: "descender", label: "descender" },
 ];
 
+const strokeLines = new WeakMap<GlyphPath[], string>();
+
 export function Stage(props: { doc: FontDoc; fontId: string }) {
   let host!: HTMLDivElement;
   const [size, setSize] = createSignal({ w: 800, h: 400 });
@@ -91,17 +94,19 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   // a memo, so edits that keep the same text don't count as a change
   const text = createMemo(() => props.doc.sample || "Handgloves");
   const layout = createMemo(() => layoutText(props.doc, text()));
+  const metrics = createMemo(() => props.doc.metrics);
+  const width = createMemo(() => Math.max(layout().width, 200));
   const view = createMemo(() => {
     const { w, h } = size();
-    const m = props.doc.metrics;
+    const m = metrics();
     const top = Math.max(m.ascender, m.capHeight) + 140;
     const bottom = m.descender - 60;
     const padL = 120, padR = 40, padT = 84, padB = 34;
-    const width = Math.max(layout().width, 200);
-    const s = Math.max(0.02, Math.min((w - padL - padR) / width, (h - padT - padB) / (top - bottom)));
-    const ox = padL + (w - padL - padR - width * s) / 2;
+    const wUnits = width();
+    const s = Math.max(0.02, Math.min((w - padL - padR) / wUnits, (h - padT - padB) / (top - bottom)));
+    const ox = padL + (w - padL - padR - wUnits * s) / 2;
     const oy = padT + top * s + (h - padT - padB - (top - bottom) * s) / 2;
-    return { s, ox, oy, width };
+    return { s, ox, oy };
   });
   createEffect(on(text, () => setSelIdx(null), { defer: true }));
   const Y = (y: number) => view().oy - y * view().s;
@@ -254,7 +259,9 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     });
     editPaths(d.char, () => next, "edit", { transient: true });
   };
+  const moves = frameUpdate((e: PointerEvent) => batch(() => onMove(e)));
   const onUp = () => {
+    moves.flush();
     if (mv()) {
       setMv(null);
       setGuides([]);
@@ -287,7 +294,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
 
   /** Label positions, pushed apart so they never overlap. */
   const labelYs = createMemo(() => {
-    const m = props.doc.metrics;
+    const m = metrics();
     const all = [...METRIC_LINES.map((l) => ({ key: l.key as string, y: Y(m[l.key]) - 5 })), { key: "baseline", y: Y(0) - 5 }].sort((a, b) => a.y - b.y);
     const out: Record<string, number> = {};
     let prev = -Infinity;
@@ -299,6 +306,24 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     return out;
   });
 
+  const pointIndices = createMemo(() => {
+    const seen = new Set([" "]);
+    const indices: number[] = [];
+    layout().items.forEach((it, i) => {
+      if (!it.glyph || seen.has(it.char)) return;
+      seen.add(it.char);
+      indices.push(i);
+    });
+    return indices;
+  });
+  const stageSkeletonD = (paths: GlyphPath[]) => {
+    const cached = strokeLines.get(paths);
+    if (cached !== undefined) return cached;
+    const d = skeletonToD(paths.filter((p) => p.kind === "stroke"));
+    strokeLines.set(paths, d);
+    return d;
+  };
+
   return (
     <div
       ref={host}
@@ -308,7 +333,9 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         // a press on empty canvas lets go of the selection
         if (e.target === e.currentTarget || (e.target as Element).tagName === "svg") setSelIdx(null);
       }}
-      onPointerMove={onMove}
+      onPointerMove={(e) => {
+        if (mv() || xf() || drag()) moves.schedule(e);
+      }}
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
@@ -337,11 +364,11 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         <For each={METRIC_LINES}>
           {(ml) => (
             <g>
-              <line class="m-hit" x1={0} x2={size().w} y1={Y(props.doc.metrics[ml.key])} y2={Y(props.doc.metrics[ml.key])}
-                onPointerDown={(e) => startDrag(e, { kind: "metric", key: ml.key, startVal: props.doc.metrics[ml.key] })} />
-              <line class="m-line" classList={{ active: drag()?.key === ml.key }} x1={0} x2={size().w} y1={Y(props.doc.metrics[ml.key])} y2={Y(props.doc.metrics[ml.key])} />
+              <line class="m-hit" x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])}
+                onPointerDown={(e) => startDrag(e, { kind: "metric", key: ml.key, startVal: metrics()[ml.key] })} />
+              <line class="m-line" classList={{ active: drag()?.key === ml.key }} x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])} />
               <text class="m-label" x={14} y={labelYs()[ml.key]}>
-                {ml.label} {String(props.doc.metrics[ml.key]).replace("-", "−")}
+                {ml.label} {String(metrics()[ml.key]).replace("-", "−")}
               </text>
             </g>
           )}
@@ -350,83 +377,84 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         <text class="m-label" x={14} y={labelYs().baseline}>baseline 0</text>
 
         {/* advance lines */}
-        <For each={layout().items}>
+        <Index each={layout().items}>
           {(it) => (
             <>
-              <line class="adv-line" x1={X(it.x)} x2={X(it.x)} y1={58} y2={size().h - 10} />
-              <Show when={it.advance * view().s > 30}><text class="adv-label" x={X(it.x) + 4} y={70}>{it.advance}</text></Show>
+              <line class="adv-line" x1={X(it().x)} x2={X(it().x)} y1={58} y2={size().h - 10} />
+              <Show when={it().advance * view().s > 30}><text class="adv-label" x={X(it().x) + 4} y={70}>{it().advance}</text></Show>
             </>
           )}
-        </For>
+        </Index>
         <line class="adv-line" x1={X(layout().width)} x2={X(layout().width)} y1={58} y2={size().h - 10} />
 
         {/* ink */}
-        <For each={layout().items}>
+        <Index each={layout().items}>
           {(it, i) => (
             <Show
-              when={it.glyph}
+              when={it().glyph}
               fallback={
-                <Show when={it.char !== " "}>
-                  <rect class="ink missing" x={X(it.x + 40)} y={Y(props.doc.metrics.capHeight)} width={(MISSING_ADVANCE - 80) * view().s} height={props.doc.metrics.capHeight * view().s} rx={4} />
-                  <rect class="ink missing-hit" x={X(it.x)} y={Y(props.doc.metrics.ascender)} width={MISSING_ADVANCE * view().s} height={(props.doc.metrics.ascender - props.doc.metrics.descender) * view().s}
-                    onDblClick={() => openGlyph(it.char)}>
-                    <title>Missing “{it.char}”. Double-click to draw it.</title>
+                <Show when={it().char !== " "}>
+                  <rect class="ink missing" x={X(it().x + 40)} y={Y(metrics().capHeight)} width={(MISSING_ADVANCE - 80) * view().s} height={metrics().capHeight * view().s} rx={4} />
+                  <rect class="ink missing-hit" x={X(it().x)} y={Y(metrics().ascender)} width={MISSING_ADVANCE * view().s} height={(metrics().ascender - metrics().descender) * view().s}
+                    onDblClick={() => openGlyph(it().char)}>
+                    <title>Missing “{it().char}”. Double-click to draw it.</title>
                   </rect>
                 </Show>
               }
             >
               {(g) => (
                 <g
-                  transform={`translate(${X(it.x + g().dx)} ${view().oy}) scale(${view().s})`}
-                  onDblClick={() => openGlyph(it.char)}
+                  transform={`translate(${X(it().x + g().dx)} ${view().oy}) scale(${view().s})`}
+                  onDblClick={() => openGlyph(it().char)}
                   class="letter"
-                  onPointerEnter={() => setHoverIdx(i())}
+                  onPointerEnter={() => setHoverIdx(i)}
                   onPointerLeave={() => !xf() && !mv() && setHoverIdx(null)}
-                  onPointerDown={(e) => startMove(e, i())}
+                  onPointerDown={(e) => startMove(e, i)}
                 >
-                  <path class="ink" classList={{ outline: !solid() }} d={contoursToD(g().contours)} fill-rule="nonzero" style={{ opacity: hoverIdx() === i() && !solid() ? 1 : undefined }} />
+                  <path class="ink" classList={{ outline: !solid() }} d={contoursToD(g().contours)} fill-rule="nonzero" style={{ opacity: hoverIdx() === i && !solid() ? 1 : undefined }} />
                   <Show when={points() && !solid()}>
-                    <path class="skel" d={skeletonToD(g().skeleton.filter((p) => p.kind === "stroke"))} />
+                    <path class="skel" d={stageSkeletonD(g().skeleton)} />
                   </Show>
                 </g>
               )}
             </Show>
           )}
-        </For>
+        </Index>
 
         {/* points */}
         <Show when={points() && !solid() && view().s >= 0.07}>
-          <For each={layout().items.filter((it) => it.glyph && it.char !== " " && layout().items.findIndex((o) => o.char === it.char) === layout().items.indexOf(it))}>
-            {(it) => {
-              const g = () => it.glyph!;
-              const ox = () => it.x + g().dx;
+          <For each={pointIndices()}>
+            {(i) => {
+              const it = () => layout().items[i];
+              const paths = createMemo(() => it()?.glyph?.skeleton);
+              const ox = () => it().x + it().glyph!.dx;
               return (
-                <For each={g().skeleton}>
+                <Index each={paths()}>
                   {(path, pi) => (
-                    <Show when={path.kind === "stroke" && !path.id.startsWith("mark")}>
-                      <For each={path.nodes}>
+                    <Show when={path().kind === "stroke" && !path().id.startsWith("mark")}>
+                      <Index each={path().nodes}>
                         {(node, ni) => (
                           <g>
-                            <Show when={node.hi}>
-                              <line class="handle-line" x1={X(ox() + node.x)} y1={Y(node.y)} x2={X(ox() + node.x + node.hi![0])} y2={Y(node.y + node.hi![1])} />
-                              <circle class="hnode" cx={X(ox() + node.x + node.hi![0])} cy={Y(node.y + node.hi![1])} r={3.5}
-                                onPointerDown={(e) => nodeDown(e, it.char, pi(), ni(), "hi")} />
+                            <Show when={node().hi}>
+                              <line class="handle-line" x1={X(ox() + node().x)} y1={Y(node().y)} x2={X(ox() + node().x + node().hi![0])} y2={Y(node().y + node().hi![1])} />
+                              <circle class="hnode" cx={X(ox() + node().x + node().hi![0])} cy={Y(node().y + node().hi![1])} r={3.5}
+                                onPointerDown={(e) => nodeDown(e, it().char, pi, ni, "hi")} />
                             </Show>
-                            <Show when={node.ho}>
-                              <line class="handle-line" x1={X(ox() + node.x)} y1={Y(node.y)} x2={X(ox() + node.x + node.ho![0])} y2={Y(node.y + node.ho![1])} />
-                              <circle class="hnode" cx={X(ox() + node.x + node.ho![0])} cy={Y(node.y + node.ho![1])} r={3.5}
-                                onPointerDown={(e) => nodeDown(e, it.char, pi(), ni(), "ho")} />
+                            <Show when={node().ho}>
+                              <line class="handle-line" x1={X(ox() + node().x)} y1={Y(node().y)} x2={X(ox() + node().x + node().ho![0])} y2={Y(node().y + node().ho![1])} />
+                              <circle class="hnode" cx={X(ox() + node().x + node().ho![0])} cy={Y(node().y + node().ho![1])} r={3.5}
+                                onPointerDown={(e) => nodeDown(e, it().char, pi, ni, "ho")} />
                             </Show>
-                            <rect class="node" x={X(ox() + node.x) - 4} y={Y(node.y) - 4} width={8} height={8}
-                              onPointerDown={(e) => nodeDown(e, it.char, pi(), ni(), "node")}>
-                              <title>{it.char}: {Math.round(node.x)}, {Math.round(node.y)}</title>
+                            <rect class="node" x={X(ox() + node().x) - 4} y={Y(node().y) - 4} width={8} height={8}
+                              onPointerDown={(e) => nodeDown(e, it().char, pi, ni, "node")}>
+                              <title>{it().char}: {Math.round(node().x)}, {Math.round(node().y)}</title>
                             </rect>
                           </g>
                         )}
-                      </For>
+                      </Index>
                     </Show>
                   )}
-                </For>
+                </Index>
               );
             }}
           </For>

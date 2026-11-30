@@ -1,10 +1,11 @@
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { liveFamily } from "../lib/store";
 import { canDock, dockWidth, setDockWidth, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { RulerSlider } from "./ui/RulerSlider";
 import { capture } from "../lib/pointer";
 import { theme as appTheme } from "../lib/theme";
+import { frameUpdate } from "../lib/frame";
 import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
 
@@ -34,46 +35,71 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
 
   // big samples shrink to fit the longest line, until the size is set by hand
   let manual = false;
+  let measure: { text: string; family: string; width: number } | undefined;
   const fitSize = () => {
-    if (manual || !area) return;
     const preset = SAMPLES[sample()].size;
     if (sample() === "paragraph") return setSize(preset);
-    const probe = document.createElement("span");
-    probe.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:100px;font-family:${family()}`;
-    document.body.appendChild(probe);
-    let widest = 1;
-    for (const line of text().split("\n")) {
-      probe.textContent = line || " ";
-      widest = Math.max(widest, probe.getBoundingClientRect().width);
+    const value = text(), font = family();
+    if (measure?.text !== value || measure.family !== font) {
+      const probe = document.createElement("span");
+      probe.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;width:max-content;font-size:100px;font-family:${font}`;
+      probe.textContent = value.replace(/^$/gm, " ");
+      document.body.appendChild(probe);
+      measure = { text: value, family: font, width: Math.max(1, probe.getBoundingClientRect().width) };
+      probe.remove();
     }
-    probe.remove();
-    setSize(Math.max(12, Math.min(preset, Math.floor(((area.clientWidth || 600) / widest) * 100 * 0.97))));
-    requestAnimationFrame(grow);
+    setSize(Math.max(12, Math.min(preset, Math.floor(((area.clientWidth || 600) / measure.width) * 100 * 0.97))));
   };
 
   const grow = () => {
     area.style.height = "auto";
     area.style.height = area.scrollHeight + 2 + "px";
   };
+  let refit = false;
+  const updates = frameUpdate<void>(() => {
+    if (refit && !manual) fitSize();
+    refit = false;
+    grow();
+  });
+  const scheduleFit = () => {
+    refit = true;
+    updates.schedule();
+  };
   const pick = (s: Sample) => {
+    manual = false;
     setSample(s);
     setText(SAMPLES[s].text(props.doc));
     setSize(SAMPLES[s].size);
-    manual = false;
-    requestAnimationFrame(fitSize);
+    scheduleFit();
   };
 
+  createEffect(() => {
+    liveFamily();
+    scheduleFit();
+  });
   onMount(() => {
     if (!props.docked) {
       dialog.showModal();
       dialog.focus();
     }
-    requestAnimationFrame(fitSize);
-    // the live font may still be loading on a fresh page
-    void document.fonts.ready.then(() => requestAnimationFrame(fitSize));
-    const ro = new ResizeObserver(() => requestAnimationFrame(() => (manual ? grow() : fitSize())));
+    let disposed = false;
+    void document.fonts.ready.then(() => {
+      if (disposed) return;
+      measure = undefined;
+      scheduleFit();
+    });
+    let previousWidth = -1;
+    const ro = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width === previousWidth) return;
+      previousWidth = width;
+      scheduleFit();
+    });
     ro.observe(root);
-    onCleanup(() => ro.disconnect());
+    onCleanup(() => {
+      disposed = true;
+      ro.disconnect();
+    });
   });
 
   // dragging the left edge of the docked panel resizes it
@@ -114,7 +140,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           ]}
         />
         <div class="preview-size">
-          <RulerSlider label="Size" value={size()} min={12} max={260} step={1} unit="px" onInput={(v) => { manual = true; setSize(v); requestAnimationFrame(grow); }} />
+          <RulerSlider label="Size" value={size()} min={12} max={260} step={1} unit="px" onInput={(v) => { manual = true; setSize(v); updates.schedule(); }} />
         </div>
         <Segmented<Theme>
           label="Background"
@@ -159,7 +185,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           value={text()}
           onInput={(e) => {
             setText(e.currentTarget.value);
-            grow();
+            updates.schedule();
           }}
           style={{
             "font-family": family(),
