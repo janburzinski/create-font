@@ -75,6 +75,10 @@ html { touch-action: manipulation; }
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-2); }
 .btn-ghost:hover { background: var(--panel-2); border-color: transparent; color: var(--text); }
 .btn-danger { color: var(--danger); }
+.btn-destructive { background: #c4382d; border-color: #c4382d; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.btn-destructive:hover { background: #d43f33; border-color: #d43f33; }
+.btn-destructive:active { background: #b03227; }
+.btn.is-open { background: var(--panel-3); color: var(--text); }
 .btn-sm { --h: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 6px; }
 .btn-lg { --h: 36px; padding: 0 14px; font-size: 13.5px; }
 .btn-icon { width: var(--h); padding: 0; }
@@ -391,6 +395,18 @@ dialog.preview-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
 .menu-item:disabled { color: var(--text-3); cursor: default; }
 .menu-item:disabled svg { color: var(--text-3); }
 .menu-hint { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--text-3); }
+/* popovers: anchored panels that don't block the page */
+.popover {
+  position: fixed; z-index: 60; padding: 14px; width: 272px; max-width: calc(100vw - 16px);
+  background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 10px;
+  box-shadow: var(--hi), 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  transform-origin: top right; animation: menu-in 0.14s var(--ease);
+}
+.popover.above { transform-origin: bottom right; animation-name: menu-in-up; }
+.confirm-title { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.confirm-sub { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+@keyframes menu-in-up { from { opacity: 0; transform: scale(0.96) translateY(2px); } }
 @keyframes menu-in { from { opacity: 0; transform: scale(0.96) translateY(-2px); } }
 .preview-bar {
   flex: none; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line);
@@ -490,7 +506,7 @@ dialog.preview-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
   .ruler-track { height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .preview-dock, .menu { animation: none; }
+  .preview-dock, .menu, .popover { animation: none; }
   .reveal, .reveal[data-open="true"], .auth-seg::before { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -8,6 +8,7 @@ import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
 import { PreviewSvg } from "../components/GlyphTile";
 import { NewFontDialog } from "../components/Dialogs";
+import { Popover } from "../components/ui/Popover";
 
 export function Library() {
   const [fonts, setFonts] = createSignal<FontSummary[] | null>(null);
@@ -49,14 +50,19 @@ export function Library() {
     }
   };
 
+  const [deleting, setDeleting] = createSignal(false);
   const remove = async (f: FontSummary) => {
+    setDeleting(true);
     try {
       await api.deleteFont(f.id);
+      setConfirmDel(null);
       setFonts((l) => (l ?? []).filter((x) => x.id !== f.id));
       localStorage.removeItem(`create:draft:${f.id}`);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not delete", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -85,7 +91,9 @@ export function Library() {
               <span>Start a new font</span>
             </button>
             <For each={fonts()!}>
-              {(f) => (
+              {(f) => {
+                let trash!: HTMLButtonElement;
+                return (
                 <div class="card" role="link" tabIndex={0} onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
                   onKeyDown={(e) => e.key === "Enter" && navigate({ name: "font", id: f.id, view: "design" })}>
                   <div class="card-preview"><PreviewSvg preview={f.preview} /></div>
@@ -95,21 +103,49 @@ export function Library() {
                     <button class="btn btn-ghost btn-icon btn-sm" title="Duplicate" aria-label={`Duplicate ${f.name}`} onClick={(e) => { e.stopPropagation(); void duplicate(f); }}>
                       <Icon name="copy" />
                     </button>
-                    <Show
-                      when={confirmDel() === f.id}
-                      fallback={
-                        <button class="btn btn-ghost btn-icon btn-sm" title="Delete" aria-label={`Delete ${f.name}`} onClick={(e) => { e.stopPropagation(); setConfirmDel(f.id); }}>
-                          <Icon name="trash" />
-                        </button>
-                      }
+                    <button
+                      ref={trash}
+                      class="btn btn-ghost btn-icon btn-sm"
+                      classList={{ "is-open": confirmDel() === f.id }}
+                      title="Delete"
+                      aria-label={`Delete ${f.name}`}
+                      aria-haspopup="dialog"
+                      aria-expanded={confirmDel() === f.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDel(confirmDel() === f.id ? null : f.id);
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
                     >
-                      <button class="btn btn-sm btn-danger" onClick={(e) => { e.stopPropagation(); setConfirmDel(null); void remove(f); }} onBlur={() => setConfirmDel(null)} ref={(el) => queueMicrotask(() => el.focus())}>
-                        Delete
-                      </button>
+                      <Icon name="trash" />
+                    </button>
+                    <Show when={confirmDel() === f.id}>
+                      <Popover
+                        anchor={trash}
+                        labelledby={`del-${f.id}`}
+                        class="confirm-pop"
+                        onClose={(refocus) => {
+                          if (deleting()) return;
+                          setConfirmDel(null);
+                          if (refocus) trash.focus();
+                        }}
+                      >
+                        <p id={`del-${f.id}`} class="confirm-title">Delete “{f.name}”?</p>
+                        <p class="confirm-sub">Its version history goes with it. You can't undo this.</p>
+                        <div class="confirm-actions">
+                          <button class="btn btn-sm" data-autofocus disabled={deleting()} onClick={() => { setConfirmDel(null); trash.focus(); }}>
+                            Cancel
+                          </button>
+                          <button class="btn btn-sm btn-destructive" disabled={deleting()} onClick={() => void remove(f)}>
+                            {deleting() ? "Deleting…" : "Delete"}
+                          </button>
+                        </div>
+                      </Popover>
                     </Show>
                   </div>
                 </div>
-              )}
+                );
+              }}
             </For>
           </div>
         </Show>
