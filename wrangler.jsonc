@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   "vars": {
-    "ALLOWED_EMAILS": "janburzinski1@gmail.com,jan@bejanic.de"
+    "ALLOWED_EMAILS": "janburzinski1@gmail.com,jan@bejanic.de,benoit.jaenisch@gmail.com"
   },
   "assets": {
     "not_found_handling": "single-page-application",
