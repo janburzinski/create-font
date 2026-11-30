@@ -141,11 +141,8 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
                         anchor={trash}
                         labelledby={`del-${f.id}`}
                         class="confirm-pop"
-                        onClose={(refocus) => {
-                          if (deleting()) return;
-                          setConfirmDel(null);
-                          if (refocus) trash.focus();
-                        }}
+                        dismissible={!deleting()}
+                        onClose={() => setConfirmDel(null)}
                       >
                         <p id={`del-${f.id}`} class="confirm-title">Delete “{f.name}”?</p>
                         <p class="confirm-sub">Its version history goes with it. You can't undo this.</p>

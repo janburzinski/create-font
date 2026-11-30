@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 /** A small menu that drops down from a button, right-aligned to it. */
-export function Menu(props: { anchor: HTMLElement; label: string; items: MenuItem[]; onClose: (refocus: boolean) => void }) {
+export function Menu(props: { anchor: HTMLElement; label: string; items: MenuItem[]; onClose: () => void }) {
   let el!: HTMLDivElement;
   const r = props.anchor.getBoundingClientRect();
   const items = () => [...el.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not([disabled])")];
@@ -24,12 +24,17 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
     list[(i + by + list.length) % list.length].focus();
   };
 
+  const closeAndFocus = () => {
+    props.onClose();
+    props.anchor.focus();
+  };
+
   onMount(() => {
     items()[0]?.focus();
     const away = (e: PointerEvent) => {
-      if (!el.contains(e.target as Node)) props.onClose(false);
+      if (!el.contains(e.target as Node)) props.onClose();
     };
-    const gone = () => props.onClose(false);
+    const gone = () => props.onClose();
     document.addEventListener("pointerdown", away, true);
     window.addEventListener("resize", gone);
     window.addEventListener("blur", gone);
@@ -54,8 +59,8 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
           else if (e.key === "ArrowUp") (e.preventDefault(), move(-1));
           else if (e.key === "Home") (e.preventDefault(), items()[0]?.focus());
           else if (e.key === "End") (e.preventDefault(), items().at(-1)?.focus());
-          else if (e.key === "Escape") (e.preventDefault(), props.onClose(true));
-          else if (e.key === "Tab") props.onClose(true);
+          else if (e.key === "Escape") (e.preventDefault(), closeAndFocus());
+          else if (e.key === "Tab") closeAndFocus();
         }}
       >
         <For each={props.items}>
@@ -67,7 +72,7 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
               class="menu-item"
               disabled={it.disabled}
               onClick={() => {
-                props.onClose(false);
+                props.onClose();
                 it.onSelect();
               }}
             >

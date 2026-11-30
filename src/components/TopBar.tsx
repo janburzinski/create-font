@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
-import { route } from "../lib/router";
-import { canRedo, canUndo, doc, fontId, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
+import { hrefFor } from "../lib/router";
+import { canRedo, canUndo, doc, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
 import { toast } from "../lib/toasts";
@@ -105,6 +105,7 @@ function PreviewButton() {
   let timer: number | undefined;
   let held = false;
   const stop = () => clearTimeout(timer);
+  onCleanup(stop);
   return (
     <>
       <button
@@ -115,8 +116,8 @@ function PreviewButton() {
         aria-expanded={menu()}
         title="See your font as finished type · right-click for more"
         onClick={() => {
-          if (held) return void (held = false);
-          setPreviewOpen(true);
+          if (!held) setPreviewOpen(true);
+          held = false;
         }}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -142,10 +143,7 @@ function PreviewButton() {
         <Menu
           anchor={btn}
           label="Preview"
-          onClose={(refocus) => {
-            setMenu(false);
-            if (refocus) btn.focus();
-          }}
+          onClose={() => setMenu(false)}
           items={[
             { label: "Open full screen", icon: "maximize", onSelect: () => setPreviewOpen(true) },
             previewDocked() && canDock()
@@ -159,46 +157,56 @@ function PreviewButton() {
 }
 
 /** Design / Glyphs / Write / Test, in a capsule floating at the bottom of the window. */
-export function FontDock() {
-  const current = () => (route() as { view?: View }).view;
+export function FontDock(props: { id: string; view: View }) {
   let nav!: HTMLElement;
-  const [pill, setPill] = createSignal<{ x: number; w: number } | null>(null);
+  const links = new Map<View, HTMLAnchorElement>();
+  const [pill, setPill] = createSignal({ x: 0, width: 0, inkWidth: 0 });
   const [glide, setGlide] = createSignal(false);
   const measure = () => {
-    const a = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (a) setPill({ x: a.offsetLeft, w: a.offsetWidth });
+    const link = links.get(props.view);
+    if (link) setPill({ x: link.offsetLeft, width: link.offsetWidth, inkWidth: nav.clientWidth });
   };
-  createEffect(on(current, () => queueMicrotask(measure)));
+  createEffect(on(() => props.view, () => queueMicrotask(measure)));
   onMount(() => {
     measure();
-    // no slide on first paint, only between sections
-    requestAnimationFrame(() => requestAnimationFrame(() => setGlide(true)));
-    const ro = new ResizeObserver(measure);
-    ro.observe(nav);
-    onCleanup(() => ro.disconnect());
+    // The first position is painted without a slide.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setGlide(true)); });
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const link of links.values()) observer.observe(link);
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      links.clear();
+    });
   });
+  const contents = (section: (typeof VIEWS)[number]) => (
+    <>
+      <Icon name={section.icon} />
+      <span class="section-label" aria-hidden="true">{section.label}</span>
+    </>
+  );
   return (
     <nav ref={nav} class="dock" aria-label="Sections">
-      <Show when={pill()}>
-        {/* the highlight carries a dark copy of the labels, so text flips colour exactly where it passes */}
-        <span class="dock-pill" classList={{ glide: glide() }} aria-hidden="true" style={{ transform: `translateX(${pill()!.x}px)`, width: `${pill()!.w}px` }}>
-          <span class="dock-ink" style={{ transform: `translateX(${-pill()!.x}px)`, width: `${nav.clientWidth}px` }}>
-            <For each={VIEWS}>
-              {(v) => (
-                <span class="section">
-                  <Icon name={v.icon} />
-                  <span class="section-label">{v.label}</span>
-                </span>
-              )}
-            </For>
+      <Show when={pill().width}>
+        {/* The highlight clips a recolored copy as it moves across the links. */}
+        <span class="dock-pill" classList={{ glide: glide() }} aria-hidden="true" style={{ transform: `translateX(${pill().x}px)`, width: `${pill().width}px` }}>
+          <span class="dock-ink" style={{ transform: `translateX(${-pill().x}px)`, width: `${pill().inkWidth}px` }}>
+            <For each={VIEWS}>{(section) => <span class="section">{contents(section)}</span>}</For>
           </span>
         </span>
       </Show>
       <For each={VIEWS}>
-        {(v) => (
-          <a class="section" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-label={v.label} aria-current={current() === v.value ? "page" : undefined}>
-            <Icon name={v.icon} />
-            <span class="section-label" aria-hidden="true">{v.label}</span>
+        {(section) => (
+          <a
+            ref={(link) => { links.set(section.value, link); }}
+            class="section"
+            href={hrefFor({ name: "font", id: props.id, view: section.value })}
+            title={section.title}
+            aria-label={section.label}
+            aria-current={props.view === section.value ? "page" : undefined}
+          >
+            {contents(section)}
           </a>
         )}
       </For>
