@@ -151,7 +151,7 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   }
   const g = doc.glyphs[char];
   if (!g) return null;
-  const key = JSON.stringify(char) + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
+  const key = char.length + ":" + char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
   const cached = cache.get(key);
   const outline = cached?.outline ?? compileOutline(doc, char);
   const { bounds } = outline;
