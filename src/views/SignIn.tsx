@@ -99,7 +99,6 @@ export function SignIn() {
             <label class="auth-field">
               <span class="label">Invite code</span>
               <input class="input mono" name="invite" autocomplete="off" spellcheck={false} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />
-              <span class="help">Leave this empty if your email is already on the list.</span>
             </label>
           </Reveal>
           <Show when={error()}>
