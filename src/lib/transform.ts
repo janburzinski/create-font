@@ -1,5 +1,5 @@
-import type { Bounds, FontDoc, GlyphPath, Params, PathNode, Vec } from "../types/font";
-import { flattenPath, forwardPoint, inversePoint } from "./geometry";
+import type { Bounds, FontDoc, GlyphPath, NodeRef, Params, PathNode, Vec } from "../types/font";
+import { flattenPath, forwardPoint, inversePoint, roundTenth } from "./geometry";
 
 export type Handle = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -38,7 +38,7 @@ function bestSnap(probes: { v: number; middle: boolean }[], cands: Cand[], thr: 
   for (const p of probes)
     for (const c of cands) {
       // middles meet middles and edges meet edges: a letter's middle on the baseline means nothing
-      const midCand = !!c.middleOnly || c.label === "centre" || c.label === "middle";
+      const midCand = !!c.middleOnly;
       if (p.middle !== midCand && !(p.middle && middleToLines)) continue;
       const d = c.at - p.v;
       if (Math.abs(d) > thr) continue;
@@ -52,6 +52,16 @@ function bestSnap(probes: { v: number; middle: boolean }[], cands: Cand[], thr: 
 function snapValue(v: number, cands: Cand[], thr: number): { v: number; cand: Cand } | null {
   const s = bestSnap([{ v, middle: false }], cands, thr);
   return s ? { v: v + s.d, cand: s.cand } : null;
+}
+
+/** Point probes only use lines, keeping the same tie-break as box probes. */
+export function snapPointDelta([x, y]: Vec, [dx, dy]: Vec, snap: SnapSet): { delta: Vec; guides: Guide[] } {
+  const sy = bestSnap([{ v: y + dy, middle: false }], snap.ys, snap.threshold);
+  const sx = bestSnap([{ v: x + dx, middle: false }], snap.xs, snap.threshold);
+  const guides: Guide[] = [];
+  if (sy) guides.push({ axis: "y", at: sy.cand.at, label: sy.cand.label });
+  if (sx) guides.push({ axis: "x", at: sx.cand.at, label: sx.cand.label });
+  return { delta: [sx ? sx.cand.at - x : dx, sy ? sy.cand.at - y : dy], guides };
 }
 
 /**
@@ -118,14 +128,21 @@ export function dragBox(
     snapX = rx >= ry;
     snapY = !snapX;
   }
-  let snappedX = false, snappedY = false;
-  if (snap) {
-    const tryX = (v: number) => snapValue(v, snap.xs.filter((c) => !c.middleOnly), snap.threshold);
-    const tryY = (v: number) => snapValue(v, snap.ys.filter((c) => !c.middleOnly), snap.threshold);
-    if (snapX && movesE) { const s = tryX(maxX); if (s) { maxX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
-    if (snapX && movesW) { const s = tryX(minX); if (s) { minX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
-    if (snapY && movesN) { const s = tryY(maxY); if (s) { maxY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
-    if (snapY && movesS) { const s = tryY(minY); if (s) { minY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
+  if (snap && snapX) {
+    const edge = snapValue(movesE ? maxX : minX, snap.xs, snap.threshold);
+    if (edge) {
+      if (movesE) maxX = edge.v;
+      else minX = edge.v;
+      guides.push({ axis: "x", at: edge.v, label: edge.cand.label });
+    }
+  }
+  if (snap && snapY) {
+    const edge = snapValue(movesN ? maxY : minY, snap.ys, snap.threshold);
+    if (edge) {
+      if (movesN) maxY = edge.v;
+      else minY = edge.v;
+      guides.push({ axis: "y", at: edge.v, label: edge.cand.label });
+    }
   }
   if (opts.fromCenter) {
     if (movesE) minX = 2 * cx - maxX;
@@ -151,7 +168,6 @@ export function dragBox(
     maxX = minX + nw;
     minY = ay - nh * fy;
     maxY = minY + nh;
-    if (!snappedX && !snappedY) guides.length = 0;
   }
   return { box: { minX, maxX, minY, maxY }, guides };
 }
@@ -181,7 +197,6 @@ export function mapPaths(
   map: (p: Vec) => Vec,
   params: Params,
 ): GlyphPath[] {
-  const r = (v: number) => Math.round(v * 10) / 10;
   const through = (x: number, y: number): Vec => {
     const [dx, dy] = forwardPoint(params, x, y);
     const [mx, my] = map([dx, dy]);
@@ -194,14 +209,14 @@ export function mapPaths(
       nodes: path.nodes.map((n, ni) => {
         if (!inScope(pi, ni)) return n;
         const [x, y] = through(n.x, n.y);
-        const out: PathNode = { ...n, x: r(x), y: r(y) };
+        const out: PathNode = { ...n, x: roundTenth(x), y: roundTenth(y) };
         if (n.hi) {
           const [hx, hy] = through(n.x + n.hi[0], n.y + n.hi[1]);
-          out.hi = [r(hx - x), r(hy - y)];
+          out.hi = [roundTenth(hx - x), roundTenth(hy - y)];
         }
         if (n.ho) {
           const [hx, hy] = through(n.x + n.ho[0], n.y + n.ho[1]);
-          out.ho = [r(hx - x), r(hy - y)];
+          out.ho = [roundTenth(hx - x), roundTenth(hy - y)];
         }
         return out;
       }),
@@ -244,12 +259,55 @@ export function metricCands(doc: FontDoc): Cand[] {
 export function partCands(parts: Bounds[]): { xs: Cand[]; ys: Cand[] } {
   const xs: Cand[] = [], ys: Cand[] = [];
   for (const b of parts) {
-    xs.push({ at: b.minX, label: "edge" }, { at: b.maxX, label: "edge" }, { at: (b.minX + b.maxX) / 2, label: "centre" });
-    ys.push({ at: b.minY, label: "edge" }, { at: b.maxY, label: "edge" }, { at: (b.minY + b.maxY) / 2, label: "middle" });
+    xs.push({ at: b.minX, label: "edge" }, { at: b.maxX, label: "edge" }, { at: (b.minX + b.maxX) / 2, label: "centre", middleOnly: true });
+    ys.push({ at: b.minY, label: "edge" }, { at: b.maxY, label: "edge" }, { at: (b.minY + b.maxY) / 2, label: "middle", middleOnly: true });
   }
   if (parts.length > 1) {
     const all = parts.reduce((a, b) => ({ minX: Math.min(a.minX, b.minX), maxX: Math.max(a.maxX, b.maxX), minY: Math.min(a.minY, b.minY), maxY: Math.max(a.maxY, b.maxY) }));
-    xs.push({ at: (all.minX + all.maxX) / 2, label: "centre" });
+    xs.push({ at: (all.minX + all.maxX) / 2, label: "centre", middleOnly: true });
   }
   return { xs, ys };
+}
+
+/** A subset keeps full paths verbatim; fragments behave as open, straight strokes. */
+export function pathFragment(path: GlyphPath, keep: (index: number) => boolean): GlyphPath | null {
+  const picked = path.nodes.filter((_, n) => keep(n));
+  if (!picked.length) return null;
+  if (picked.length === path.nodes.length) return path;
+  return { ...path, closed: false, nodes: picked.map(({ x, y }) => ({ x, y })) };
+}
+
+export function editNodeAt(paths: GlyphPath[], ref: NodeRef, edit: (node: PathNode, path: GlyphPath) => PathNode): GlyphPath[] {
+  return paths.map((path, p) => p === ref.p
+    ? { ...path, nodes: path.nodes.map((node, n) => n === ref.n ? edit(node, path) : node) }
+    : path);
+}
+
+export function moveHandle(node: PathNode, key: "hi" | "ho", [dx, dy]: Vec, rounding: "integer" | "tenth", couple: boolean): PathNode {
+  const round = rounding === "integer" ? Math.round : roundTenth;
+  const [x, y] = node[key] ?? [0, 0];
+  const next: Vec = [round(x + dx), round(y + dy)];
+  const out = { ...node, [key]: next };
+  const opposite = key === "hi" ? "ho" : "hi";
+  const old = node[opposite];
+  if (old && node.corner !== true && couple) {
+    const length = Math.hypot(...old);
+    const norm = Math.hypot(...next) || 1;
+    const mirrored: Vec = [(-next[0] / norm) * length, (-next[1] / norm) * length];
+    out[opposite] = rounding === "integer" ? [Math.round(mirrored[0]), Math.round(mirrored[1])] : mirrored;
+  }
+  return out;
+}
+
+export function handlePosition(h: Handle, { x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }): Vec {
+  return [
+    h.includes("w") ? x0 : h.includes("e") ? x1 : (x0 + x1) / 2,
+    h.includes("n") ? y0 : h.includes("s") ? y1 : (y0 + y1) / 2,
+  ];
+}
+
+export function handleCursor(h: Exclude<Handle, "move">) {
+  if (h === "n" || h === "s") return "ns-resize";
+  if (h === "e" || h === "w") return "ew-resize";
+  return h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize";
 }

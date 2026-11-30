@@ -195,3 +195,5 @@ export function pointInPolygons(p: Vec, polys: Vec[][]): boolean {
   }
   return wind !== 0;
 }
+
+export const roundTenth = (value: number) => Math.round(value * 10) / 10;

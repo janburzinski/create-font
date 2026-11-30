@@ -111,24 +111,9 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
     });
   });
 
-  // dragging the left edge of the docked panel resizes it
-  const [resizing, setResizing] = createSignal(false);
-  const startResize = (e: PointerEvent) => {
-    e.preventDefault();
-    const handle = e.currentTarget as HTMLElement;
-    capture(handle, e.pointerId);
-    const right = root.getBoundingClientRect().right;
-    setResizing(true);
-    const mv = (ev: PointerEvent) => setDockWidth(right - ev.clientX);
-    const up = () => {
-      setResizing(false);
-      handle.removeEventListener("pointermove", mv);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-    };
-    handle.addEventListener("pointermove", mv);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
+  const [resize, setResize] = createSignal<{ id: number; right: number } | null>(null);
+  const endResize = (e: PointerEvent) => {
+    if (resize()?.id === e.pointerId) setResize(null);
   };
 
   const content = (): JSX.Element => (
@@ -231,7 +216,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
       <aside
         ref={(el) => (root = el)}
         class="preview-sheet preview-dock"
-        classList={{ resizing: resizing() }}
+        classList={{ resizing: !!resize() }}
         data-theme={theme()}
         aria-label={`Preview of ${props.doc.name}`}
         style={{ width: `${dockWidth()}px` }}
@@ -243,7 +228,17 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           aria-label="Resize preview"
           aria-valuenow={dockWidth()}
           tabIndex={0}
-          onPointerDown={startResize}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            capture(e.currentTarget, e.pointerId);
+            setResize({ id: e.pointerId, right: root.getBoundingClientRect().right });
+          }}
+          onPointerMove={(e) => {
+            const active = resize();
+            if (active?.id === e.pointerId) setDockWidth(active.right - e.clientX);
+          }}
+          onPointerUp={endResize}
+          onPointerCancel={endResize}
           onKeyDown={(e) => {
             const step = e.shiftKey ? 64 : 16;
             if (e.key === "ArrowLeft") (e.preventDefault(), setDockWidth(dockWidth() + step));

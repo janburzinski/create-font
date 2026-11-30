@@ -1,57 +1,15 @@
-import { batch, For, Index, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import { capture } from "../lib/pointer";
+import { batch, For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/pointer";
 import { frameUpdate } from "../lib/frame";
-import type { FontDoc, GlyphPath, Metrics } from "../types/font";
+import type { FontDoc, Glyph, GlyphPath, Metrics, StageEdit, Vec } from "../types/font";
 import { METRIC_SPECS } from "../constants/defaults";
-import { contoursToD, layoutText, materialize, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
+import { contoursToD, editablePaths, layoutText, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
 import { inverseDelta } from "../lib/geometry";
 import { commit, editPaths, mutate, setMetric, setSample } from "../lib/store";
 import { setSelectedChar } from "../lib/ui-state";
 import { navigate } from "../lib/router";
 import { Icon } from "./ui/Icon";
-import { HANDLES, boxMap, dragBox, mapPaths, metricCands, type Guide, type Handle, type SnapSet } from "../lib/transform";
-import type { Bounds, Glyph } from "../types/font";
-import { play } from "../lib/sound";
-import { createEffect, on } from "solid-js";
-
-interface Xform {
-  char: string;
-  idx: number;
-  handle: Handle;
-  startX: number;
-  startY: number;
-  base: GlyphPath[];
-  box0: Bounds;
-  inset: number;
-  snap: SnapSet;
-}
-
-/** dragging a whole letter: sideways changes its spacing, up and down moves its outline */
-interface Move {
-  char: string;
-  idx: number;
-  startX: number;
-  startY: number;
-  lsb0: number;
-  rsb0: number;
-  box0: Bounds;
-  moved: boolean;
-  /** the letter as it was when the drag began; every move is measured from it */
-  g0: Glyph;
-  base: GlyphPath[];
-}
-
-interface Drag {
-  kind: "node" | "hi" | "ho" | "metric";
-  char?: string;
-  p?: number;
-  n?: number;
-  key?: keyof Metrics;
-  startX: number;
-  startY: number;
-  base?: GlyphPath[];
-  startVal?: number;
-}
+import { HANDLES, boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle, type Guide, type Handle } from "../lib/transform";
 
 const METRIC_LINES: { key: keyof Metrics; label: string }[] = [
   { key: "ascender", label: "ascender" },
@@ -67,18 +25,15 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const [size, setSize] = createSignal({ w: 800, h: 400 });
   const [points, setPoints] = createSignal(true);
   const [solid, setSolid] = createSignal(false);
-  const [drag, setDrag] = createSignal<Drag | null>(null);
+  const [gesture, setGesture] = createSignal<{ id: number; origin: Vec; edit: StageEdit } | null>(null);
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null);
   const [selIdx, setSelIdx] = createSignal<number | null>(null);
-  const [xf, setXf] = createSignal<Xform | null>(null);
-  const [mv, setMv] = createSignal<Move | null>(null);
-  const [guides, setGuides] = createSignal<Guide[]>([]);
-  /** the selected letter carries the resize box */
-  const boxIdx = () => xf()?.idx ?? mv()?.idx ?? selIdx();
-  createEffect(on(guides, (gs, prev) => {
-    const key = (l?: Guide[]) => (l ?? []).map((g) => g.axis + g.at).join("|");
-    if (gs.length && key(gs) !== key(prev)) play("snap");
-  }, { defer: true }));
+  const [guides, setGuides] = createSnapGuides();
+  const letterEdit = () => {
+    const edit = gesture()?.edit;
+    return edit?.kind === "box" || edit?.kind === "move" ? edit : undefined;
+  };
+  const boxIdx = () => letterEdit()?.idx ?? selIdx();
 
   onMount(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
@@ -112,51 +67,43 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const Y = (y: number) => view().oy - y * view().s;
   const X = (x: number) => view().ox + x * view().s;
 
-  const startDrag = (e: PointerEvent, d: Omit<Drag, "startX" | "startY">) => {
+  const begin = (e: PointerEvent, edit: StageEdit) => {
     e.preventDefault();
     e.stopPropagation();
+    moves.flush();
     capture(host, e.pointerId);
-    setDrag({ ...d, startX: e.clientX, startY: e.clientY });
+    setGesture({ id: e.pointerId, origin: [e.clientX, e.clientY], edit });
   };
 
   const startXform = (e: PointerEvent, idx: number, handle: Handle) => {
-    const it = layout().items[idx];
-    const g = it?.glyph;
-    if (!g || !g.bounds) return;
-    e.preventDefault();
-    e.stopPropagation();
-    capture(host, e.pointerId);
-    const gl = props.doc.glyphs[it.char];
-    const base = gl?.mode === "custom" ? gl.paths : materialize(props.doc, it.char);
-    const strokes = g.skeleton.some((p) => p.kind === "stroke");
-    setXf({
-      char: it.char, idx, handle, startX: e.clientX, startY: e.clientY, base, box0: g.bounds,
-      inset: strokes ? props.doc.params.weight / 2 : 0,
+    const item = layout().items[idx];
+    const g = item?.glyph;
+    if (!g?.bounds) return;
+    begin(e, {
+      kind: "box", char: item.char, idx, handle, box: g.bounds,
+      base: editablePaths(props.doc, item.char),
+      inset: g.skeleton.some((p) => p.kind === "stroke") ? props.doc.params.weight / 2 : 0,
       snap: { xs: [], ys: metricCands(props.doc), threshold: 8 / view().s },
     });
   };
 
   const startMove = (e: PointerEvent, idx: number) => {
-    const it = layout().items[idx];
-    const g = it?.glyph;
-    const gl = props.doc.glyphs[it?.char];
-    if (!g || !g.bounds || !gl) return;
-    e.preventDefault();
-    e.stopPropagation();
-    capture(host, e.pointerId);
+    const item = layout().items[idx];
+    const box = item?.glyph?.bounds;
+    const glyph = item && props.doc.glyphs[item.char];
+    if (!box || !glyph) return;
     setSelIdx(idx);
-    const base = gl.mode === "custom" ? gl.paths : materialize(props.doc, it.char);
-    setMv({ char: it.char, idx, startX: e.clientX, startY: e.clientY, lsb0: gl.lsb, rsb0: gl.rsb, box0: g.bounds, moved: false, g0: gl, base });
+    begin(e, { kind: "move", char: item.char, idx, glyph, box, base: editablePaths(props.doc, item.char), moved: false });
   };
 
   /** New spacing and vertical offset for a letter; only a vertical move touches its outline. */
-  const placeLetter = (char: string, lsb: number, rsb: number, dy: number, transient: boolean, from?: { g0: Glyph; base: GlyphPath[] }) => {
+  const placeLetter = (char: string, lsb: number, rsb: number, dy: number, transient: boolean, from?: { glyph: Glyph; base: GlyphPath[] }) => {
     mutate((d) => {
-      const g0 = from?.g0 ?? d.glyphs[char];
+      const g0 = from?.glyph ?? d.glyphs[char];
       if (!g0) return d;
       let next: Glyph = { ...g0, lsb, rsb };
       if (dy) {
-        const base = from?.base ?? (g0.mode === "custom" ? g0.paths : materialize(d, char));
+        const base = from?.base ?? editablePaths(d, char);
         const paths = mapPaths(base, () => true, ([x, y]) => [x, y + dy], d.params);
         next = { ...next, mode: "custom", source: g0.mode === "custom" ? g0.source : "edit", paths };
       }
@@ -180,110 +127,79 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     else placeLetter(it.char, gl.lsb, gl.rsb, e.key === "ArrowUp" ? step : -step, false);
   };
 
-  const onMove = (e: PointerEvent) => {
-    const m = mv();
-    if (m) {
-      const s = view().s;
-      let dxPx = e.clientX - m.startX;
-      let dyPx = e.clientY - m.startY;
-      if (!m.moved && Math.hypot(dxPx, dyPx) < 3) return;
-      if (!m.moved) setMv({ ...m, moved: true });
-      // a mostly sideways drag stays on the line, and the other way round
-      if (e.shiftKey) Math.abs(dxPx) > Math.abs(dyPx) ? (dyPx = 0) : (dxPx = 0);
-      if (Math.abs(dyPx) < 8) dyPx = 0;
-      if (Math.abs(dxPx) < 4) dxPx = 0;
-      const gs: Guide[] = [];
-      // sideways: the letter moves inside its own space, so only it shifts
-      let off = dxPx / s;
-      const even = (m.rsb0 - m.lsb0) / 2;
-      if (dxPx && Math.abs(off - even) * s < 7) {
-        off = even;
-        gs.push({ axis: "x", at: 0, label: "even spacing" });
-      }
-      off = Math.round(off);
-      // up and down: the outline moves and snaps to the guide lines
-      let dy = 0;
-      if (dyPx) {
-        const r = dragBox(m.box0, "move", 0, -dyPx / s, { shift: false, fromCenter: false }, { xs: [], ys: metricCands(props.doc), threshold: 8 / s });
-        dy = Math.round(r.box.minY - m.box0.minY);
-        gs.push(...r.guides.filter((g) => g.axis === "y"));
-      }
-      setGuides(gs);
-      placeLetter(m.char, m.lsb0 + off, m.rsb0 - off, dy, true, m);
-      return;
+  const moveLetter = (edit: Extract<StageEdit, { kind: "move" }>, [dx, dy]: Vec, shift: boolean) => {
+    if (shift) [dx, dy] = lockDragAxis([dx, dy]);
+    const scale = view().s;
+    const guides: Guide[] = [];
+    // Sideways motion changes the bearings by equal and opposite amounts.
+    let spacing = Math.abs(dx) < 4 ? 0 : dx / scale;
+    const { lsb, rsb } = edit.glyph;
+    const even = (rsb - lsb) / 2;
+    if (spacing && Math.abs(spacing - even) * scale < 7) {
+      spacing = even;
+      guides.push({ axis: "x", at: 0, label: "even spacing" });
     }
-    const x = xf();
-    if (x) {
-      const s = view().s;
-      const { box, guides: gs } = dragBox(x.box0, x.handle, (e.clientX - x.startX) / s, -(e.clientY - x.startY) / s, { shift: e.shiftKey, fromCenter: e.altKey }, x.snap);
-      setGuides(gs);
-      const next = mapPaths(x.base, () => true, boxMap(x.box0, box, x.inset), props.doc.params);
-      editPaths(x.char, () => next, "edit", { transient: true });
-      return;
+    const offset = Math.round(spacing);
+    let height = 0;
+    if (Math.abs(dy) >= 8) {
+      const snapped = dragBox(edit.box, "move", 0, dy / scale, { shift: false, fromCenter: false }, { xs: [], ys: metricCands(props.doc), threshold: 8 / scale });
+      height = Math.round(snapped.box.minY - edit.box.minY);
+      guides.push(...snapped.guides);
     }
-    const d = drag();
-    if (!d) return;
-    const s = view().s;
-    const dx = (e.clientX - d.startX) / s;
-    const dy = -(e.clientY - d.startY) / s;
-    if (d.kind === "metric" && d.key) {
-      const spec = METRIC_SPECS.find((m) => m.key === d.key)!;
-      const v = Math.round(Math.max(spec.min, Math.min(spec.max, d.startVal! + dy)));
-      setMetric(d.key, v, { transient: true });
-      return;
-    }
-    if (!d.base || d.char == null || d.p == null || d.n == null) return;
-    const [sx, sy] = inverseDelta(props.doc.params, dx, dy);
-    const base = d.base;
-    const next = base.map((path, pi) => {
-      if (pi !== d.p) return path;
-      return {
-        ...path,
-        nodes: path.nodes.map((node, ni) => {
-          if (ni !== d.n) return node;
-          if (d.kind === "node") return { ...node, x: Math.round(node.x + sx), y: Math.round(node.y + sy) };
-          const key = d.kind as "hi" | "ho";
-          const h = node[key] ?? [0, 0];
-          const nh: [number, number] = [Math.round(h[0] + sx), Math.round(h[1] + sy)];
-          const other = key === "hi" ? "ho" : "hi";
-          const out = { ...node, [key]: nh };
-          const o = node[other];
-          if (o && node.corner !== true) {
-            const l = Math.hypot(o[0], o[1]);
-            const nl = Math.hypot(nh[0], nh[1]) || 1;
-            out[other] = [Math.round((-nh[0] / nl) * l), Math.round((-nh[1] / nl) * l)];
-          }
-          return out;
-        }),
-      };
-    });
-    editPaths(d.char, () => next, "edit", { transient: true });
+    setGuides(guides);
+    placeLetter(edit.char, lsb + offset, rsb - offset, height, true, edit);
   };
-  const moves = frameUpdate((e: PointerEvent) => batch(() => onMove(e)));
-  const onUp = () => {
+
+  const moves = frameUpdate((e: PointerEvent) => batch(() => {
+    const active = gesture();
+    if (active?.id !== e.pointerId) return;
+    const { origin, edit } = active;
+    const point: Vec = [e.clientX, e.clientY];
+    const scale = view().s;
+    if (edit.kind === "move") {
+      const pixels = dragDelta(origin, point, 1);
+      if (!edit.moved) {
+        if (Math.hypot(...pixels) < 3) return;
+        setGesture({ ...active, edit: { ...edit, moved: true } });
+      }
+      moveLetter(edit, pixels, e.shiftKey);
+      return;
+    }
+    const [dx, dy] = dragDelta(origin, point, scale);
+    if (edit.kind === "metric") {
+      const { key, min, max } = edit.spec;
+      setMetric(key, Math.round(Math.max(min, Math.min(max, edit.value + dy))), { transient: true });
+      return;
+    }
+    const params = props.doc.params;
+    let paths: GlyphPath[];
+    if (edit.kind === "box") {
+      const { box, guides } = dragBox(edit.box, edit.handle, dx, dy, { shift: e.shiftKey, fromCenter: e.altKey }, edit.snap);
+      setGuides(guides);
+      paths = mapPaths(edit.base, () => true, boxMap(edit.box, box, edit.inset), params);
+    } else {
+      const delta = inverseDelta(params, dx, dy);
+      const part = edit.part;
+      paths = editNodeAt(edit.base, edit.ref, (node) => part === "node"
+        ? { ...node, x: Math.round(node.x + delta[0]), y: Math.round(node.y + delta[1]) }
+        : moveHandle(node, part, delta, "integer", true));
+    }
+    editPaths(edit.char, () => paths, "edit", { transient: true });
+  }));
+
+  const onUp = (e: PointerEvent) => {
+    if (gesture()?.id !== e.pointerId) return;
     moves.flush();
-    if (mv()) {
-      setMv(null);
-      setGuides([]);
-      commit();
-      return;
-    }
-    if (xf()) {
-      setXf(null);
-      setGuides([]);
-      commit();
-      return;
-    }
-    if (!drag()) return;
-    setDrag(null);
+    setGesture(null);
+    setGuides([]);
     commit();
   };
 
-  const nodeDown = (e: PointerEvent, char: string, p: number, n: number, kind: "node" | "hi" | "ho") => {
-    const d = props.doc;
-    const g = d.glyphs[char];
-    const base = g?.mode === "custom" ? g.paths : materialize(d, char);
-    startDrag(e, { kind, char, p, n, base });
+  const nodeDown = (e: PointerEvent, char: string, p: number, n: number, part: "node" | "hi" | "ho") =>
+    begin(e, { kind: "point", char, ref: { p, n }, part, base: editablePaths(props.doc, char) });
+  const metricDown = (e: PointerEvent, key: keyof Metrics) => {
+    const spec = METRIC_SPECS.find((m) => m.key === key);
+    if (spec) begin(e, { kind: "metric", spec, value: metrics()[key] });
   };
 
   const openGlyph = (char: string) => {
@@ -324,17 +240,26 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     return d;
   };
 
+  const dragStarted = () => {
+    const edit = gesture()?.edit;
+    return !!edit && (edit.kind !== "move" || edit.moved);
+  };
+  const activeMetric = () => {
+    const edit = gesture()?.edit;
+    return edit?.kind === "metric" ? edit.spec.key : undefined;
+  };
+
   return (
     <div
       ref={host}
       class="stage"
-      classList={{ dragging: !!drag() || !!xf() || !!mv()?.moved }}
+      classList={{ dragging: dragStarted() }}
       onPointerDown={(e) => {
         // a press on empty canvas lets go of the selection
         if (e.target === e.currentTarget || (e.target as Element).tagName === "svg") setSelIdx(null);
       }}
       onPointerMove={(e) => {
-        if (mv() || xf() || drag()) moves.schedule(e);
+        if (gesture()?.id === e.pointerId) moves.schedule(e);
       }}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -365,8 +290,8 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
           {(ml) => (
             <g>
               <line class="m-hit" x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])}
-                onPointerDown={(e) => startDrag(e, { kind: "metric", key: ml.key, startVal: metrics()[ml.key] })} />
-              <line class="m-line" classList={{ active: drag()?.key === ml.key }} x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])} />
+                onPointerDown={(e) => metricDown(e, ml.key)} />
+              <line class="m-line" classList={{ active: activeMetric() === ml.key }} x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])} />
               <text class="m-label" x={14} y={labelYs()[ml.key]}>
                 {ml.label} {String(metrics()[ml.key]).replace("-", "−")}
               </text>
@@ -408,7 +333,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                   onDblClick={() => openGlyph(it().char)}
                   class="letter"
                   onPointerEnter={() => setHoverIdx(i)}
-                  onPointerLeave={() => !xf() && !mv() && setHoverIdx(null)}
+                  onPointerLeave={() => !letterEdit() && setHoverIdx(null)}
                   onPointerDown={(e) => startMove(e, i)}
                 >
                   <path class="ink" classList={{ outline: !solid() }} d={contoursToD(g().contours)} fill-rule="nonzero" style={{ opacity: hoverIdx() === i && !solid() ? 1 : undefined }} />
@@ -475,11 +400,6 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
               const ox = it.x + it.glyph!.dx;
               return { x0: X(ox + b.minX), x1: X(ox + b.maxX), y0: Y(b.maxY), y1: Y(b.minY), w: b.maxX - b.minX, h: b.maxY - b.minY };
             };
-            const pos = (h: Handle): [number, number] => {
-              const { x0, x1, y0, y1 } = r();
-              return [h.includes("w") ? x0 : h.includes("e") ? x1 : (x0 + x1) / 2, h.includes("n") ? y0 : h.includes("s") ? y1 : (y0 + y1) / 2];
-            };
-            const cursor = (h: Handle) => (h === "n" || h === "s" ? "ns-resize" : h === "e" || h === "w" ? "ew-resize" : h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize");
             return (
               <g>
                 <rect class="xf-box" x={r().x0} y={r().y0} width={Math.max(1, r().x1 - r().x0)} height={Math.max(1, r().y1 - r().y0)} />
@@ -487,7 +407,8 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                   {(() => {
                     const gl = props.doc.glyphs[layout().items[boxIdx()!].char];
                     const sp = props.doc.params.spacing;
-                    return mv()?.moved && gl ? `← ${sp + gl.lsb}   ${sp + gl.rsb} →` : `${Math.round(r().w)} × ${Math.round(r().h)}`;
+                    const edit = letterEdit();
+                    return edit?.kind === "move" && edit.moved && gl ? `← ${sp + gl.lsb}   ${sp + gl.rsb} →` : `${Math.round(r().w)} × ${Math.round(r().h)}`;
                   })()}
                 </text>
                 <Show when={guides().some((g) => g.axis === "x")}>
@@ -496,13 +417,16 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                   <text class="snap-label" x={(r().x0 + r().x1) / 2} y={r().y0 - 10} text-anchor="middle">even spacing</text>
                 </Show>
                 <For each={HANDLES}>
-                  {(h) => (
-                    <>
-                      <rect class="xf-handle" x={pos(h)[0] - 4.5} y={pos(h)[1] - 4.5} width={9} height={9} />
-                      <rect class="xf-hit" x={pos(h)[0] - 9} y={pos(h)[1] - 9} width={18} height={18} style={{ cursor: cursor(h) }}
-                        onPointerDown={(e) => startXform(e, boxIdx()!, h)} />
-                    </>
-                  )}
+                  {(h) => {
+                    const pos = createMemo(() => handlePosition(h, r()));
+                    return (
+                      <>
+                        <rect class="xf-handle" x={pos()[0] - 4.5} y={pos()[1] - 4.5} width={9} height={9} />
+                        <rect class="xf-hit" x={pos()[0] - 9} y={pos()[1] - 9} width={18} height={18} style={{ cursor: handleCursor(h) }}
+                          onPointerDown={(e) => startXform(e, boxIdx()!, h)} />
+                      </>
+                    );
+                  }}
                 </For>
               </g>
             );
