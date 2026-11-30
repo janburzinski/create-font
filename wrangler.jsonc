@@ -3,6 +3,7 @@
   "name": "create",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_als"],
   "observability": { "enabled": true },
   "vars": {
     "ALLOWED_EMAILS": "janburzinski1@gmail.com,jan@bejanic.de,benoit.jaenisch@gmail.com"
