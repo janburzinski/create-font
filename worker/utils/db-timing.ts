@@ -38,7 +38,10 @@ export function timedDatabase(db: D1Database): D1Database {
   if (existing) return existing;
   const wrapped = new Proxy(db, {
     get(target, key) {
-      if (key === "prepare") return (sql: string) => wrapStatement(target.prepare(sql), sql);
+      if (key === "prepare") return (sql: string) => {
+        const statement = target.prepare(sql);
+        return timings.getStore() ? wrapStatement(statement, sql) : statement;
+      };
       if (key === "batch") return (statements: D1PreparedStatement[]) => {
         const entries = statements.map((statement) => prepared.get(statement));
         return measure(entries.map((entry) => entry?.sql ?? ""), () =>
