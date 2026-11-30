@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
@@ -62,6 +62,49 @@ function ThemeButton() {
   );
 }
 
+/** The font's name, editable in place; the box grows and shrinks with the text as you type. */
+function NameField() {
+  const [draft, setDraft] = createSignal(doc()?.name ?? "");
+  const [editing, setEditing] = createSignal(false);
+  // follow the saved name (undo, restore, another device) unless it's being typed
+  createEffect(() => {
+    const name = doc()?.name ?? "";
+    if (!editing()) setDraft(name);
+  });
+  const commit = (el: HTMLInputElement) => {
+    const name = el.value.trim() || "Untitled";
+    setDraft(name);
+    if (name !== doc()?.name) setName(name);
+  };
+  return (
+    <span class="name-field" data-value={draft()}>
+      <input
+        class="name-input"
+        aria-label="Font name"
+        size={1}
+        spellcheck={false}
+        maxLength={80}
+        value={draft()}
+        onFocus={() => setEditing(true)}
+        onInput={(e) => setDraft(e.currentTarget.value)}
+        onBlur={(e) => {
+          commit(e.currentTarget);
+          setEditing(false);
+          e.currentTarget.scrollLeft = 0;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") {
+            e.currentTarget.value = doc()?.name ?? "";
+            setDraft(e.currentTarget.value);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </span>
+  );
+}
+
 /** The thin top row: wordmark, font name and document state. */
 export function ChromeBar() {
   const inFont = () => route().name === "font" && !!doc();
@@ -70,14 +113,7 @@ export function ChromeBar() {
       <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
       <Show when={inFont()}>
         <span class="chrome-sep">/</span>
-        <input
-          class="name-input"
-          aria-label="Font name"
-          value={doc()!.name}
-          size={Math.max(6, Math.min(28, doc()!.name.length + 1))}
-          onChange={(e) => setName(e.currentTarget.value.trim() || "Untitled")}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        />
+        <NameField />
       </Show>
       <div class="spacer" />
       <Show when={inFont()}>

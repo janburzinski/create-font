@@ -209,9 +209,12 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
 .wordmark { color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; letter-spacing: -0.02em; padding: 4px 6px; margin-left: -6px; border-radius: 6px; }
 .wordmark:hover { background: var(--panel-2); }
 .chrome-sep { color: var(--text-3); }
-.name-input { background: transparent; border: 1px solid transparent; outline: none; font-size: 14px; color: var(--text); padding: 3px 7px; border-radius: 6px; min-width: 6ch; }
+/* the input and an invisible copy of its text share one grid cell, so the box is exactly as wide as the text */
+.name-field { display: inline-grid; min-width: 0; max-width: min(36ch, 42vw); font-size: 14px; }
+.name-field::after { content: attr(data-value) " "; grid-area: 1 / 1; visibility: hidden; white-space: pre; overflow: hidden; padding: 3px 7px; border: 1px solid transparent; min-width: 6ch; }
+.name-input { grid-area: 1 / 1; width: 100%; min-width: 0; background: transparent; border: 1px solid transparent; outline: none; font: inherit; color: var(--text); padding: 3px 7px; border-radius: 6px; text-overflow: ellipsis; }
 .name-input:hover { background: var(--panel-2); }
-.name-input:focus { background: var(--bg-sunk); border-color: var(--accent); }
+.name-input:focus { background: var(--bg-sunk); border-color: var(--accent); text-overflow: clip; }
 .spacer { flex: 1; }
 .save-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); margin-right: 4px; white-space: nowrap; }
 .save-state:empty { display: none; }
