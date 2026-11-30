@@ -46,7 +46,14 @@ export function TestView(props: { doc: FontDoc }) {
               el.style.height = el.scrollHeight + 2 + "px";
             };
             queueMicrotask(grow);
-            new ResizeObserver(grow).observe(el);
+            // only a change of width can change the wrapping; growing must not retrigger it
+            let lastWidth = 0;
+            new ResizeObserver(([entry]) => {
+              const w = Math.round(entry.contentRect.width);
+              if (w === lastWidth) return;
+              lastWidth = w;
+              requestAnimationFrame(grow);
+            }).observe(el);
           }}
           onInput={(e) => {
             setText(e.currentTarget.value);
