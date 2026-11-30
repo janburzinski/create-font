@@ -426,6 +426,10 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
   background: var(--pv-bg); color: var(--pv-ink); display: flex; flex-direction: column; outline: none;
 }
 .preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; --pv-sub: #6b6a64; }
+/* blueprint: white type on a deep cobalt, like a cyanotype specimen book */
+.preview-sheet[data-theme="blue"] { --pv-bg: #1d3dc4; --pv-ink: #f6f7ff; --pv-sub: rgba(246, 247, 255, 0.72); }
+.preview-sheet[data-theme="blue"] .preview-text { caret-color: var(--pv-ink); }
+.preview-sheet[data-theme="blue"] ::selection { background: rgba(255, 255, 255, 0.28); color: var(--pv-ink); }
 dialog.preview-sheet {
   position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   animation: fade 0.18s var(--ease);

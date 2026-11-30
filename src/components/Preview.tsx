@@ -10,7 +10,8 @@ import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
 
 type Sample = "words" | "alphabet" | "paragraph";
-type Theme = "dark" | "paper";
+type Theme = "dark" | "paper" | "blue";
+const THEME_KEY = "create:preview-bg";
 
 const SAMPLES: Record<Sample, { size: number; text: (d: FontDoc) => string }> = {
   words: { size: 132, text: (d) => `${d.sample || "Handgloves"}\nHamburgefonstiv` },
@@ -30,7 +31,15 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
   const [sample, setSample] = createSignal<Sample>("words");
   const [text, setText] = createSignal(SAMPLES.words.text(props.doc));
   const [size, setSize] = createSignal(SAMPLES.words.size);
-  const [theme, setTheme] = createSignal<Theme>(appTheme() === "light" ? "paper" : "dark");
+  // the last background picked, otherwise whichever matches the app
+  const saved = localStorage.getItem(THEME_KEY);
+  const [theme, setThemeSignal] = createSignal<Theme>(
+    saved === "dark" || saved === "paper" || saved === "blue" ? saved : appTheme() === "light" ? "paper" : "dark",
+  );
+  const setTheme = (t: Theme) => {
+    setThemeSignal(t);
+    localStorage.setItem(THEME_KEY, t);
+  };
   const family = () => (liveFamily() ? `"${liveFamily()}", var(--sans)` : "var(--sans)");
 
   // big samples shrink to fit the longest line, until the size is set by hand
@@ -149,6 +158,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           options={[
             { value: "dark", label: "Dark" },
             { value: "paper", label: "Paper" },
+            { value: "blue", label: "Blue" },
           ]}
         />
         <div class="preview-actions">
