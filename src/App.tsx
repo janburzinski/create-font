@@ -1,6 +1,9 @@
 import { ErrorBoundary, For, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { ChromeBar, LibraryTabs } from "./components/AppChrome";
+import { Account, ChromeBar, LibraryTabs } from "./components/AppChrome";
+import { layout, pickerVisible } from "./variants/layout";
+import { Dock, Rail } from "./variants/Shells";
+import { VariantPicker } from "./variants/VariantPicker";
 import { signOut } from "./lib/account";
 import { forgetPreAccountData, session } from "./lib/auth";
 import { route, navigate } from "./lib/router";
@@ -136,10 +139,27 @@ export function App() {
   });
 
   return (
-    <div class="app">
+    <div class="app" data-layout={layout()}>
+      <Show when={layout() === "rail" && ready()}>
+        <Rail sections={activeEditor()?.bar.FontSections} inFont={!!fontVisible()} />
+      </Show>
+      <div class="app-col">
       <ChromeBar
         name={<Show when={fontVisible()}><Dynamic component={activeEditor()?.bar.FontName} /></Show>}
-        actions={<Show when={fontVisible()}><Dynamic component={activeEditor()?.bar.FontActions} /></Show>}
+        center={
+          layout() === "inline" && ready() && fontVisible() ? <Dynamic component={activeEditor()?.bar.FontSections} kind="segmented" /> : undefined
+        }
+        actions={
+          <>
+            <Show when={fontVisible()}><Dynamic component={activeEditor()?.bar.FontActions} /></Show>
+            <Show when={layout() !== "current" && ready()}>
+              <Show when={fontVisible()} fallback={<Account onSignOut={signOutFromLibrary} />}>
+                <Dynamic component={activeEditor()?.bar.FontOutputs} />
+              </Show>
+            </Show>
+          </>
+        }
+        settings={layout() !== "rail" || !ready()}
       />
       <div class="surface">
         <Show
@@ -152,8 +172,10 @@ export function App() {
             </main>
           }
         >
-          <Show when={fontVisible()} fallback={<LibraryTabs onSignOut={signOutFromLibrary} />}>
-            <Dynamic component={activeEditor()?.bar.FontTabs} />
+          <Show when={layout() === "current"}>
+            <Show when={fontVisible()} fallback={<LibraryTabs onSignOut={signOutFromLibrary} />}>
+              <Dynamic component={activeEditor()?.bar.FontTabs} />
+            </Show>
           </Show>
           <div class="workspace">
             <main class="main">
@@ -198,6 +220,13 @@ export function App() {
           </div>
         </Show>
       </div>
+      </div>
+      <Show when={layout() === "dock" && ready() && fontVisible()}>
+        <Dock sections={activeEditor()?.bar.FontSections} />
+      </Show>
+      <Show when={pickerVisible}>
+        <VariantPicker />
+      </Show>
       <Show when={previewOpen() && fontVisible()}>
         <ErrorBoundary fallback={<UnavailableView />}>
           <Suspense><Preview doc={doc()!} /></Suspense>

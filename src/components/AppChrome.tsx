@@ -44,13 +44,10 @@ function ThemeButton() {
   );
 }
 
-export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) {
+/** Appearance and sound: the device-level settings. */
+export function AppSettings() {
   return (
-    <header class="chrome">
-      <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
-      {props.name}
-      <div class="spacer" />
-      {props.actions}
+    <>
       <ThemeButton />
       <button
         class="btn btn-ghost btn-icon btn-sm"
@@ -65,7 +62,37 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
       >
         <Icon name={soundOn() ? "volume" : "volumeOff"} />
       </button>
+    </>
+  );
+}
+
+export function ChromeBar(props: { name?: JSX.Element; center?: JSX.Element; actions?: JSX.Element; settings?: boolean }) {
+  return (
+    <header class="chrome">
+      <div class="chrome-start">
+        <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
+        {props.name}
+      </div>
+      <Show when={props.center}>
+        <div class="chrome-center">{props.center}</div>
+      </Show>
+      <div class="chrome-end">
+        {props.actions}
+        <Show when={props.settings !== false}>
+          <AppSettings />
+        </Show>
+      </div>
     </header>
+  );
+}
+
+/** Who's signed in, and the way out. */
+export function Account(props: { onSignOut: () => void }) {
+  return (
+    <>
+      <span class="account-email" title="Signed in as">{userEmail()}</span>
+      <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
+    </>
   );
 }
 
@@ -74,8 +101,7 @@ export function LibraryTabs(props: { onSignOut: () => void }) {
     <nav class="tabbar" aria-label="Sections">
       <a class="tab" href="#/" aria-current="page">Fonts</a>
       <div class="tabbar-actions">
-        <span class="account-email" title="Signed in as">{userEmail()}</span>
-        <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
+        <Account onSignOut={props.onSignOut} />
       </div>
     </nav>
   );

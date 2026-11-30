@@ -158,6 +158,49 @@ function PreviewButton() {
   );
 }
 
+export type SectionsKind = "segmented" | "rail" | "dock";
+
+/** Design / Glyphs / Write / Test, for layouts that place them outside the tab bar. */
+export function FontSections(props: { kind: SectionsKind }) {
+  const current = () => (route() as { view?: View }).view;
+  return (
+    <nav class={`sections sections-${props.kind}`} aria-label="Sections">
+      <For each={VIEWS}>
+        {(v) => (
+          <a class="section" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-label={v.label} aria-current={current() === v.value ? "page" : undefined}>
+            <Icon name={v.icon} />
+            <span class="section-label" aria-hidden="true">{v.label}</span>
+          </a>
+        )}
+      </For>
+    </nav>
+  );
+}
+
+/** Preview and export: what comes out of the font. */
+export function FontOutputs() {
+  const exportFont = async () => {
+    const current = doc();
+    if (!current) return;
+    try {
+      const { downloadFont } = await import("../lib/otf");
+      downloadFont(current);
+      play("success");
+    } catch {
+      toast("Could not export the font.", "error");
+    }
+  };
+  return (
+    <>
+      <PreviewButton />
+      <button class="btn btn-primary btn-sm" data-silent onClick={exportFont} aria-label="Export .otf" title="Download an OpenType font file">
+        <Icon name="download" />
+        <span class="out-label">Export .otf</span>
+      </button>
+    </>
+  );
+}
+
 export function FontTabs() {
   const exportFont = async () => {
     const current = doc();
