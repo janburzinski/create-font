@@ -4,11 +4,10 @@ import { api } from "../lib/api";
 import { newDoc } from "../lib/doc";
 import { navigate } from "../lib/router";
 import { payloadOf, toast } from "../lib/store";
-import { settingsOpen, setSettingsOpen } from "../lib/ui-state";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
 import { PreviewSvg } from "../components/GlyphTile";
-import { NewFontDialog, SettingsDialog } from "../components/Dialogs";
+import { NewFontDialog } from "../components/Dialogs";
 
 export function Library() {
   const [fonts, setFonts] = createSignal<FontSummary[] | null>(null);
@@ -116,7 +115,6 @@ export function Library() {
         </Show>
       </div>
       <NewFontDialog open={newOpen()} onClose={() => setNewOpen(false)} onCreate={create} />
-      <SettingsDialog open={settingsOpen()} onClose={() => setSettingsOpen(false)} onKeyChanged={load} />
     </div>
   );
 }

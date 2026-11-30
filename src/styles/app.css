@@ -455,3 +455,19 @@ dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---------- sign in ---------- */
+.auth { height: 100%; overflow: auto; display: grid; place-items: center; padding: 32px 20px; }
+.auth-card { width: min(340px, 100%); display: grid; gap: 20px; }
+.auth-head h1 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.015em; }
+.auth-head p { margin: 6px 0 0; font-size: 13.5px; }
+.auth-seg { display: flex; }
+.auth-seg button { flex: 1; justify-content: center; }
+.auth-form { display: grid; gap: 14px; }
+.auth-field { display: grid; gap: 6px; }
+.auth-field .help { margin-top: 1px; }
+.auth-error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
+.auth-submit { height: 34px; justify-content: center; margin-top: 4px; }
+.account-email { align-self: center; font-size: 13px; color: var(--text-3); margin-right: 6px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .auth .input { font-size: 16px; height: 40px; } .auth-submit { height: 40px; } }
+@media (max-width: 560px) { .account-email { display: none; } }

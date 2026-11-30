@@ -1,63 +1,6 @@
 import { createSignal } from "solid-js";
 import { Modal } from "./ui/Modal";
 import { Icon } from "./ui/Icon";
-import { getKey, setKey } from "../lib/api";
-import { toast } from "../lib/store";
-
-export function SettingsDialog(props: { open: boolean; onClose: () => void; onKeyChanged: () => void }) {
-  const [other, setOther] = createSignal("");
-  const [copied, setCopied] = createSignal(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(getKey());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      toast("Select the key and copy it by hand.", "error");
-    }
-  };
-  const apply = (e: Event) => {
-    e.preventDefault();
-    if (!setKey(other())) {
-      toast("That doesn't look like a studio key.", "error");
-      return;
-    }
-    setOther("");
-    props.onKeyChanged();
-    props.onClose();
-    toast("This device now uses that library.");
-  };
-  return (
-    <Modal open={props.open} onClose={props.onClose} labelledby="sync-title">
-      <div class="modal-head">
-        <h2 id="sync-title">Sync your devices</h2>
-        <p>Your fonts live in a library tied to this studio key. Paste the same key on your iPad and on your computer to work on the same fonts.</p>
-      </div>
-      <div class="modal-body">
-        <div>
-          <div class="label" style={{ "margin-bottom": "6px" }}>This device's key</div>
-          <div style={{ display: "flex", gap: "8px", "align-items": "stretch" }}>
-            <div class="keybox" style={{ flex: 1 }}>{getKey()}</div>
-            <button class="btn" onClick={copy}>
-              <Icon name={copied() ? "check" : "copy"} /> {copied() ? "Copied" : "Copy"}
-            </button>
-          </div>
-          <p class="help" style={{ "margin-top": "8px" }}>Anyone with this key can open your fonts, so keep it to yourself.</p>
-        </div>
-        <form onSubmit={apply} style={{ display: "grid", gap: "8px" }}>
-          <label class="label" for="other-key">Use a key from another device</label>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <input id="other-key" class="input mono" style={{ flex: 1 }} placeholder="Paste a studio key" value={other()} onInput={(e) => setOther(e.currentTarget.value)} autocomplete="off" spellcheck={false} />
-            <button class="btn" type="submit" disabled={!other().trim()}>Switch library</button>
-          </div>
-        </form>
-      </div>
-      <div class="modal-foot">
-        <button class="btn" onClick={props.onClose}>Done</button>
-      </div>
-    </Modal>
-  );
-}
 
 export function NewFontDialog(props: { open: boolean; onClose: () => void; onCreate: (name: string, start: "template" | "blank") => Promise<void> }) {
   const [name, setName] = createSignal("");

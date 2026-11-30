@@ -1,6 +1,6 @@
-interface Env {
-  DB: D1Database;
-}
+import { getAuth, type AuthEnv } from "./auth";
+
+type Env = AuthEnv;
 
 // D1 rows top out at about 2 MB; keep the document and its preview below that
 const MAX_BODY = 1_900_000;
@@ -72,12 +72,27 @@ const fontSummary = (r: FontRow) => ({
 const versionSummary = (r: VersionRow) => ({ id: r.id, label: r.label, preview: r.preview, auto: !!r.auto, createdAt: r.created_at });
 
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
-  const key = req.headers.get("x-create-key") ?? "";
-  if (!KEY_RE.test(key)) throw new HttpError(401, "Missing or invalid studio key");
-  const owner = await sha256("create:" + key);
+  const auth = getAuth(env, url.origin);
+  if (url.pathname.startsWith("/api/auth/")) return auth.handler(req);
+
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) throw new HttpError(401, "Sign in to continue");
+  const owner = session.user.id;
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const method = req.method;
   const db = env.DB;
+
+  // /api/claim: move a library from the old per-device key into this account
+  if (parts[0] === "claim" && parts.length === 1 && method === "POST") {
+    const key = req.headers.get("x-create-key") ?? "";
+    if (!KEY_RE.test(key)) throw new HttpError(400, "Invalid studio key");
+    const old = await sha256("create:" + key);
+    const [fonts] = await db.batch([
+      db.prepare("UPDATE fonts SET owner = ? WHERE owner = ?").bind(owner, old),
+      db.prepare("UPDATE versions SET owner = ? WHERE owner = ?").bind(owner, old),
+    ]);
+    return json({ ok: true, fonts: fonts.meta.changes ?? 0 });
+  }
 
   const loadFont = async (id: string) => {
     const row = await db.prepare("SELECT * FROM fonts WHERE id = ? AND owner = ?").bind(id, owner).first<FontRow>();

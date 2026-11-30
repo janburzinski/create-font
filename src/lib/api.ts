@@ -1,31 +1,22 @@
 import type { FontDoc, FontRecord, FontSummary, VersionSummary } from "../types/font";
 
-const KEY_STORAGE = "create:key";
+const LEGACY_KEYS = ["create:key", "inkform:key"];
 
-function makeKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const abc = "abcdefghijklmnopqrstuvwxyz0123456789";
-  return [...bytes].map((b) => abc[b % abc.length]).join("");
-}
-
-export function getKey(): string {
-  let key = localStorage.getItem(KEY_STORAGE);
-  if (!key) {
-    // carry over a library key from before the rename
-    key = localStorage.getItem("inkform:key");
-    if (key) localStorage.removeItem("inkform:key");
+/** the per-device library key from before accounts, if this device still has one */
+export function legacyKey(): string | null {
+  for (const k of LEGACY_KEYS) {
+    const v = localStorage.getItem(k);
+    if (v && /^[a-z0-9]{24,64}$/.test(v)) return v;
   }
-  if (!key || !/^[a-z0-9]{24,64}$/.test(key)) key = makeKey();
-  localStorage.setItem(KEY_STORAGE, key);
-  return key;
+  return null;
 }
 
-export function setKey(key: string): boolean {
-  const clean = key.trim().toLowerCase();
-  if (!/^[a-z0-9]{24,64}$/.test(clean)) return false;
-  localStorage.setItem(KEY_STORAGE, clean);
-  return true;
+export function forgetLegacyKey() {
+  for (const k of LEGACY_KEYS) localStorage.removeItem(k);
 }
+
+let onSignedOut: () => void = () => {};
+export const setOnSignedOut = (fn: () => void) => (onSignedOut = fn);
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -38,12 +29,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch("/api" + path, {
       ...init,
-      headers: { "content-type": "application/json", "x-create-key": getKey(), ...(init.headers ?? {}) },
+      headers: { "content-type": "application/json", ...(init.headers ?? {}) },
     });
   } catch {
     throw new ApiError(0, "You're offline. Changes stay on this device until the connection is back.");
   }
   if (!res.ok) {
+    if (res.status === 401) onSignedOut();
     let msg = res.statusText;
     try {
       msg = ((await res.json()) as { error?: string }).error ?? msg;
@@ -63,6 +55,7 @@ export interface SavePayload {
 }
 
 export const api = {
+  claim: (key: string) => request<{ ok: true; fonts: number }>("/claim", { method: "POST", headers: { "x-create-key": key } }),
   listFonts: () => request<FontSummary[]>("/fonts"),
   createFont: (p: SavePayload) => request<FontSummary>("/fonts", { method: "POST", body: JSON.stringify(p) }),
   getFont: (id: string) => request<FontRecord>(`/fonts/${id}`),

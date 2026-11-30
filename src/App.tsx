@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createEffect, on, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { route, navigate } from "./lib/router";
 import { closeFont, dismissToast, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
 import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
@@ -12,11 +12,34 @@ import { WriteView } from "./views/WriteView";
 import { TestView } from "./views/TestView";
 import { For } from "solid-js";
 import { installInterfaceSounds } from "./lib/sound";
+import { claimDeviceLibrary, session } from "./lib/auth";
+import { SignIn } from "./views/SignIn";
 
 export function App() {
+  const userId = () => session().data?.user.id ?? null;
+  // signed in, and any library from before accounts has been moved in
+  const [ready, setReady] = createSignal(false);
+  createEffect(
+    on(userId, async (id) => {
+      setReady(false);
+      if (!id) return;
+      const moved = await claimDeviceLibrary();
+      if (userId() !== id) return;
+      if (moved) toast(moved === 1 ? "Moved 1 font from this device into your account." : `Moved ${moved} fonts from this device into your account.`);
+      setReady(true);
+    }),
+  );
+
   let lastId: string | null = null;
   createEffect(
-    on(route, (r) => {
+    on([route, ready], ([r, ok]) => {
+      if (!ok) {
+        lastId = null;
+        setHistoryOpen(false);
+        setPreviewOpen(false);
+        if (fontId()) void closeFont();
+        return;
+      }
       if (r.name === "font" && r.id !== lastId) setSelectedChar("a");
       if (r.name !== "font" || r.id !== lastId) setPreviewOpen(false);
       lastId = r.name === "font" ? r.id : null;
@@ -33,7 +56,7 @@ export function App() {
   onMount(() => {
     const kd = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || route().name !== "font") return;
+      if (!mod || !ready() || route().name !== "font") return;
       const t = e.target as HTMLElement;
       const typing = t.tagName === "INPUT" || t.tagName === "TEXTAREA";
       if (e.key.toLowerCase() === "z" && !typing) {
@@ -56,6 +79,16 @@ export function App() {
     <div class="app">
       <ChromeBar />
       <div class="surface">
+      <Show
+        when={ready()}
+        fallback={
+          <main class="main">
+            <Show when={!session().isPending && !userId()} fallback={<div class="center-fill"><div class="spinner" /></div>}>
+              <SignIn />
+            </Show>
+          </main>
+        }
+      >
       <TabBar />
       <main class="main">
         <Switch>
@@ -95,11 +128,12 @@ export function App() {
           </Match>
         </Switch>
       </main>
+      </Show>
       </div>
-      <Show when={previewOpen() && route().name === "font" && doc()}>
+      <Show when={ready() && previewOpen() && route().name === "font" && doc()}>
         <Preview doc={doc()!} />
       </Show>
-      <Show when={historyOpen() && route().name === "font" && doc()}>
+      <Show when={ready() && historyOpen() && route().name === "font" && doc()}>
         <HistoryPanel />
       </Show>
       <div class="toasts" role="status" aria-live="polite">

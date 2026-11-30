@@ -34,9 +34,13 @@ Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an 
 - Everything snaps to the baseline, x-height, cap height, ascender and descender, and to the edges and centres of the rest of the letter. Single points snap to the lines and to other points.
 - **Fit to lines** (Write sidebar, Glyphs inspector, Design → Metrics) scales handwritten letters evenly so each sits on the baseline and reaches its line: x-height, ascender, descender or cap height.
 
-## Sync
+## Accounts
 
-There are no accounts. Each browser gets a random studio key (stored in localStorage) that owns its fonts. Open **Sync devices** on the library page and paste the same key on the iPad to share a library. Treat the key like a password.
+Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on.
+
+Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` (`wrangler.jsonc`) can make an account directly; anyone else needs the `INVITE_CODE` secret. Fonts made before accounts (under the old per-device key) move into your account the first time you sign in on that device.
+
+Secrets (`.dev.vars` locally, `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `INVITE_CODE`.
 
 Edits are also kept in localStorage until the server confirms them, so nothing is lost offline.
 

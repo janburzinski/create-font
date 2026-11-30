@@ -2,7 +2,8 @@ import { For, Show } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, redo, saveState, setName, undo, versions } from "../lib/store";
-import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen, setSettingsOpen } from "../lib/ui-state";
+import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen } from "../lib/ui-state";
+import { signOut, userEmail } from "../lib/auth";
 import { downloadFont } from "../lib/otf";
 import { Icon } from "./ui/Icon";
 import { play, setSoundOn, soundOn } from "../lib/sound";
@@ -86,9 +87,8 @@ export function TabBar() {
           <>
             <a class="tab" href="#/" aria-current="page">Fonts</a>
             <div class="tabbar-actions">
-              <button class="btn btn-sm" onClick={() => setSettingsOpen(true)}>
-                <Icon name="key" /> Sync devices
-              </button>
+              <span class="account-email" title="Signed in as">{userEmail()}</span>
+              <button class="btn btn-sm" onClick={() => void signOut()}>Sign out</button>
             </div>
           </>
         }

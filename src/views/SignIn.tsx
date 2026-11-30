@@ -1,0 +1,106 @@
+import { createSignal, Show } from "solid-js";
+import { authClient } from "../lib/auth";
+
+type Mode = "in" | "up";
+
+const MESSAGES: Record<string, string> = {
+  INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
+  USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "There's already an account with that email. Sign in instead.",
+  PASSWORD_TOO_SHORT: "Use at least 10 characters for your password.",
+  INVALID_EMAIL: "Enter a valid email address.",
+};
+
+function explain(err: { code?: string; message?: string; status?: number } | null): string {
+  if (!err) return "";
+  if (err.status === 429) return "Too many tries. Wait a minute, then try again.";
+  return (err.code && MESSAGES[err.code]) || err.message || "Something went wrong. Try again.";
+}
+
+export function SignIn() {
+  const [mode, setMode] = createSignal<Mode>("in");
+  const [email, setEmail] = createSignal("");
+  const [password, setPassword] = createSignal("");
+  const [code, setCode] = createSignal("");
+  const [error, setError] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+
+  const switchTo = (m: Mode) => {
+    setMode(m);
+    setError("");
+  };
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (busy()) return;
+    setBusy(true);
+    setError("");
+    const mail = email().trim();
+    try {
+      const res =
+        mode() === "in"
+          ? await authClient.signIn.email({ email: mail, password: password() })
+          : await authClient.signUp.email({
+              email: mail,
+              password: password(),
+              name: mail.split("@")[0] || mail,
+              fetchOptions: { headers: code().trim() ? { "x-invite-code": code().trim() } : {} },
+            });
+      if (res.error) setError(explain(res.error));
+    } catch {
+      setError("You're offline. Connect to the internet to sign in.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="auth">
+      <div class="auth-card">
+        <div class="auth-head">
+          <h1>{mode() === "in" ? "Sign in" : "Create an account"}</h1>
+          <p class="muted">{mode() === "in" ? "Your fonts are on every device you sign in on." : "create is invite-only for now."}</p>
+        </div>
+        <div class="seg auth-seg" role="group" aria-label="Account">
+          <button type="button" aria-pressed={mode() === "in"} onClick={() => switchTo("in")}>Sign in</button>
+          <button type="button" aria-pressed={mode() === "up"} onClick={() => switchTo("up")}>Create account</button>
+        </div>
+        <form class="auth-form" onSubmit={submit}>
+          <label class="auth-field">
+            <span class="label">Email</span>
+            <input class="input" type="email" name="email" autocomplete="email" required value={email()} onInput={(e) => setEmail(e.currentTarget.value)} />
+          </label>
+          <label class="auth-field">
+            <span class="label">Password</span>
+            <input
+              class="input"
+              type="password"
+              name="password"
+              autocomplete={mode() === "in" ? "current-password" : "new-password"}
+              minLength={mode() === "up" ? 10 : undefined}
+              required
+              value={password()}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+            />
+            <Show when={mode() === "up"}>
+              <span class="help">At least 10 characters.</span>
+            </Show>
+          </label>
+          <Show when={mode() === "up"}>
+            <label class="auth-field">
+              <span class="label">Invite code</span>
+              <input class="input mono" name="invite" autocomplete="off" spellcheck={false} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />
+              <span class="help">Leave this empty if your email is already on the list.</span>
+            </label>
+          </Show>
+          <Show when={error()}>
+            <p class="auth-error" role="alert">{error()}</p>
+          </Show>
+          <button class="btn btn-primary auth-submit" type="submit" disabled={busy()}>
+            {busy() ? (mode() === "in" ? "Signing in…" : "Creating account…") : mode() === "in" ? "Sign in" : "Create account"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
