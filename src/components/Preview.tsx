@@ -54,21 +54,27 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
     area.style.height = "auto";
     area.style.height = area.scrollHeight + 2 + "px";
   };
-  const updates = frameUpdate(() => {
-    if (!manual) fitSize();
+  let refit = false;
+  const updates = frameUpdate<void>(() => {
+    if (refit && !manual) fitSize();
+    refit = false;
     grow();
   });
+  const scheduleFit = () => {
+    refit = true;
+    updates.schedule();
+  };
   const pick = (s: Sample) => {
     manual = false;
     setSample(s);
     setText(SAMPLES[s].text(props.doc));
     setSize(SAMPLES[s].size);
-    updates.schedule();
+    scheduleFit();
   };
 
   createEffect(() => {
     liveFamily();
-    updates.schedule();
+    scheduleFit();
   });
   onMount(() => {
     if (!props.docked) {
@@ -79,14 +85,14 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
     void document.fonts.ready.then(() => {
       if (disposed) return;
       measure = undefined;
-      updates.schedule();
+      scheduleFit();
     });
     let previousWidth = -1;
     const ro = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
       if (width === previousWidth) return;
       previousWidth = width;
-      updates.schedule();
+      scheduleFit();
     });
     ro.observe(root);
     onCleanup(() => {
