@@ -14,3 +14,27 @@ export interface Toast {
   tone: "info" | "error";
   action?: { label: string; run: () => void };
 }
+
+export interface OpenFont {
+  id: string;
+  accountId: string;
+  baseUpdatedAt?: number;
+  lastSnapshotAt: number;
+  changedSinceSnapshot: boolean;
+  versionRevision: number;
+  saving?: Promise<boolean>;
+  resolving?: Promise<void>;
+  saveTimer?: ReturnType<typeof setTimeout>;
+  draftTimer?: ReturnType<typeof setTimeout>;
+}
+
+export interface Draft {
+  /** The server revision the draft was made on top of. */
+  base?: number;
+  doc: unknown;
+}
+
+export interface MutateOpts {
+  /** Keep a drag or slider change out of history until commit(). */
+  transient?: boolean;
+}

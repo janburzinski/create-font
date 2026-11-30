@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
-import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
+import { canRedo, canUndo, doc, fontId, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
 import { toast } from "../lib/toasts";
@@ -77,8 +77,8 @@ export function FontActions() {
         <Show when={saveState() === "conflict"}>
           <span class="dot" />
           Changed on another device
-          <button class="btn btn-sm" onClick={() => void takeServerCopy()} title="Throw away the changes on this device">Load latest</button>
-          <button class="btn btn-sm" onClick={() => void keepLocalCopy()} title="Save this device's version; the other one stays in History">Keep mine</button>
+          <button class="btn btn-sm" onClick={() => void resolveConflict(false)} title="Throw away the changes on this device">Load latest</button>
+          <button class="btn btn-sm" onClick={() => void resolveConflict(true)} title="Save this device's version; the other one stays in History">Keep mine</button>
         </Show>
       </span>
       <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>

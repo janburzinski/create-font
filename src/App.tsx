@@ -182,7 +182,7 @@ export function App() {
                 <Suspense fallback={<LoadingView />}>
                   <Switch>
                     <Match when={!fontRoute()}>
-                      <Library preloadFont={preloadDesign} />
+                      <Library accountId={userId()!} preloadFont={preloadDesign} />
                     </Match>
                     <Match when={editor.error}>
                       <UnavailableView />
