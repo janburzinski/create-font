@@ -73,11 +73,18 @@ function makeAuth(env: AuthEnv, origin: string) {
       window: 60,
       max: 120,
       customRules: {
+        "/get-session": false,
+        "/ok": false,
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 60, max: 5 },
       },
     },
     advanced: {
+      database: {
+        joins: true,
+        // The auth schema is managed by the numbered D1 migrations.
+        validateSchema: false,
+      },
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
     },
     hooks: {
