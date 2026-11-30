@@ -10,6 +10,8 @@ import { navigate } from "../lib/router";
 import { Icon } from "./ui/Icon";
 import { HANDLES, boxMap, dragBox, mapPaths, metricCands, type Guide, type Handle, type SnapSet } from "../lib/transform";
 import type { Bounds } from "../types/font";
+import { play } from "../lib/sound";
+import { createEffect, on } from "solid-js";
 
 interface Xform {
   char: string;
@@ -57,6 +59,10 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   /** the letter whose resize box is showing */
   const boxIdx = () => xf()?.idx ?? (metaDown() ? hoverIdx() : resizeMode() ? activeIdx() : null);
   const resizing = () => metaDown() || resizeMode();
+  createEffect(on(guides, (gs, prev) => {
+    const key = (l?: Guide[]) => (l ?? []).map((g) => g.axis + g.at).join("|");
+    if (gs.length && key(gs) !== key(prev)) play("snap");
+  }, { defer: true }));
 
   onMount(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
@@ -212,6 +218,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
+      <div class="stage-bar">
       <div class="stage-sample">
         <input
           class="input"
@@ -223,7 +230,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         />
       </div>
       <div class="stage-tools">
-        <button class="btn btn-sm" aria-pressed={points() && !solid()} disabled={solid()} onClick={() => setPoints(!points())} title="Show the skeleton points">
+        <button class="btn btn-sm" aria-pressed={points() && !solid() && !resizing()} disabled={solid() || resizing()} onClick={() => setPoints(!points())} title="Show the skeleton points">
           <Icon name="points" /> Points
         </button>
         <button class="btn btn-sm" aria-pressed={resizeMode()} onClick={() => { setResizeMode(!resizeMode()); setActiveIdx(null); }} title="Resize letters (or hold ⌘ and drag)">
@@ -232,6 +239,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         <button class="btn btn-sm" aria-pressed={solid()} onClick={() => setSolid(!solid())} title="Fill the letters">
           Solid
         </button>
+      </div>
       </div>
       <svg role="img" aria-label={`Construction drawing of “${text()}”`}>
         {/* metric lines */}
@@ -299,7 +307,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         </For>
 
         {/* points */}
-        <Show when={points() && !solid() && !resizing()}>
+        <Show when={points() && !solid() && !resizing() && view().s >= 0.12}>
           <For each={layout().items.filter((it) => it.glyph && it.char !== " " && layout().items.findIndex((o) => o.char === it.char) === layout().items.indexOf(it))}>
             {(it) => {
               const g = () => it.glyph!;
@@ -375,9 +383,11 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         </For>
       </svg>
       <div class="stage-hint">
-        {resizing()
-          ? "Drag a corner to resize, an edge to stretch, inside to move · shift frees the corners · ⌥ resizes from the centre"
-          : "Drag points to reshape a letter · drag the blue lines to change metrics · ⌘-drag a letter to resize it · double-click to edit"}
+        <span>
+          {resizing()
+            ? "Drag a corner to resize, an edge to stretch, inside to move · shift frees the corners · ⌥ resizes from the centre"
+            : "Drag points to reshape a letter · drag the blue lines to change metrics · ⌘-drag a letter to resize it · double-click to edit"}
+        </span>
       </div>
     </div>
   );

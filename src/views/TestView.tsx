@@ -7,6 +7,7 @@ import { liveFamily } from "../lib/store";
 import { downloadFont, familyName } from "../lib/otf";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Icon } from "../components/ui/Icon";
+import { play } from "../lib/sound";
 
 export function TestView(props: { doc: FontDoc }) {
   const [text, setText] = createSignal(PANGRAMS[1] + "\n" + PANGRAMS[2]);
@@ -24,7 +25,7 @@ export function TestView(props: { doc: FontDoc }) {
             <div style={{ "font-weight": 500 }}>{familyName(props.doc)}</div>
             <div class="help">{CHARSET.length - missing().length} of {CHARSET.length} glyphs · OpenType (.otf), works in Figma, Word, Keynote and on the web</div>
           </div>
-          <button class="btn btn-primary btn-lg" onClick={() => downloadFont(props.doc)}><Icon name="download" /> Download .otf</button>
+          <button class="btn btn-primary btn-lg" data-silent onClick={() => { downloadFont(props.doc); play("success"); }}><Icon name="download" /> Download .otf</button>
         </div>
         <div class="test-controls">
           <RulerSlider label="Size" value={size()} min={12} max={200} step={1} unit="px" def={64} onInput={setSize} />
@@ -39,7 +40,20 @@ export function TestView(props: { doc: FontDoc }) {
           aria-label="Type to test your font"
           spellcheck={false}
           value={text()}
-          onInput={(e) => setText(e.currentTarget.value)}
+          ref={(el) => {
+            const grow = () => {
+              el.style.height = "auto";
+              el.style.height = el.scrollHeight + 2 + "px";
+            };
+            queueMicrotask(grow);
+            new ResizeObserver(grow).observe(el);
+          }}
+          onInput={(e) => {
+            setText(e.currentTarget.value);
+            const el = e.currentTarget;
+            el.style.height = "auto";
+            el.style.height = el.scrollHeight + 2 + "px";
+          }}
           style={{ "font-family": font(), "font-size": `${size()}px`, "line-height": String(leading()), "letter-spacing": `${tracking()}em` }}
         />
         <div class="waterfall">

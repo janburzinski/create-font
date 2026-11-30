@@ -10,6 +10,7 @@ import { GlyphsView } from "./views/GlyphsView";
 import { WriteView } from "./views/WriteView";
 import { TestView } from "./views/TestView";
 import { For } from "solid-js";
+import { installInterfaceSounds } from "./lib/sound";
 
 export function App() {
   let lastId: string | null = null;
@@ -24,6 +25,8 @@ export function App() {
       }
     }),
   );
+
+  onMount(() => onCleanup(installInterfaceSounds()));
 
   onMount(() => {
     const kd = (e: KeyboardEvent) => {

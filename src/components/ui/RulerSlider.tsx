@@ -1,6 +1,7 @@
 import { For, createMemo } from "solid-js";
 import { capture } from "../../lib/pointer";
 import { fmtNum } from "../../lib/format";
+import { play } from "../../lib/sound";
 
 export interface RulerProps {
   label: string;
@@ -22,6 +23,15 @@ export function RulerSlider(props: RulerProps) {
   let input!: HTMLInputElement;
   const frac = () => (props.value - props.min) / (props.max - props.min);
   const defFrac = createMemo(() => (props.def == null ? null : (props.def - props.min) / (props.max - props.min)));
+
+  // a soft tick each time the value crosses one of the ruler's marks
+  let lastTick = -1;
+  const emit = (v: number) => {
+    const t = Math.floor(((v - props.min) / (props.max - props.min)) * TICKS + 1e-6);
+    if (lastTick !== -1 && t !== lastTick) play("tick");
+    lastTick = t;
+    props.onInput(v);
+  };
 
   const snap = (v: number) => {
     const s = Math.round((v - props.min) / props.step) * props.step + props.min;
@@ -46,12 +56,13 @@ export function RulerSlider(props: RulerProps) {
     input.focus({ preventScroll: true });
     capture(track, e.pointerId);
     dragging = true;
+    lastTick = Math.floor(frac() * TICKS + 1e-6);
     fine = e.shiftKey;
     startX = e.clientX;
     startVal = props.value;
     if (!fine) {
       const v = fromPointer(e.clientX);
-      if (v !== props.value) props.onInput(v);
+      if (v !== props.value) emit(v);
     }
   };
   const onMove = (e: PointerEvent) => {
@@ -61,7 +72,7 @@ export function RulerSlider(props: RulerProps) {
       const r = track.getBoundingClientRect();
       v = snap(startVal + ((e.clientX - startX) / (r.width - 20)) * (props.max - props.min) * 0.15);
     } else v = fromPointer(e.clientX);
-    if (v !== props.value) props.onInput(v);
+    if (v !== props.value) emit(v);
   };
   const onUp = () => {
     if (!dragging) return;

@@ -91,10 +91,8 @@ export function Library() {
                   onKeyDown={(e) => e.key === "Enter" && navigate({ name: "font", id: f.id, view: "design" })}>
                   <div class="card-preview"><PreviewSvg preview={f.preview} /></div>
                   <div class="card-body">
-                    <div class="meta">
-                      <div class="title">{f.name}</div>
-                      <div class="sub">{f.glyphCount} glyphs · edited {timeAgo(f.updatedAt)}</div>
-                    </div>
+                    <div class="title">{f.name}</div>
+                    <div class="sub">{f.glyphCount} {f.glyphCount === 1 ? "glyph" : "glyphs"} · edited {timeAgo(f.updatedAt)}</div>
                     <button class="btn btn-ghost btn-icon btn-sm" title="Duplicate" aria-label={`Duplicate ${f.name}`} onClick={(e) => { e.stopPropagation(); void duplicate(f); }}>
                       <Icon name="copy" />
                     </button>

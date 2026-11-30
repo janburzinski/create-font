@@ -5,13 +5,10 @@ import { canRedo, canUndo, doc, fontId, redo, saveState, setName, undo, versions
 import { historyOpen, setHistoryOpen, setSettingsOpen } from "../lib/ui-state";
 import { downloadFont } from "../lib/otf";
 import { Icon } from "./ui/Icon";
+import { play, setSoundOn, soundOn } from "../lib/sound";
 
-const SAVE_LABEL: Record<string, string> = {
-  idle: "",
-  dirty: "Unsaved",
-  saving: "Saving…",
-  saved: "Saved",
-  offline: "Offline · kept on this device",
+const SAVE_PROBLEM: Record<string, string> = {
+  offline: "Offline · changes stay on this device",
   error: "Couldn't save · retrying",
 };
 
@@ -41,9 +38,11 @@ export function ChromeBar() {
       </Show>
       <div class="spacer" />
       <Show when={inFont()}>
-        <span class="save-state" data-state={saveState()} role="status" aria-live="polite">
-          <span class="dot" />
-          {SAVE_LABEL[saveState()]}
+        <span class="save-state" role="status" aria-live="polite">
+          <Show when={SAVE_PROBLEM[saveState()]}>
+            <span class="dot" />
+            {SAVE_PROBLEM[saveState()]}
+          </Show>
         </span>
         <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
           <Icon name="undo" />
@@ -59,6 +58,19 @@ export function ChromeBar() {
           </Show>
         </button>
       </Show>
+      <button
+        class="btn btn-ghost btn-icon btn-sm"
+        data-silent
+        aria-pressed={soundOn()}
+        aria-label={soundOn() ? "Turn interface sounds off" : "Turn interface sounds on"}
+        title={soundOn() ? "Sounds on" : "Sounds off"}
+        onClick={() => {
+          if (soundOn()) play("toggleOff");
+          setSoundOn(!soundOn());
+        }}
+      >
+        <Icon name={soundOn() ? "volume" : "volumeOff"} />
+      </button>
     </header>
   );
 }
@@ -90,7 +102,7 @@ export function TabBar() {
           )}
         </For>
         <div class="tabbar-actions">
-          <button class="btn btn-primary btn-sm" onClick={() => downloadFont(doc()!)} title="Download an OpenType font file">
+          <button class="btn btn-primary btn-sm" data-silent onClick={() => { downloadFont(doc()!); play("success"); }} title="Download an OpenType font file">
             <Icon name="download" />
             Export .otf
           </button>

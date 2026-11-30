@@ -8,6 +8,7 @@ import { strokeFromInk, type InkPoint } from "../lib/fit";
 import { commit, editPaths } from "../lib/store";
 import { penOnly, setPenOnly } from "../lib/ui-state";
 import { uid } from "../lib/id";
+import { play } from "../lib/sound";
 import { HANDLES, boxMap, dragBox, mapPaths, metricCands, partCands, pathsInkBounds, type Cand, type Guide, type Handle, type SnapSet } from "../lib/transform";
 import type { Bounds } from "../types/font";
 
@@ -113,6 +114,11 @@ export function GlyphEditor(props: Props) {
     queueMicrotask(fit);
   }, { defer: true }));
   createEffect(on(() => props.tool, () => setPenPath(null), { defer: true }));
+  // a click whenever a new guide catches
+  createEffect(on(guides, (gs, prev) => {
+    const key = (l?: Guide[]) => (l ?? []).map((g) => g.axis + g.at).join("|");
+    if (gs.length && key(gs) !== key(prev)) play("snap");
+  }, { defer: true }));
 
   const zoomAt = (px: number, py: number, s: number) => {
     const v = view();
@@ -469,6 +475,7 @@ export function GlyphEditor(props: Props) {
       if (!stroke) return;
       const replace = props.mode === "write" && isTemplate();
       editPaths(props.char, (paths) => [...(replace ? [] : paths), stroke], "hand");
+      play("stroke");
       props.onStroke?.();
       return;
     }
@@ -685,7 +692,7 @@ export function GlyphEditor(props: Props) {
             <>
               <line class="sb-line" x1={X(sb().l)} x2={X(sb().l)} y1={0} y2={size().h} />
               <line class="sb-line" x1={X(sb().r)} x2={X(sb().r)} y1={0} y2={size().h} />
-              <text class="sb-label" x={X(sb().r) + 5} y={size().h - 12}>{glyph()?.advance}</text>
+              <text class="sb-label" x={X(sb().r) + 5} y={18}>{glyph()?.advance}</text>
             </>
           )}
         </Show>

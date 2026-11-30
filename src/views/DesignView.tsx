@@ -60,7 +60,7 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
             </button>
           </div>
           </div>
-          <div style={{ flex: 1 }} />
+          <div class="grow" />
           <div class="ctl-group">
           <span class="label">Ends</span>
           <Segmented<Cap>

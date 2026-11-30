@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onMount } from "solid-js";
 import type { VersionSummary } from "../types/font";
-import { loadVersions, removeVersion, renameVersion, restoreVersion, savedAt, snapshot, versions } from "../lib/store";
+import { loadVersions, removeVersion, renameVersion, restoreVersion, snapshot, versions } from "../lib/store";
 import { setHistoryOpen } from "../lib/ui-state";
 import { clockTime, timeAgo } from "../lib/format";
 import { Icon } from "./ui/Icon";
@@ -42,7 +42,7 @@ export function HistoryPanel() {
         </div>
         <div class="drawer-list">
           <div class="timeline-now">
-            <span class="dot" /> Current state{savedAt() ? ` · saved ${timeAgo(savedAt()!)}` : ""}
+            <span class="dot" /> Now
           </div>
           <Show when={versions().length === 0}>
             <div class="empty" style={{ padding: "30px 10px" }}>No versions yet. Save one before trying something bold.</div>

@@ -8,6 +8,7 @@ import { customGlyph, normalizeDoc, templateGlyph } from "./doc";
 import { loadLiveFace } from "./otf";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
+import { play } from "./sound";
 
 // ---- toasts -----------------------------------------------------------------
 
@@ -22,6 +23,7 @@ let toastId = 0;
 export { toasts };
 export function toast(text: string, tone: Toast["tone"] = "info", action?: Toast["action"]) {
   const id = ++toastId;
+  if (tone === "error") play("error");
   setToasts((t) => [...t.slice(-2), { id, text, tone, action }]);
   setTimeout(() => dismissToast(id), tone === "error" ? 7000 : 4000);
 }
@@ -92,6 +94,7 @@ export function undo() {
   const cur = doc();
   if (!prev || !cur) return;
   future.push(cur);
+  play("undo");
   setDoc(prev);
   setHistoryTick((t) => t + 1);
   markDirty();
@@ -102,6 +105,7 @@ export function redo() {
   const cur = doc();
   if (!next || !cur) return;
   past.push(cur);
+  play("undo");
   setDoc(next);
   setHistoryTick((t) => t + 1);
   markDirty();
@@ -161,6 +165,7 @@ export function fitGlyphs(chars: string[] | "hand") {
     return;
   }
   mutate(() => res.doc);
+  play("success");
   toast(res.fitted.length === 1 ? `Fitted “${res.fitted[0]}” to the lines` : `Fitted ${res.fitted.length} letters to the lines`, "info", { label: "Undo", run: undo });
 }
 
@@ -365,7 +370,10 @@ export async function snapshot(label: string, auto = false) {
     lastSnapshotAt = Date.now();
     editsSinceSnapshot = 0;
     setVersions((list) => [v, ...list]);
-    if (!auto) toast(`Saved version “${v.label}”`);
+    if (!auto) {
+      play("success");
+      toast(`Saved version “${v.label}”`);
+    }
   } catch (err) {
     if (!auto) toast(err instanceof Error ? err.message : "Could not save the version", "error");
   }

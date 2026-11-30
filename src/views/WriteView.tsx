@@ -18,6 +18,7 @@ export function WriteView(props: { doc: FontDoc }) {
   const [group, setGroup] = createSignal<GroupId>(/[A-Z]/.test(selectedChar()) ? "upper" : /[0-9]/.test(selectedChar()) ? "digits" : "lower");
   const [ghost, setGhost] = createSignal(true);
   const [resize, setResize] = createSignal(false);
+  const [side, setSide] = createSignal(false);
   const chars = createMemo(() => [...(CHARSET_GROUPS.find((g) => g.id === group())?.chars ?? [])] as string[]);
   const char = () => (chars().includes(selectedChar()) ? selectedChar() : chars()[0]);
   const isHand = (c: string) => props.doc.glyphs[c]?.mode === "custom" && props.doc.glyphs[c]?.source === "hand";
@@ -86,7 +87,7 @@ export function WriteView(props: { doc: FontDoc }) {
         <div class="progress" style={{ width: "90px" }}><i style={{ width: `${(done() / chars().length) * 100}%` }} /></div>
       </div>
 
-      <div class="write-body">
+      <div class="write-body" classList={{ "show-side": side() }}>
         <div class="write-pad">
           <div class="editor-toolbar">
             <button class="btn btn-icon" aria-label="Previous letter" onClick={() => step(-1)}><Icon name="left" /></button>
@@ -100,6 +101,7 @@ export function WriteView(props: { doc: FontDoc }) {
             </Show>
             <button class="btn btn-sm" aria-pressed={resize()} onClick={() => setResize(!resize())} title="Resize and move this letter (or hold ⌘)"><Icon name="fit" /> Resize</button>
             <button class="btn btn-sm hide-sm" aria-pressed={ghost()} onClick={() => setGhost(!ghost())} title="Show a faint letter to trace">Guide</button>
+            <button class="btn btn-sm btn-icon side-toggle" aria-pressed={side()} aria-label="Pen and fit settings" onClick={() => setSide(!side())}><Icon name="sliders" /></button>
             <button class="btn btn-primary btn-sm" onClick={() => step(1)}>Next <Icon name="right" /></button>
           </div>
           <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} transformAll={resize()} />
@@ -109,7 +111,12 @@ export function WriteView(props: { doc: FontDoc }) {
             </Show>
           </div>
         </div>
+        <div class="side-scrim" onClick={() => setSide(false)} />
         <aside class="write-side">
+          <div class="side-head">
+            <span class="card-title">Pen & fit</span>
+            <button class="btn btn-ghost btn-icon btn-sm" aria-label="Close" onClick={() => setSide(false)}><Icon name="x" /></button>
+          </div>
           <div class="insp-sec">
             <div class="label">Pen</div>
             <RulerSlider label="Weight" value={props.doc.params.weight} min={8} max={240} step={1} def={DEFAULT_PARAMS.weight}
