@@ -453,21 +453,40 @@ dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; 
   .ruler-track { height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .reveal, .reveal[data-open="true"], .auth-seg::before { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 /* ---------- sign in ---------- */
-.auth { height: 100%; overflow: auto; display: grid; place-items: center; padding: 32px 20px; }
+/* anchored to the top, so a taller form only grows downward */
+.auth { height: 100%; overflow: auto; display: grid; justify-items: center; align-content: start; padding: clamp(40px, 18vh, 180px) 20px 40px; }
 .auth-card { width: min(340px, 100%); display: grid; gap: 20px; }
 .auth-head h1 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.015em; }
 .auth-head p { margin: 6px 0 0; font-size: 13.5px; }
-.auth-seg { display: flex; }
-.auth-seg button { flex: 1; justify-content: center; }
-.auth-form { display: grid; gap: 14px; }
-.auth-field { display: grid; gap: 6px; }
-.auth-field .help { margin-top: 1px; }
-.auth-error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
-.auth-submit { height: 34px; justify-content: center; margin-top: 4px; }
+.auth-seg { display: flex; position: relative; }
+.auth-seg button { flex: 1; justify-content: center; position: relative; z-index: 1; }
+.auth-seg button[aria-pressed="true"] { background: transparent; border-color: transparent; box-shadow: none; }
+/* one highlight that slides between the two options */
+.auth-seg::before {
+  content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 3px);
+  border-radius: 6px; background: var(--panel-3); border: 1px solid var(--line-strong); box-shadow: var(--hi);
+  transition: transform 0.22s var(--ease);
+}
+.auth-seg[data-mode="up"]::before { transform: translateX(calc(100% + 2px)); }
+.auth-form { display: flex; flex-direction: column; }
+.auth-form > * + * { margin-top: 14px; }
+.auth-form > .reveal { margin-top: 0; }
+.auth-field { display: grid; }
+.auth-field > .label + * { margin-top: 6px; }
+.auth-field > .input + .help { margin-top: 6px; }
+.auth-head h1, .auth-head p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.24s var(--ease), opacity 0.16s var(--ease); }
+.reveal[data-open="true"] { grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 0.24s var(--ease), opacity 0.2s var(--ease) 0.06s; }
+/* room for the focus ring, which overflow would otherwise cut off */
+.reveal-inner { min-height: 0; overflow: hidden; margin: 0 -4px -4px; padding-left: 4px; padding-right: 4px; padding-bottom: 4px; }
+.auth-error { margin-bottom: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
+.auth-submit { height: 34px; justify-content: center; }
+.auth-form > .auth-submit { margin-top: 18px; }
 .account-email { align-self: center; font-size: 13px; color: var(--text-3); margin-right: 6px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .auth .input { font-size: 16px; height: 40px; } .auth-submit { height: 40px; } }
 @media (max-width: 560px) { .account-email { display: none; } }

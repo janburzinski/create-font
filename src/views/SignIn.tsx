@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, type JSX } from "solid-js";
 import { authClient } from "../lib/auth";
 
 type Mode = "in" | "up";
@@ -15,6 +15,15 @@ function explain(err: { code?: string; message?: string; status?: number } | nul
   if (!err) return "";
   if (err.status === 429) return "Too many tries. Wait a minute, then try again.";
   return (err.code && MESSAGES[err.code]) || err.message || "Something went wrong. Try again.";
+}
+
+/** Opens and closes its content by animating its height, so nothing below jumps. */
+function Reveal(props: { open: boolean; gap: number; children: JSX.Element }) {
+  return (
+    <div class="reveal" data-open={props.open} inert={!props.open} aria-hidden={!props.open}>
+      <div class="reveal-inner" style={{ "padding-top": `${props.gap}px` }}>{props.children}</div>
+    </div>
+  );
 }
 
 export function SignIn() {
@@ -61,7 +70,7 @@ export function SignIn() {
           <h1>{mode() === "in" ? "Sign in" : "Create an account"}</h1>
           <p class="muted">{mode() === "in" ? "Your fonts are on every device you sign in on." : "create is invite-only for now."}</p>
         </div>
-        <div class="seg auth-seg" role="group" aria-label="Account">
+        <div class="seg auth-seg" data-mode={mode()} role="group" aria-label="Account">
           <button type="button" aria-pressed={mode() === "in"} onClick={() => switchTo("in")}>Sign in</button>
           <button type="button" aria-pressed={mode() === "up"} onClick={() => switchTo("up")}>Create account</button>
         </div>
@@ -82,17 +91,17 @@ export function SignIn() {
               value={password()}
               onInput={(e) => setPassword(e.currentTarget.value)}
             />
-            <Show when={mode() === "up"}>
+            <Reveal open={mode() === "up"} gap={6}>
               <span class="help">At least 10 characters.</span>
-            </Show>
+            </Reveal>
           </label>
-          <Show when={mode() === "up"}>
+          <Reveal open={mode() === "up"} gap={14}>
             <label class="auth-field">
               <span class="label">Invite code</span>
               <input class="input mono" name="invite" autocomplete="off" spellcheck={false} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />
               <span class="help">Leave this empty if your email is already on the list.</span>
             </label>
-          </Show>
+          </Reveal>
           <Show when={error()}>
             <p class="auth-error" role="alert">{error()}</p>
           </Show>
