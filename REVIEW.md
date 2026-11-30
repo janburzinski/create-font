@@ -32,3 +32,8 @@ Scope: `master...6e9c387` and the full shell files at that commit. The branch's 
 ## 7. Legibility
 
 - **Implement where touched — Remove casts and false optionality where the invariant is expressible.** `src/App.tsx:190–224`, `src/components/TopBar.tsx:163–185`, and `src/components/HistoryPanel.tsx:12–15,85–109`: render from the loaded pair, use typed dock props, and keep row anchors on the row instead of accumulating an ID-indexed ref table. Leave broad icon typing and visual/accessibility redesigns for a coordinated pass across editor consumers.
+
+## Cross-area follow-up
+
+- `src/lib/api.ts:43–59`: tie the hover cache to the authenticated session. The cache currently serves a recently prefetched record by font ID alone across account changes; the new store guard can fence off stale replies only after an open has started. Clear or namespace the cache synchronously on account changes and evict failed entries only if they still refer to the same promise.
+- `worker/index.ts:123–139,148–178`: offer an atomic “keep mine” operation that inserts the other device's checkpoint and updates the font in one transaction on the expected revision. The shell's existing two requests preserve data and refuse stale overwrites, but a second conflict can leave an extra checkpoint.

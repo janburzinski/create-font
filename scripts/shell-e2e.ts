@@ -319,6 +319,72 @@ try {
   assert.equal(suppressed, true);
   mark("stale-chunk event reloads once without looping");
 
+  // These regressions are fixed by the review; the baseline only exercises the existing flows.
+  if (phase === "after") {
+    const firstWrite = Promise.withResolvers<void>();
+    let writes = 0;
+    await page.route(fontUrl, async (route) => {
+      if (route.request().method() === "PUT" && ++writes === 1) await firstWrite.promise;
+      await route.continue();
+    });
+
+    try {
+      const leadingRequest = page.waitForRequest((request) => request.url() === fontUrl && request.method() === "PUT");
+      await rename("First in-flight edit");
+      await page.keyboard.press("Meta+s");
+      await leadingRequest;
+
+      const latestResponse = page.waitForResponse((response) =>
+        fontResponse(response, "PUT", id) && response.request().postDataJSON().name === "Latest in-flight edit");
+      await rename("Latest in-flight edit");
+      await page.keyboard.press("Meta+s");
+      assert.equal(await page.getByText("Saved on this device, syncing when online", { exact: true }).count(), 0);
+      firstWrite.resolve();
+      const lastSave = await latestResponse;
+      assert.equal(writes, 2);
+      assert.equal(await serverName(), "Latest in-flight edit");
+      assert.equal((await lastSave.json()).ok, true);
+    } finally {
+      firstWrite.resolve();
+      await page.unroute(fontUrl);
+    }
+    mark("overlapping saves join and drain the latest edit against the new revision");
+
+    const versionsPath = `/api/fonts/${id}/versions`;
+    const before = await (await page.request.get(versionsPath)).json();
+    const archived = before.find((item: { label: string }) => item.label === "From another device");
+    assert.ok(archived);
+    const versionUrl = `${origin}/api/versions/${archived.id}`;
+    const delayedRead = Promise.withResolvers<void>();
+    await page.route(versionUrl, async (route) => {
+      await delayedRead.promise;
+      await route.continue();
+    });
+    try {
+      await page.getByRole("button", { name: /^History/ }).click();
+      const checkpoint = history.locator(".ver").filter({ has: page.getByText("From another device", { exact: true }) });
+      const readStarted = page.waitForRequest(versionUrl);
+      const readFinished = page.waitForResponse(versionUrl);
+      await checkpoint.getByRole("button", { name: "Restore" }).click();
+      await readStarted;
+      await page.getByRole("button", { name: "Close history" }).click();
+      await page.getByRole("link", { name: "create, all fonts" }).click();
+      await card("Latest in-flight edit").click();
+      await waitForValue(field, "Latest in-flight edit");
+      delayedRead.resolve();
+      await (await readFinished).finished();
+      // Let the client process the completed fetch before checking both stores.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await waitForValue(field, "Latest in-flight edit");
+      const after = await (await page.request.get(versionsPath)).json();
+      assert.equal(after.length, before.length);
+    } finally {
+      delayedRead.resolve();
+      await page.unroute(versionUrl);
+    }
+    mark("a delayed restore cannot change a newly reopened instance of the same font");
+  }
+
   await page.getByRole("link", { name: "create, all fonts" }).click();
   await library.waitFor();
   for (const id of fixtureIds) await page.request.delete(`/api/fonts/${id}`);
