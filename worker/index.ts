@@ -1,4 +1,5 @@
 import { getAuth, type AuthEnv } from "./auth";
+import { fontListTag, revalidateFontJson } from "./utils/font-cache";
 
 type Env = AuthEnv;
 
@@ -86,10 +87,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (parts[0] === "fonts" && parts.length === 1) {
     if (method === "GET") {
       const { results } = await db
-        .prepare("SELECT id, name, preview, glyph_count, created_at, updated_at FROM fonts WHERE owner = ? ORDER BY updated_at DESC LIMIT 200")
+        .prepare("SELECT id, name, preview, glyph_count, created_at, updated_at FROM fonts WHERE owner = ? ORDER BY updated_at DESC, rowid LIMIT 200")
         .bind(owner)
         .all<FontRow>();
-      return json(results.map(fontSummary));
+      const tag = await fontListTag(owner, results);
+      return revalidateFontJson(req, tag, () => results.map(fontSummary));
     }
     if (method === "POST") {
       const body = await readBody<SaveBody>(req);
@@ -115,7 +117,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
         .bind(id, owner)
         .first<FontRow>();
       if (!row) throw new HttpError(404, "Font not found");
-      return json({ ...fontSummary(row), doc: JSON.parse(row.doc!) });
+      const tag = `"font-v1-${row.id}-${row.created_at}-${row.updated_at}"`;
+      return revalidateFontJson(req, tag, () => ({ ...fontSummary(row), doc: JSON.parse(row.doc!) }));
     }
     if (method === "PUT") {
       const body = await readBody<SaveBody>(req);
