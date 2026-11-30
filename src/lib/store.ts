@@ -2,10 +2,10 @@ import { session } from "./auth";
 import { createSignal } from "solid-js";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
 import type { SaveState } from "../types/ui";
-import { api, ApiError, type SavePayload } from "./api";
+import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
-import { compileGlyph, materialize, textPreview } from "./compile";
-import { customGlyph, normalizeDoc, templateGlyph } from "./doc";
+import { materialize } from "./compile";
+import { customGlyph, normalizeDoc, payloadOf, templateGlyph } from "./doc";
 import { loadLiveFace } from "./otf";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
@@ -218,26 +218,7 @@ let lastSnapshotAt = Date.now();
 let editsSinceSnapshot = 0;
 const SNAPSHOT_EVERY = 10 * 60 * 1000;
 
-export function glyphCount(d: FontDoc) {
-  let n = 0;
-  for (const ch of Object.keys(d.glyphs)) {
-    const g = compileGlyph(d, ch);
-    if (g && g.contours.length) n++;
-  }
-  return n;
-}
-
-function previewOf(d: FontDoc) {
-  const text = Array.from(d.name).filter((c) => c === " " || compileGlyph(d, c)?.contours.length).join("").trim();
-  const sample = text.length >= 2 ? text.slice(0, 18) : "Aa Gg";
-  const { d: path, width } = textPreview(d, sample);
-  if (!path) return null;
-  return JSON.stringify({ d: path, w: Math.round(width), t: d.metrics.ascender, b: d.metrics.descender });
-}
-
-export function payloadOf(d: FontDoc): SavePayload {
-  return { name: d.name, doc: d, preview: previewOf(d), glyphCount: glyphCount(d) };
-}
+export { glyphCount, payloadOf } from "./doc";
 
 function markDirty() {
   const id = fontId();
