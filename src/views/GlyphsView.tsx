@@ -137,7 +137,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
           </button>
           <div style={{ flex: 1 }} />
           <span class="help hide-sm">
-            {tool() === "select" && "Drag points · ⌘-drag resizes the letter · select 2+ points for a box"}
+            {tool() === "select" && "Click a stroke to move it · drag points to reshape · ⌘-drag moves the whole letter"}
             {tool() === "pen" && "Click to add points · drag for curves · click the first point to close · Enter to finish"}
             {tool() === "draw" && "Draw a stroke; it becomes editable points"}
             {tool() === "erase" && "Tap or drag across strokes to remove them"}
@@ -228,7 +228,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
 
         <div class="help">
           <p><span class="kbd">V</span> select · <span class="kbd">P</span> pen · <span class="kbd">D</span> draw · <span class="kbd">E</span> erase</p>
-          <p>Hold <span class="kbd">⌘</span> and drag to resize or move the whole letter; it snaps to the guide lines and the rest of the letter. Corners keep proportions (shift frees them), <span class="kbd">⌥</span> resizes from the centre.</p>
+          <p>Click any stroke (a bar, a bowl, a dot) to grab all of it; shift-click adds more. Hold <span class="kbd">⌘</span> and drag to resize or move the whole letter; it snaps to the guide lines and the rest of the letter. Corners keep proportions (shift frees them), <span class="kbd">⌥</span> resizes from the centre.</p>
           <p>Arrows nudge (shift for 10) · <span class="kbd">⌫</span> deletes points · space-drag or two fingers pan · pinch or ⌘-scroll zooms.</p>
           <p>Strokes follow the pen settings in Design. “Expand to outline” turns them into fixed outlines you can edit point by point.</p>
         </div>

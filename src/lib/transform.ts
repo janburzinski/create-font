@@ -23,6 +23,8 @@ export interface SnapSet {
   ys: Cand[];
   /** distance in font units that still snaps */
   threshold: number;
+  /** thin parts (a bar, a dot) may also put their middle on a line */
+  middleToLines?: boolean;
 }
 
 export const MIN_SIZE = 12;
@@ -31,15 +33,16 @@ const w = (b: Bounds) => b.maxX - b.minX;
 const h = (b: Bounds) => b.maxY - b.minY;
 
 /** Picks the closest candidate for any of the probes, returning the correction. */
-function bestSnap(probes: { v: number; middle: boolean }[], cands: Cand[], thr: number): { d: number; cand: Cand } | null {
+function bestSnap(probes: { v: number; middle: boolean }[], cands: Cand[], thr: number, middleToLines = false): { d: number; cand: Cand } | null {
   let best: { d: number; cand: Cand; score: number } | null = null;
   for (const p of probes)
     for (const c of cands) {
-      if (c.middleOnly && !p.middle) continue;
+      // middles meet middles and edges meet edges: a letter's middle on the baseline means nothing
+      const midCand = !!c.middleOnly || c.label === "centre" || c.label === "middle";
+      if (p.middle !== midCand && !(p.middle && middleToLines)) continue;
       const d = c.at - p.v;
       if (Math.abs(d) > thr) continue;
-      // centring on a centre beats lining up an edge that happens to be closer
-      const centred = p.middle && (c.middleOnly || c.label === "centre" || c.label === "middle");
+      const centred = p.middle && midCand;
       const score = Math.abs(d) - (centred ? thr : 0);
       if (!best || score < best.score) best = { d, cand: c, score };
     }
@@ -76,6 +79,7 @@ export function dragBox(
         [{ v: box.minY, middle: false }, { v: box.maxY, middle: false }, { v: (box.minY + box.maxY) / 2, middle: true }],
         snap.ys,
         snap.threshold,
+        snap.middleToLines,
       );
       if (sy) {
         box = { ...box, minY: box.minY + sy.d, maxY: box.maxY + sy.d };

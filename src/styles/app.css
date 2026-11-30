@@ -283,6 +283,9 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .xf-box { fill: none; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
 .xf-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.25; pointer-events: none; }
 .xf-hit { fill: transparent; }
+.xf-hover { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; pointer-events: none; }
+.stage .letter { cursor: grab; }
+.editor[data-tool="select"] .ink { cursor: move; }
 .xf-size { font-family: var(--mono); font-size: 10.5px; fill: var(--accent); pointer-events: none; }
 .editor.xf-ready, .stage.xf-ready { cursor: move; }
 .snap-guide { stroke: #ff5c8a; stroke-width: 1; pointer-events: none; }

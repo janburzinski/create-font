@@ -4,12 +4,12 @@ import type { FontDoc, GlyphPath, Metrics } from "../types/font";
 import { METRIC_SPECS } from "../constants/defaults";
 import { contoursToD, layoutText, materialize, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
 import { inverseDelta } from "../lib/geometry";
-import { commit, editPaths, setMetric, setSample } from "../lib/store";
+import { commit, editPaths, mutate, setMetric, setSample } from "../lib/store";
 import { setSelectedChar } from "../lib/ui-state";
 import { navigate } from "../lib/router";
 import { Icon } from "./ui/Icon";
 import { HANDLES, boxMap, dragBox, mapPaths, metricCands, type Guide, type Handle, type SnapSet } from "../lib/transform";
-import type { Bounds } from "../types/font";
+import type { Bounds, Glyph } from "../types/font";
 import { play } from "../lib/sound";
 import { createEffect, on } from "solid-js";
 
@@ -23,6 +23,21 @@ interface Xform {
   box0: Bounds;
   inset: number;
   snap: SnapSet;
+}
+
+/** dragging a whole letter: sideways changes its spacing, up and down moves its outline */
+interface Move {
+  char: string;
+  idx: number;
+  startX: number;
+  startY: number;
+  lsb0: number;
+  rsb0: number;
+  box0: Bounds;
+  moved: boolean;
+  /** the letter as it was when the drag began; every move is measured from it */
+  g0: Glyph;
+  base: GlyphPath[];
 }
 
 interface Drag {
@@ -51,14 +66,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const [solid, setSolid] = createSignal(false);
   const [drag, setDrag] = createSignal<Drag | null>(null);
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null);
-  const [metaDown, setMetaDown] = createSignal(false);
-  const [resizeMode, setResizeMode] = createSignal(false);
-  const [activeIdx, setActiveIdx] = createSignal<number | null>(null);
+  const [selIdx, setSelIdx] = createSignal<number | null>(null);
   const [xf, setXf] = createSignal<Xform | null>(null);
+  const [mv, setMv] = createSignal<Move | null>(null);
   const [guides, setGuides] = createSignal<Guide[]>([]);
-  /** the letter whose resize box is showing */
-  const boxIdx = () => xf()?.idx ?? (metaDown() ? hoverIdx() : resizeMode() ? activeIdx() : null);
-  const resizing = () => metaDown() || resizeMode();
+  /** the selected letter carries the resize box */
+  const boxIdx = () => xf()?.idx ?? mv()?.idx ?? selIdx();
   createEffect(on(guides, (gs, prev) => {
     const key = (l?: Guide[]) => (l ?? []).map((g) => g.axis + g.at).join("|");
     if (gs.length && key(gs) !== key(prev)) play("snap");
@@ -67,21 +80,16 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   onMount(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(host);
-    const kd = (e: KeyboardEvent) => (e.key === "Meta" || e.key === "Control") && setMetaDown(true);
-    const ku = (e: KeyboardEvent) => (e.key === "Meta" || e.key === "Control") && setMetaDown(false);
-    const blur = () => setMetaDown(false);
+    const kd = (e: KeyboardEvent) => onKey(e);
     window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
-    window.addEventListener("blur", blur);
     onCleanup(() => {
       ro.disconnect();
       window.removeEventListener("keydown", kd);
-      window.removeEventListener("keyup", ku);
-      window.removeEventListener("blur", blur);
     });
   });
 
-  const text = () => props.doc.sample || "Handgloves";
+  // a memo, so edits that keep the same text don't count as a change
+  const text = createMemo(() => props.doc.sample || "Handgloves");
   const layout = createMemo(() => layoutText(props.doc, text()));
   const view = createMemo(() => {
     const { w, h } = size();
@@ -95,6 +103,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     const oy = padT + top * s + (h - padT - padB - (top - bottom) * s) / 2;
     return { s, ox, oy, width };
   });
+  createEffect(on(text, () => setSelIdx(null), { defer: true }));
   const Y = (y: number) => view().oy - y * view().s;
   const X = (x: number) => view().ox + x * view().s;
 
@@ -122,7 +131,82 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     });
   };
 
+  const startMove = (e: PointerEvent, idx: number) => {
+    const it = layout().items[idx];
+    const g = it?.glyph;
+    const gl = props.doc.glyphs[it?.char];
+    if (!g || !g.bounds || !gl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    capture(host, e.pointerId);
+    setSelIdx(idx);
+    const base = gl.mode === "custom" ? gl.paths : materialize(props.doc, it.char);
+    setMv({ char: it.char, idx, startX: e.clientX, startY: e.clientY, lsb0: gl.lsb, rsb0: gl.rsb, box0: g.bounds, moved: false, g0: gl, base });
+  };
+
+  /** New spacing and vertical offset for a letter; only a vertical move touches its outline. */
+  const placeLetter = (char: string, lsb: number, rsb: number, dy: number, transient: boolean, from?: { g0: Glyph; base: GlyphPath[] }) => {
+    mutate((d) => {
+      const g0 = from?.g0 ?? d.glyphs[char];
+      if (!g0) return d;
+      let next: Glyph = { ...g0, lsb, rsb };
+      if (dy) {
+        const base = from?.base ?? (g0.mode === "custom" ? g0.paths : materialize(d, char));
+        const paths = mapPaths(base, () => true, ([x, y]) => [x, y + dy], d.params);
+        next = { ...next, mode: "custom", source: g0.mode === "custom" ? g0.source : "edit", paths };
+      }
+      return { ...d, glyphs: { ...d.glyphs, [char]: next } };
+    }, { transient });
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    const idx = selIdx();
+    if (idx == null) return;
+    if (e.key === "Escape") return setSelIdx(null);
+    const it = layout().items[idx];
+    const gl = it && props.doc.glyphs[it.char];
+    if (!gl || !e.key.startsWith("Arrow") || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 25 : 5;
+    if (e.key === "ArrowLeft") placeLetter(it.char, gl.lsb - step, gl.rsb + step, 0, false);
+    else if (e.key === "ArrowRight") placeLetter(it.char, gl.lsb + step, gl.rsb - step, 0, false);
+    else placeLetter(it.char, gl.lsb, gl.rsb, e.key === "ArrowUp" ? step : -step, false);
+  };
+
   const onMove = (e: PointerEvent) => {
+    const m = mv();
+    if (m) {
+      const s = view().s;
+      let dxPx = e.clientX - m.startX;
+      let dyPx = e.clientY - m.startY;
+      if (!m.moved && Math.hypot(dxPx, dyPx) < 3) return;
+      if (!m.moved) setMv({ ...m, moved: true });
+      // a mostly sideways drag stays on the line, and the other way round
+      if (e.shiftKey) Math.abs(dxPx) > Math.abs(dyPx) ? (dyPx = 0) : (dxPx = 0);
+      if (Math.abs(dyPx) < 8) dyPx = 0;
+      if (Math.abs(dxPx) < 4) dxPx = 0;
+      const gs: Guide[] = [];
+      // sideways: the letter moves inside its own space, so only it shifts
+      let off = dxPx / s;
+      const even = (m.rsb0 - m.lsb0) / 2;
+      if (dxPx && Math.abs(off - even) * s < 7) {
+        off = even;
+        gs.push({ axis: "x", at: 0, label: "even spacing" });
+      }
+      off = Math.round(off);
+      // up and down: the outline moves and snaps to the guide lines
+      let dy = 0;
+      if (dyPx) {
+        const r = dragBox(m.box0, "move", 0, -dyPx / s, { shift: false, fromCenter: false }, { xs: [], ys: metricCands(props.doc), threshold: 8 / s });
+        dy = Math.round(r.box.minY - m.box0.minY);
+        gs.push(...r.guides.filter((g) => g.axis === "y"));
+      }
+      setGuides(gs);
+      placeLetter(m.char, m.lsb0 + off, m.rsb0 - off, dy, true, m);
+      return;
+    }
     const x = xf();
     if (x) {
       const s = view().s;
@@ -171,6 +255,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     editPaths(d.char, () => next, "edit", { transient: true });
   };
   const onUp = () => {
+    if (mv()) {
+      setMv(null);
+      setGuides([]);
+      commit();
+      return;
+    }
     if (xf()) {
       setXf(null);
       setGuides([]);
@@ -213,7 +303,11 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     <div
       ref={host}
       class="stage"
-      classList={{ dragging: !!drag() || !!xf(), "xf-ready": resizing() && hoverIdx() != null }}
+      classList={{ dragging: !!drag() || !!xf() || !!mv()?.moved }}
+      onPointerDown={(e) => {
+        // a press on empty canvas lets go of the selection
+        if (e.target === e.currentTarget || (e.target as Element).tagName === "svg") setSelIdx(null);
+      }}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
@@ -230,11 +324,8 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         />
       </div>
       <div class="stage-tools">
-        <button class="btn btn-sm" aria-pressed={points() && !solid() && !resizing()} disabled={solid() || resizing()} onClick={() => setPoints(!points())} title="Show the skeleton points">
+        <button class="btn btn-sm" aria-pressed={points() && !solid()} disabled={solid()} onClick={() => setPoints(!points())} title="Show the skeleton points">
           <Icon name="points" /> Points
-        </button>
-        <button class="btn btn-sm" aria-pressed={resizeMode()} onClick={() => { setResizeMode(!resizeMode()); setActiveIdx(null); }} title="Resize letters (or hold ⌘ and drag)">
-          <Icon name="fit" /> Resize
         </button>
         <button class="btn btn-sm" aria-pressed={solid()} onClick={() => setSolid(!solid())} title="Fill the letters">
           Solid
@@ -288,13 +379,10 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                 <g
                   transform={`translate(${X(it.x + g().dx)} ${view().oy}) scale(${view().s})`}
                   onDblClick={() => openGlyph(it.char)}
+                  class="letter"
                   onPointerEnter={() => setHoverIdx(i())}
-                  onPointerLeave={() => !xf() && setHoverIdx(null)}
-                  onPointerDown={(e) => {
-                    if (!(e.metaKey || e.ctrlKey || resizeMode())) return;
-                    setActiveIdx(i());
-                    startXform(e, i(), "move");
-                  }}
+                  onPointerLeave={() => !xf() && !mv() && setHoverIdx(null)}
+                  onPointerDown={(e) => startMove(e, i())}
                 >
                   <path class="ink" classList={{ outline: !solid() }} d={contoursToD(g().contours)} fill-rule="nonzero" style={{ opacity: hoverIdx() === i() && !solid() ? 1 : undefined }} />
                   <Show when={points() && !solid()}>
@@ -307,7 +395,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         </For>
 
         {/* points */}
-        <Show when={points() && !solid() && !resizing() && view().s >= 0.07}>
+        <Show when={points() && !solid() && view().s >= 0.07}>
           <For each={layout().items.filter((it) => it.glyph && it.char !== " " && layout().items.findIndex((o) => o.char === it.char) === layout().items.indexOf(it))}>
             {(it) => {
               const g = () => it.glyph!;
@@ -343,6 +431,14 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
             }}
           </For>
         </Show>
+        <Show when={hoverIdx() != null && hoverIdx() !== boxIdx() && layout().items[hoverIdx()!]?.glyph?.bounds}>
+          {(() => {
+            const it = () => layout().items[hoverIdx()!];
+            const b = () => it().glyph!.bounds!;
+            const ox = () => it().x + it().glyph!.dx;
+            return <rect class="xf-hover" x={X(ox() + b().minX)} y={Y(b().maxY)} width={(b().maxX - b().minX) * view().s} height={(b().maxY - b().minY) * view().s} />;
+          })()}
+        </Show>
         <Show when={boxIdx() != null && layout().items[boxIdx()!]?.glyph?.bounds}>
           {(() => {
             const r = () => {
@@ -359,7 +455,18 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
             return (
               <g>
                 <rect class="xf-box" x={r().x0} y={r().y0} width={Math.max(1, r().x1 - r().x0)} height={Math.max(1, r().y1 - r().y0)} />
-                <text class="xf-size" x={r().x0} y={r().y1 + 16}>{Math.round(r().w)} × {Math.round(r().h)}</text>
+                <text class="xf-size" x={r().x0} y={r().y1 + 16}>
+                  {(() => {
+                    const gl = props.doc.glyphs[layout().items[boxIdx()!].char];
+                    const sp = props.doc.params.spacing;
+                    return mv()?.moved && gl ? `← ${sp + gl.lsb}   ${sp + gl.rsb} →` : `${Math.round(r().w)} × ${Math.round(r().h)}`;
+                  })()}
+                </text>
+                <Show when={guides().some((g) => g.axis === "x")}>
+                  <line class="snap-guide" x1={r().x0} x2={r().x0} y1={58} y2={size().h - 10} />
+                  <line class="snap-guide" x1={r().x1} x2={r().x1} y1={58} y2={size().h - 10} />
+                  <text class="snap-label" x={(r().x0 + r().x1) / 2} y={r().y0 - 10} text-anchor="middle">even spacing</text>
+                </Show>
                 <For each={HANDLES}>
                   {(h) => (
                     <>
@@ -384,9 +491,9 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
       </svg>
       <div class="stage-hint">
         <span>
-          {resizing()
-            ? "Drag a corner to resize, an edge to stretch, inside to move · shift frees the corners · ⌥ resizes from the centre"
-            : "Drag points to reshape a letter · drag the blue lines to change metrics · ⌘-drag a letter to resize it · double-click to edit"}
+          {selIdx() != null
+            ? "Drag the letter to move it · sideways changes its spacing · corners resize · arrow keys nudge · Esc lets go"
+            : "Drag a letter to move it · drag points to reshape · drag the blue lines to change metrics · double-click to edit"}
         </span>
       </div>
     </div>

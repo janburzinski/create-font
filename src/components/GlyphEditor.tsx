@@ -213,7 +213,10 @@ export function GlyphEditor(props: Props) {
     if (!info) return false;
     const scope = info.all ? null : new Set(selKeys());
     const pt = local(e);
-    setMode({ k: "xform", id: e.pointerId, sx: pt[0], sy: pt[1], base: basePaths(), handle, box0: info.box, inset: info.inset, scope, snap: snapFor(scope) });
+    const snap = snapFor(scope);
+    // a single bar or dot can sit centred on a line
+    snap.middleToLines = info.box.maxY - info.box.minY <= info.inset * 2 + 30;
+    setMode({ k: "xform", id: e.pointerId, sx: pt[0], sy: pt[1], base: basePaths(), handle, box0: info.box, inset: info.inset, scope, snap });
     return true;
   };
 
@@ -297,17 +300,7 @@ export function GlyphEditor(props: Props) {
     }
     // select
     const k = target.dataset?.k;
-    if (k === "node") {
-      const p = Number(target.dataset.p), n = Number(target.dataset.n);
-      const already = sel().some((s) => s.p === p && s.n === n);
-      let next = sel();
-      if (e.shiftKey) next = already ? sel().filter((s) => !(s.p === p && s.n === n)) : [...sel(), { p, n }];
-      else if (!already) next = [{ p, n }];
-      setSel(next);
-      if (next.length >= 2) {
-        startXform(e, "move");
-        return;
-      }
+    const dragPoint = (p: number, n: number, next: Sel[]) => {
       const g = glyph();
       const dn = g?.skeleton[p]?.nodes[n];
       const others: Cand[] = [];
@@ -322,7 +315,31 @@ export function GlyphEditor(props: Props) {
         anchor: dn ? [dn.x, dn.y] : undefined,
         snap: { xs: others, ys: [...metricCands(props.doc).filter((c) => !c.middleOnly), ...othersY], threshold: 6 / view().s },
       });
+    };
+    if (k === "node") {
+      const p = Number(target.dataset.p), n = Number(target.dataset.n);
+      const already = sel().some((s) => s.p === p && s.n === n);
+      let next = sel();
+      if (e.shiftKey) next = already ? sel().filter((s) => !(s.p === p && s.n === n)) : [...sel(), { p, n }];
+      else if (!already) next = [{ p, n }];
+      setSel(next);
+      if (next.length >= 2) startXform(e, "move");
+      else dragPoint(p, n, next);
       return;
+    }
+    // a press on a stroke's line or its ink grabs that whole stroke
+    if (!k || k === "path") {
+      const hit = k === "path" ? Number(target.dataset.p) : strokeAt(pt);
+      if (hit >= 0) {
+        const nodes = (glyph()?.skeleton[hit]?.nodes ?? []).map((_, n) => ({ p: hit, n }));
+        const keys = new Set(sel().map((x) => x.p + ":" + x.n));
+        const already = nodes.every((x) => keys.has(x.p + ":" + x.n));
+        const next = e.shiftKey ? [...sel(), ...nodes.filter((x) => !keys.has(x.p + ":" + x.n))] : already ? sel() : nodes;
+        setSel(next);
+        if (next.length >= 2) startXform(e, "move");
+        else if (next.length === 1) dragPoint(next[0].p, next[0].n, next);
+        return;
+      }
     }
     if (!(e.target as Element).closest("[data-k]") && sel().length >= 2 && insideBox(pt)) {
       startXform(e, "move");
@@ -330,14 +347,6 @@ export function GlyphEditor(props: Props) {
     }
     if (k === "hi" || k === "ho") {
       setMode({ k: "handle", id: e.pointerId, sx: pt[0], sy: pt[1], base: basePaths(), p: Number(target.dataset.p), n: Number(target.dataset.n), h: k });
-      return;
-    }
-    if (k === "path") {
-      const p = Number(target.dataset.p);
-      const nodes = (glyph()?.skeleton[p]?.nodes ?? []).map((_, n) => ({ p, n }));
-      const next = e.shiftKey ? [...sel(), ...nodes] : nodes;
-      setSel(next);
-      setMode({ k: "drag", id: e.pointerId, sx: pt[0], sy: pt[1], base: basePaths(), sel: next, moved: false });
       return;
     }
     setMode({ k: "marquee", id: e.pointerId, x0: pt[0], y0: pt[1], x1: pt[0], y1: pt[1], add: e.shiftKey });
@@ -501,12 +510,12 @@ export function GlyphEditor(props: Props) {
 
   // ---- tools --------------------------------------------------------------------
 
-  const eraseAt = (pt: Vec) => {
+  /** The stroke whose ink is under the pointer, nearest first, or -1. */
+  const strokeAt = (pt: Vec): number => {
     const g = glyph();
-    if (!g) return;
+    if (!g) return -1;
     const [x, y] = toUnits(pt);
     const tol = Math.max(props.doc.params.weight / 2, (coarse ? 16 : 10) / view().s);
-    // the nearest stroke under the pointer, so overlapping strokes erase one at a time
     let idx = -1;
     let best = Infinity;
     g.skeleton.forEach((path, i) => {
@@ -518,6 +527,11 @@ export function GlyphEditor(props: Props) {
         idx = i;
       }
     });
+    return idx;
+  };
+
+  const eraseAt = (pt: Vec) => {
+    const idx = strokeAt(pt);
     if (idx < 0) return;
     editPaths(props.char, (paths) => paths.filter((_, i) => i !== idx), "edit", { transient: true });
     setSel([]);

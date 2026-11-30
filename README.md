@@ -23,7 +23,11 @@ Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellips
 
 Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an automatic one is taken every 10 minutes of editing and before every restore.
 
-## Resizing
+## Moving and resizing
+
+- **Design canvas:** click a letter to select it. Drag it sideways to move it closer to or further from its neighbours (only its spacing changes, and it snaps back to even spacing); drag it up or down to move it, snapping to the guide lines. Corner handles resize it, arrow keys nudge it, Esc lets go.
+- **Glyphs:** click anywhere on a stroke to grab the whole stroke and drag it; shift-click adds more strokes.
+
 
 - Hold **⌘** (or turn on **Resize**, for iPad) to get a box around the whole letter, in Glyphs, Write and on the Design canvas. Drag a corner to scale (shift frees the proportions), an edge to stretch, the inside to move; **⌥** resizes from the centre.
 - Select two or more points in Glyphs to get a box around just those.
