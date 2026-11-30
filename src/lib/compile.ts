@@ -1,5 +1,5 @@
 import * as ClipperNS from "clipper-lib";
-import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Vec } from "../types/font";
+import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Params, Vec } from "../types/font";
 import { TEMPLATES, evalSpec, appendArc } from "./template";
 import { boundsOf, flattenPath, nodeBounds, transformSkeleton } from "./geometry";
 import { strokePath } from "./stroke";
@@ -112,26 +112,27 @@ export function materialize(doc: FontDoc, char: string): GlyphPath[] {
 // ---- compile ----------------------------------------------------------------
 
 const cache = new Map<string, CompiledGlyph>();
+const outlineParams = new WeakMap<Params, string>();
 
-function glyphKey(doc: FontDoc, char: string, g: Glyph): string {
-  const spec = TEMPLATES[char];
-  let key = char + "|" + hashOf(g) + "|" + hashOf(doc.params) + "|" + hashOf(doc.metrics);
-  if (g.mode === "template" && spec?.ref) {
-    const base = doc.glyphs[spec.ref];
-    key += "|" + (base ? hashOf(base) : "-");
+function outlineParamsKey(p: Params) {
+  let key = outlineParams.get(p);
+  if (key === undefined) {
+    const { spacing: _spacing, wordSpace: _wordSpace, ...geometry } = p;
+    key = hashOf(geometry);
+    outlineParams.set(p, key);
   }
   return key;
 }
 
-export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
-  const g = doc.glyphs[char];
-  if (char === " ") {
-    return { char, contours: [], bounds: null, skeleton: [], advance: Math.round(doc.params.wordSpace * doc.params.width), dx: 0 };
-  }
-  if (!g) return null;
-  const key = glyphKey(doc, char, g);
-  const hit = cache.get(key);
-  if (hit) return hit;
+function skeletonKey(doc: FontDoc, char: string, g: Glyph, depth = 0): string {
+  const spec = TEMPLATES[char];
+  if (g.mode === "custom" || !spec) return "paths:" + hashOf(g.paths);
+  if (!spec.ref) return "template";
+  const base = doc.glyphs[spec.ref];
+  return "ref:" + (base && depth <= 2 ? skeletonKey(doc, spec.ref, base, depth + 1) : "-");
+}
+
+function compileOutline(doc: FontDoc, char: string) {
   const sk = resolveSkeleton(doc, char) ?? [];
   const skeleton = transformSkeleton(sk, doc.params, char);
   const strokes: Vec[][] = [];
@@ -144,12 +145,26 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
     } else strokes.push(...strokePath(path, doc.params));
   }
   const contours = unionOutline(strokes, fills);
-  const bounds = boundsOf(contours);
+  return { contours, bounds: boundsOf(contours), skeleton };
+}
+
+export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
+  if (char === " ") {
+    return { char, contours: [], bounds: null, skeleton: [], advance: Math.round(doc.params.wordSpace * doc.params.width), dx: 0 };
+  }
+  const g = doc.glyphs[char];
+  if (!g) return null;
+  const key = char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + hashOf(doc.metrics);
+  const hit = cache.get(key);
+  const outline = hit ?? compileOutline(doc, char);
+  const { contours, bounds, skeleton } = outline;
   const sp = doc.params.spacing;
-  const advance = bounds ? Math.round(bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb) : Math.round(2 * sp + g.lsb + g.rsb + 200);
+  const width = bounds ? bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
+  const advance = Math.max(Math.round(width), 10);
   const dx = bounds ? sp + g.lsb - bounds.minX : sp + g.lsb;
-  const out: CompiledGlyph = { char, contours, bounds, skeleton, advance: Math.max(advance, 10), dx };
-  if (cache.size > 3000) cache.clear();
+  if (hit && hit.advance === advance && hit.dx === dx) return hit;
+  const out: CompiledGlyph = { char, contours, bounds, skeleton, advance, dx };
+  if (!hit && cache.size > 3000) cache.clear();
   cache.set(key, out);
   return out;
 }
@@ -181,8 +196,13 @@ export function layoutText(doc: FontDoc, text: string): { items: LaidGlyph[]; wi
   return { items, width: x };
 }
 
+const svgPaths = new WeakMap<Vec[][], { dx: number; d: string }>();
+
 /** SVG path data with y flipped, so it can sit in a y-down viewBox. */
 export function contoursToD(contours: Vec[][], dx = 0, dy = 0, precision = 1): string {
+  const cacheable = dy === 0 && precision === 1;
+  const cached = cacheable ? svgPaths.get(contours) : undefined;
+  if (cached?.dx === dx) return cached.d;
   const f = (v: number) => (Math.round(v * precision) / precision).toString();
   let d = "";
   for (const c of contours) {
@@ -191,6 +211,7 @@ export function contoursToD(contours: Vec[][], dx = 0, dy = 0, precision = 1): s
     for (let i = 1; i < c.length; i++) d += "L" + f(c[i][0] + dx) + " " + f(-(c[i][1] + dy));
     d += "Z";
   }
+  if (cacheable) svgPaths.set(contours, { dx, d });
   return d;
 }
 
