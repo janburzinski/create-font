@@ -10,10 +10,12 @@ const KEY = "create:sounds";
 const [soundOn, setSoundSignal] = createSignal(typeof localStorage === "undefined" || localStorage.getItem(KEY) !== "off");
 export { soundOn };
 
-export function setSoundOn(on: boolean) {
+export function toggleSound() {
+  const on = !soundOn();
+  if (!on) play("toggleOff");
   setSoundSignal(on);
   localStorage.setItem(KEY, on ? "on" : "off");
-  if (on) play("toggleOn", true);
+  if (on) play("toggleOn");
 }
 
 let ctx: AudioContext | null = null;
@@ -74,8 +76,8 @@ function noise(dur: number, gain: number, freq: number, q = 1.2) {
 const MIN_GAP: Partial<Record<SoundName, number>> = { tick: 0.03, snap: 0.09, stroke: 0.05 };
 const last: Partial<Record<SoundName, number>> = {};
 
-export function play(name: SoundName, force = false) {
-  if (!force && !soundOn()) return;
+export function play(name: SoundName) {
+  if (!soundOn()) return;
   const c = audio();
   if (!c) return;
   const now = c.currentTime;

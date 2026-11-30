@@ -1,21 +1,37 @@
-import { session } from "./auth";
+import type { FontDoc } from "../types/font";
+import type { Draft } from "../types/ui";
 
-/** unsynced changes kept on this device, filed under the account that made them; none without an account */
-export const draftKey = (id: string) => {
-  const user = session().data?.user.id;
-  return user ? `create:draft:${user}:${id}` : null;
-};
-export const forgetDraft = (id: string) => {
-  const key = draftKey(id);
-  if (key) localStorage.removeItem(key);
-};
-/** Drops this account's drafts for fonts that no longer exist (deleted, maybe on another device). */
-export function pruneDrafts(existing: string[]) {
-  const user = session().data?.user.id;
-  if (!user) return;
+const prefix = (accountId: string) => `create:draft:${accountId}:`;
+
+export function readDraft(accountId: string, id: string): Draft | null {
+  try {
+    const raw = localStorage.getItem(prefix(accountId) + id);
+    if (!raw) return null;
+    const draft: unknown = JSON.parse(raw);
+    if (!draft || typeof draft !== "object" || !("doc" in draft)) return null;
+    return { doc: draft.doc, base: "base" in draft && typeof draft.base === "number" ? draft.base : undefined };
+  } catch {
+    return null;
+  }
+}
+
+export function writeDraft(accountId: string, id: string, doc: FontDoc, base?: number) {
+  try {
+    localStorage.setItem(prefix(accountId) + id, JSON.stringify({ at: Date.now(), base, doc }));
+  } catch {
+    // Storage may be full or disabled; saving to the server is still possible.
+  }
+}
+
+export function forgetDraft(accountId: string, id: string) {
+  localStorage.removeItem(prefix(accountId) + id);
+}
+
+/** Drops this account's drafts for fonts that no longer exist. */
+export function pruneDrafts(accountId: string, existing: string[]) {
   const keep = new Set(existing);
-  const prefix = `create:draft:${user}:`;
-  for (const k of Object.keys(localStorage)) {
-    if (k.startsWith(prefix) && !keep.has(k.slice(prefix.length))) localStorage.removeItem(k);
+  const namespace = prefix(accountId);
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(namespace) && !keep.has(key.slice(namespace.length))) localStorage.removeItem(key);
   }
 }

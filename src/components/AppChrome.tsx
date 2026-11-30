@@ -2,7 +2,7 @@ import { Show, createSignal, type JSX } from "solid-js";
 import { Menu } from "./ui/Menu";
 import { setThemePref, themePref, type ThemePref } from "../lib/theme";
 import { userEmail } from "../lib/auth";
-import { play, setSoundOn, soundOn } from "../lib/sound";
+import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
 
 const THEMES: { value: ThemePref; label: string; icon: string }[] = [
@@ -33,10 +33,7 @@ function ThemeButton() {
         <Menu
           anchor={btn}
           label="Appearance"
-          onClose={(refocus) => {
-            setOpen(false);
-            if (refocus) btn.focus();
-          }}
+          onClose={() => setOpen(false)}
           items={THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) }))}
         />
       </Show>
@@ -55,10 +52,7 @@ export function AppSettings() {
         aria-pressed={soundOn()}
         aria-label={soundOn() ? "Turn interface sounds off" : "Turn interface sounds on"}
         title={soundOn() ? "Sounds on" : "Sounds off"}
-        onClick={() => {
-          if (soundOn()) play("toggleOff");
-          setSoundOn(!soundOn());
-        }}
+        onClick={toggleSound}
       >
         <Icon name={soundOn() ? "volume" : "volumeOff"} />
       </button>

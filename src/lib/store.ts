@@ -1,6 +1,6 @@
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
-import type { SaveState } from "../types/ui";
+import type { MutateOpts, OpenFont, SaveState } from "../types/ui";
 import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
@@ -9,22 +9,22 @@ import { prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
-import { draftKey, forgetDraft } from "./drafts";
+import { forgetDraft, readDraft, writeDraft } from "./drafts";
+import { accountId } from "./auth";
 import { toast } from "./toasts";
 
 // ---- document & history -------------------------------------------------------
 
 const [doc, setDoc] = createSignal<FontDoc | null>(null);
-const [fontId, setFontId] = createSignal<string | null>(null);
+const [opened, setOpened] = createSignal<OpenFont | null>(null);
+export const fontId = () => opened()?.id ?? null;
 const [saveState, setSaveState] = createSignal<SaveState>("idle");
-const [savedAt, setSavedAt] = createSignal<number | null>(null);
 const [historyTick, setHistoryTick] = createSignal(0);
 const [liveFamily, setLiveFamily] = createSignal<string | null>(null);
 const [versions, setVersions] = createSignal<VersionSummary[]>([]);
-const [loading, setLoading] = createSignal(false);
 const [loadError, setLoadError] = createSignal<string | null>(null);
 
-export { doc, fontId, saveState, savedAt, liveFamily, versions, loading, loadError };
+export { doc, saveState, liveFamily, versions, loadError };
 
 let past: FontDoc[] = [];
 let future: FontDoc[] = [];
@@ -40,25 +40,17 @@ function pushPast(d: FontDoc) {
   future = [];
 }
 
-export interface MutateOpts {
-  /** keep the change out of history until commit() (sliders, drags) */
-  transient?: boolean;
-}
-
 export function mutate(fn: (d: FontDoc) => FontDoc, opts: MutateOpts = {}) {
   const cur = doc();
   if (!cur) return;
   const next = fn(cur);
   if (next === cur) return;
-  if (opts.transient) {
-    if (!transientBase) transientBase = cur;
-  } else if (transientBase) {
-    pushPast(transientBase);
+  if (opts.transient) transientBase ??= cur;
+  else {
+    pushPast(transientBase ?? cur);
     transientBase = null;
-  } else pushPast(cur);
-  setDoc(next);
-  setHistoryTick((t) => t + 1);
-  markDirty();
+  }
+  changeDoc(next);
 }
 
 /** Ends a transient change (pointer up), making it one undo step. */
@@ -69,27 +61,24 @@ export function commit() {
   setHistoryTick((t) => t + 1);
 }
 
-export function undo() {
-  commit();
-  const prev = past.pop();
+function moveHistory(from: FontDoc[], to: FontDoc[]) {
   const cur = doc();
-  if (!prev || !cur) return;
-  future.push(cur);
+  const next = from.pop();
+  if (!cur || !next) return;
+  to.push(cur);
   play("undo");
-  setDoc(prev);
-  setHistoryTick((t) => t + 1);
-  markDirty();
+  changeDoc(next);
+}
+
+export function undo() {
+  batch(() => {
+    commit();
+    moveHistory(past, future);
+  });
 }
 
 export function redo() {
-  const next = future.pop();
-  const cur = doc();
-  if (!next || !cur) return;
-  past.push(cur);
-  play("undo");
-  setDoc(next);
-  setHistoryTick((t) => t + 1);
-  markDirty();
+  moveHistory(future, past);
 }
 
 // ---- edit helpers ---------------------------------------------------------------
@@ -160,75 +149,16 @@ export function clearGlyph(char: string) {
   setGlyph(char, customGlyph([], "hand", g));
 }
 
-// ---- persistence ---------------------------------------------------------------
+// ---- live preview --------------------------------------------------------------
 
-interface Draft {
-  at: number;
-  /** the server copy these changes were made on top of */
-  base?: number;
-  doc: unknown;
-}
-/** the server's updatedAt for the copy we're editing on top of */
-let baseAt: number | undefined;
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
-let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let faceTimer: ReturnType<typeof setTimeout> | undefined;
-let saving = false;
-let saveAgain = false;
-let lastSnapshotAt = Date.now();
-let editsSinceSnapshot = 0;
-const SNAPSHOT_EVERY = 10 * 60 * 1000;
-
-export { glyphCount, payloadOf } from "./doc";
-
-function markDirty() {
-  const id = fontId();
-  if (!id) return;
-  editsSinceSnapshot++;
-  clearTimeout(draftTimer);
-  // while another device's newer copy is waiting for a decision, keep edits on this device only
-  if (saveState() !== "conflict") {
-    setSaveState("dirty");
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 1200);
-  }
-  draftTimer = setTimeout(() => writeDraft(id), 300);
-  clearTimeout(faceTimer);
-  faceTimer = setTimeout(refreshFace, 350);
-}
-
-/** Keeps a copy on this device until the server has it. */
-function writeDraft(id: string) {
-  // a timer that fires after switching fonts must not file one font under another
-  if (fontId() !== id) return;
-  const d = doc();
-  const key = draftKey(id);
-  if (!d || !key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify({ at: Date.now(), base: baseAt, doc: d } satisfies Draft));
-  } catch {
-    /* storage full: the server copy is still there */
-  }
-}
-
-/** Before leaving a font, make sure unsaved work is on disk and saved if possible. */
-async function settleCurrent() {
-  const id = fontId();
-  if (!id) return;
-  clearTimeout(draftTimer);
-  if (saveState() !== "saved" && saveState() !== "idle") writeDraft(id);
-  if (saveState() === "conflict") return;
-  await flushSave();
-  clearTimeout(saveTimer);
-  clearTimeout(faceTimer);
-}
-
 let faceCounter = 0;
 let currentFace: FontFace | null = null;
 let buildingFace = false;
 let pendingFace: FontDoc | null = null;
 
 function clearFace() {
+  clearTimeout(faceTimer);
   pendingFace = null;
   if (currentFace) document.fonts.delete(currentFace);
   currentFace = null;
@@ -265,249 +195,308 @@ async function refreshFace() {
   }
 }
 
-export async function flushSave(): Promise<boolean> {
-  const id = fontId();
-  const d = doc();
-  if (!id || !d) return true;
-  clearTimeout(saveTimer);
-  if (saving) {
-    saveAgain = true;
-    return false;
-  }
-  if (saveState() !== "dirty" && saveState() !== "error" && saveState() !== "offline") return true;
-  saving = true;
-  setSaveState("saving");
-  try {
-    const res = await api.saveFont(id, { ...payloadOf(d), baseUpdatedAt: baseAt });
-    if (fontId() !== id) return true;
-    baseAt = res.updatedAt;
-    setSavedAt(res.updatedAt);
-    setSaveState(doc() === d ? "saved" : "dirty");
-    if (doc() === d) forgetDraft(id);
-    if (Date.now() - lastSnapshotAt > SNAPSHOT_EVERY && editsSinceSnapshot > 0) void snapshot("Autosave", true);
-    return true;
-  } catch (err) {
-    const status = err instanceof ApiError ? err.status : 500;
-    if (status === 409) {
-      writeDraft(id);
-      setSaveState("conflict");
+// ---- open document and persistence --------------------------------------------
+
+let requested: OpenFont | null = null;
+const SNAPSHOT_EVERY = 10 * 60 * 1000;
+
+const isOpen = (font: OpenFont) => opened() === font && font.accountId === accountId();
+const hasDraft = () => saveState() !== "saved" && saveState() !== "idle";
+
+function persistDraft(font: OpenFont) {
+  const current = doc();
+  if (current && opened() === font) writeDraft(font.accountId, font.id, current, font.baseUpdatedAt);
+}
+
+function changeDoc(next: FontDoc) {
+  const font = opened();
+  if (!font || !isOpen(font)) return;
+  font.changedSinceSnapshot = true;
+  batch(() => {
+    setDoc(next);
+    setHistoryTick((tick) => tick + 1);
+    if (saveState() !== "conflict") {
+      setSaveState("dirty");
+      scheduleSave(font, 1200);
+    }
+  });
+  clearTimeout(font.draftTimer);
+  font.draftTimer = setTimeout(() => persistDraft(font), 300);
+  clearTimeout(faceTimer);
+  faceTimer = setTimeout(refreshFace, 350);
+}
+
+function scheduleSave(font: OpenFont, delay: number) {
+  clearTimeout(font.saveTimer);
+  font.saveTimer = setTimeout(() => {
+    if (isOpen(font)) void flushSave();
+  }, delay);
+}
+
+export function flushSave(): Promise<boolean> {
+  const font = opened();
+  if (!font || !isOpen(font)) return Promise.resolve(true);
+  clearTimeout(font.saveTimer);
+  return font.saving ??= saveChanges(font).finally(() => { font.saving = undefined; });
+}
+
+async function saveChanges(font: OpenFont): Promise<boolean> {
+  if (saveState() === "conflict") return false;
+  if (!hasDraft()) return true;
+
+  let current = doc();
+  while (current && isOpen(font)) {
+    setSaveState("saving");
+    try {
+      const result = await api.saveFont(font.id, { ...payloadOf(current), baseUpdatedAt: font.baseUpdatedAt });
+      if (!isOpen(font)) return false;
+      font.baseUpdatedAt = result.updatedAt;
+    } catch (error) {
+      if (!isOpen(font)) return false;
+      const status = error instanceof ApiError ? error.status : 500;
+      persistDraft(font);
+      setSaveState(status === 409 ? "conflict" : status === 0 ? "offline" : "error");
+      if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
+      // Offline and server hiccups retry; a deleted font or rejected request doesn't.
+      if (status === 0 || status >= 500) scheduleSave(font, 6000);
       return false;
     }
-    setSaveState(status === 0 ? "offline" : "error");
-    if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
-    // offline and server hiccups retry; a font that's gone or a refused key does not
-    if (status === 0 || status >= 500) saveTimer = setTimeout(flushSave, 6000);
-    return false;
-  } finally {
-    saving = false;
-    if (saveAgain) {
-      saveAgain = false;
-      if (saveState() === "dirty") void flushSave();
+
+    clearTimeout(font.saveTimer);
+    clearTimeout(font.draftTimer);
+    const latest = doc();
+    if (latest !== current) {
+      // The next draft includes the edits from this successful write.
+      persistDraft(font);
+      current = latest;
+      continue;
     }
+    forgetDraft(font.accountId, font.id);
+    setSaveState("saved");
+    if (font.changedSinceSnapshot && Date.now() - font.lastSnapshotAt > SNAPSHOT_EVERY) void snapshot("Autosave", true);
+    return true;
   }
+  return !current;
 }
 
 window.addEventListener("online", () => {
   if (saveState() === "offline" || saveState() === "error") void flushSave();
 });
-window.addEventListener("beforeunload", (e) => {
-  if (saveState() === "dirty" || saveState() === "saving" || saveState() === "offline" || saveState() === "error") {
-    e.preventDefault();
-  }
+window.addEventListener("beforeunload", (event) => {
+  const font = opened();
+  if (!font || !hasDraft()) return;
+  persistDraft(font);
+  if (saveState() !== "conflict") event.preventDefault();
 });
 
 function resetHistory() {
   past = [];
   future = [];
   transientBase = null;
-  setHistoryTick((t) => t + 1);
+  setHistoryTick((tick) => tick + 1);
+}
+
+function replaceFont(next: OpenFont | null, error: string | null = null) {
+  const previous = opened();
+  clearTimeout(previous?.saveTimer);
+  clearTimeout(previous?.draftTimer);
+  batch(() => {
+    setOpened(next);
+    setDoc(null);
+    setLoadError(error);
+    setSaveState("idle");
+    setVersions([]);
+    resetHistory();
+    clearFace();
+  });
+}
+
+function installCopy(font: OpenFont, raw: unknown, base: number | undefined, state: SaveState) {
+  const next = normalizeDoc(raw);
+  font.baseUpdatedAt = base;
+  font.lastSnapshotAt = Date.now();
+  font.changedSinceSnapshot = false;
+  batch(() => {
+    resetHistory();
+    setDoc(next);
+    setSaveState(state);
+  });
+  clearTimeout(faceTimer);
+  void refreshFace();
+}
+
+async function settleCurrent(font: OpenFont) {
+  if (hasDraft()) persistDraft(font);
+  await flushSave();
 }
 
 export async function openFont(id: string) {
-  if (fontId() === id && doc()) return;
-  if (fontId() && fontId() !== id) await settleCurrent();
-  setLoading(true);
-  setLoadError(null);
-  setFontId(id);
-  setDoc(null);
-  clearFace();
-  setVersions([]);
-  resetHistory();
-  baseAt = undefined;
-  let draft: Draft | null = null;
-  const key = draftKey(id);
-  try {
-    const raw = key && localStorage.getItem(key);
-    if (raw) draft = JSON.parse(raw);
-  } catch {
-    draft = null;
+  const owner = accountId();
+  if (!owner || (requested?.id === id && requested.accountId === owner)) return;
+  const previous = opened();
+  if (previous?.id === id && previous.accountId === owner) {
+    requested = previous;
+    return;
   }
+
+  const font: OpenFont = { id, accountId: owner, lastSnapshotAt: Date.now(), changedSinceSnapshot: false, versionRevision: 0 };
+  requested = font;
+  if (previous && isOpen(previous)) await settleCurrent(previous);
+  if (requested !== font || accountId() !== owner) return;
+
+  replaceFont(font);
+  const draft = readDraft(owner, id);
   try {
-    const rec = await api.openFont(id);
-    if (fontId() !== id) return;
-    baseAt = rec.updatedAt;
-    setSavedAt(rec.updatedAt);
-    if (draft && draft.base === rec.updatedAt) {
-      // nothing was saved since these changes were made: pick up where this device left off
-      setDoc(normalizeDoc(draft.doc));
-      setSaveState("dirty");
+    const record = await api.openFont(id);
+    if (!isOpen(font)) return;
+    if (draft && draft.base === record.updatedAt) {
+      installCopy(font, draft.doc, record.updatedAt, "dirty");
       toast("Recovered changes that hadn't synced yet.");
       void flushSave();
     } else {
-      setDoc(normalizeDoc(rec.doc));
-      setSaveState("saved");
+      installCopy(font, record.doc, record.updatedAt, "saved");
       if (draft) {
-        // the font was saved somewhere else after these changes: show the saved one, offer the other
-        const kept = draft;
         toast("This device has older unsynced changes to this font.", "info", {
           label: "Use them",
-          run: () => {
-            if (fontId() !== id) return;
-            mutate(() => normalizeDoc(kept.doc));
-          },
+          run: () => { if (isOpen(font)) mutate(() => normalizeDoc(draft.doc)); },
         });
-        forgetDraft(id);
+        forgetDraft(owner, id);
       }
     }
-    lastSnapshotAt = Date.now();
-    editsSinceSnapshot = 0;
-    void refreshFace();
     void loadVersions();
-  } catch (err) {
-    if (fontId() !== id) return;
-    if (err instanceof ApiError && err.status === 404) {
-      // deleted, possibly on another device: a leftover copy here can't be saved anywhere
-      forgetDraft(id);
-      setLoadError("This font doesn't exist anymore.");
-      setFontId(null);
+  } catch (error) {
+    if (!isOpen(font)) return;
+    if (error instanceof ApiError && error.status === 404) {
+      forgetDraft(owner, id);
+      replaceFont(null, "This font doesn't exist anymore.");
     } else if (draft) {
-      baseAt = draft.base;
-      setDoc(normalizeDoc(draft.doc));
-      setSaveState("offline");
+      installCopy(font, draft.doc, draft.base, "offline");
       toast("Opened the copy saved on this device.");
-      void refreshFace();
     } else {
-      setLoadError(err instanceof Error ? err.message : "Could not open this font");
-      setFontId(null);
+      replaceFont(null, error instanceof Error ? error.message : "Could not open this font");
     }
-  } finally {
-    setLoading(false);
+    if (!opened() && requested === font) requested = null;
   }
 }
 
 export async function closeFont() {
-  await settleCurrent();
-  dropFont();
+  requested = null;
+  const font = opened();
+  if (!font) return;
+  await settleCurrent(font);
+  if (!requested && opened() === font) dropFont();
 }
 
-/** Lets go of the open font right away, without saving: for when the account changes. */
+/** Releases the document immediately when its account changes. */
 export function dropFont() {
-  clearTimeout(saveTimer);
-  clearTimeout(draftTimer);
-  clearTimeout(faceTimer);
-  baseAt = undefined;
-  setFontId(null);
-  setDoc(null);
-  clearFace();
-  setVersions([]);
-  resetHistory();
-  setSaveState("idle");
+  requested = null;
+  const font = opened();
+  if (font && hasDraft()) persistDraft(font);
+  replaceFont(null);
 }
 
-/** After a conflict: throw away this device's changes and load what was saved elsewhere. */
-export async function takeServerCopy() {
-  const id = fontId();
-  if (!id) return;
+export function resolveConflict(keepLocal: boolean) {
+  const font = opened();
+  if (!font || !isOpen(font) || saveState() !== "conflict") return;
+  return font.resolving ??= resolveCopy(font, keepLocal).finally(() => { font.resolving = undefined; });
+}
+
+async function resolveCopy(font: OpenFont, keepLocal: boolean) {
   try {
-    const rec = await api.getFont(id);
-    if (fontId() !== id) return;
-    baseAt = rec.updatedAt;
-    setSavedAt(rec.updatedAt);
-    forgetDraft(id);
-    resetHistory();
-    setDoc(normalizeDoc(rec.doc));
-    setSaveState("saved");
-    void refreshFace();
-    void loadVersions();
-  } catch (err) {
-    toast(err instanceof Error ? err.message : "Could not load the latest copy", "error");
+    const record = await api.getFont(font.id);
+    if (!isOpen(font)) return;
+    if (keepLocal) {
+      await api.createVersion(font.id, { ...payloadOf(normalizeDoc(record.doc)), label: "From another device" });
+      if (!isOpen(font)) return;
+      font.baseUpdatedAt = record.updatedAt;
+      setSaveState("dirty");
+      await flushSave();
+    } else {
+      clearTimeout(font.draftTimer);
+      forgetDraft(font.accountId, font.id);
+      installCopy(font, record.doc, record.updatedAt, "saved");
+    }
+    if (isOpen(font)) void loadVersions();
+  } catch (error) {
+    if (isOpen(font)) toast(error instanceof Error ? error.message : keepLocal ? "Could not save your copy" : "Could not load the latest copy", "error");
   }
 }
 
-/** After a conflict: save this device's version over the one saved elsewhere (it stays in History). */
-export async function keepLocalCopy() {
-  const id = fontId();
-  if (!id) return;
-  try {
-    const rec = await api.getFont(id);
-    if (fontId() !== id) return;
-    await api.createVersion(id, { ...payloadOf(normalizeDoc(rec.doc)), label: "From another device" });
-    baseAt = rec.updatedAt;
-    setSaveState("dirty");
-    await flushSave();
-    void loadVersions();
-  } catch (err) {
-    toast(err instanceof Error ? err.message : "Could not save your copy", "error");
-  }
-}
+// ---- saved versions ----------------------------------------------------------
 
 export async function loadVersions() {
-  const id = fontId();
-  if (!id) return;
+  const font = opened();
+  if (!font || !isOpen(font)) return;
+  const revision = ++font.versionRevision;
   try {
-    const list = await api.listVersions(id);
-    if (fontId() === id) setVersions(list);
+    const list = await api.listVersions(font.id);
+    if (isOpen(font) && font.versionRevision === revision) setVersions(list);
   } catch {
-    /* history stays as it was */
+    // History stays as it was.
   }
 }
 
 export async function snapshot(label: string, auto = false) {
-  const id = fontId();
-  const d = doc();
-  if (!id || !d) return;
+  const font = opened();
+  const current = doc();
+  if (!font || !current || !isOpen(font)) return;
   try {
-    const v = await api.createVersion(id, { ...payloadOf(d), label, auto });
-    lastSnapshotAt = Date.now();
-    editsSinceSnapshot = 0;
-    setVersions((list) => [v, ...list]);
+    const version = await api.createVersion(font.id, { ...payloadOf(current), label, auto });
+    if (!isOpen(font)) return;
+    font.lastSnapshotAt = Date.now();
+    font.changedSinceSnapshot = doc() !== current;
+    font.versionRevision++;
+    setVersions((list) => [version, ...list.filter((item) => item.id !== version.id)]);
     if (!auto) {
       play("success");
-      toast(`Saved version “${v.label}”`);
+      toast(`Saved version “${version.label}”`);
     }
-  } catch (err) {
-    if (!auto) toast(err instanceof Error ? err.message : "Could not save the version", "error");
+  } catch (error) {
+    if (isOpen(font) && !auto) toast(error instanceof Error ? error.message : "Could not save the version", "error");
   }
 }
 
-export async function restoreVersion(v: VersionSummary) {
-  const id = fontId();
-  if (!id) return;
+export async function restoreVersion(version: VersionSummary) {
+  const font = opened();
+  if (!font || !isOpen(font)) return;
   try {
-    const full = await api.getVersion(v.id);
-    await snapshot(`Before restoring “${v.label}”`, true);
+    const full = await api.getVersion(version.id);
+    if (!isOpen(font)) return;
+    await snapshot(`Before restoring “${version.label}”`, true);
+    if (!isOpen(font)) return;
     mutate(() => normalizeDoc(full.doc));
-    toast(`Restored “${v.label}”. Undo brings back what you had.`, "info", { label: "Undo", run: undo });
-  } catch (err) {
-    toast(err instanceof Error ? err.message : "Could not restore that version", "error");
+    toast(`Restored “${version.label}”. Undo brings back what you had.`, "info", {
+      label: "Undo",
+      run: () => { if (isOpen(font)) undo(); },
+    });
+  } catch (error) {
+    if (isOpen(font)) toast(error instanceof Error ? error.message : "Could not restore that version", "error");
   }
 }
 
-export async function removeVersion(v: VersionSummary) {
+export async function removeVersion(version: VersionSummary) {
+  const font = opened();
+  if (!font || !isOpen(font)) return;
   try {
-    await api.deleteVersion(v.id);
-    setVersions((l) => l.filter((x) => x.id !== v.id));
-  } catch (err) {
-    toast(err instanceof Error ? err.message : "Could not delete the version", "error");
+    await api.deleteVersion(version.id);
+    if (!isOpen(font)) return;
+    font.versionRevision++;
+    setVersions((list) => list.filter((item) => item.id !== version.id));
+  } catch (error) {
+    if (isOpen(font)) toast(error instanceof Error ? error.message : "Could not delete the version", "error");
   }
 }
 
-export async function renameVersion(v: VersionSummary, label: string) {
+export async function renameVersion(version: VersionSummary, label: string) {
+  const font = opened();
+  if (!font || !isOpen(font)) return;
   try {
-    await api.renameVersion(v.id, label);
-    setVersions((l) => l.map((x) => (x.id === v.id ? { ...x, label, auto: false } : x)));
-  } catch (err) {
-    toast(err instanceof Error ? err.message : "Could not rename the version", "error");
+    await api.renameVersion(version.id, label);
+    if (!isOpen(font)) return;
+    font.versionRevision++;
+    setVersions((list) => list.map((item) => item.id === version.id ? { ...item, label, auto: false } : item));
+  } catch (error) {
+    if (isOpen(font)) toast(error instanceof Error ? error.message : "Could not rename the version", "error");
   }
 }
 

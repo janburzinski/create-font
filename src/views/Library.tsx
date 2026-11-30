@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createMemo, createSignal, lazy, onMount } from "solid-js";
+import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
 import { navigate } from "../lib/router";
@@ -11,7 +11,10 @@ import { Popover } from "../components/ui/Popover";
 
 const NewFontDialog = lazy(() => import("../components/Dialogs").then(({ NewFontDialog }) => ({ default: NewFontDialog })));
 
-export function Library(props: { preloadFont: () => void }) {
+export function Library(props: { accountId: string; preloadFont: () => void }) {
+  const owner = props.accountId;
+  let mounted = true;
+  onCleanup(() => { mounted = false; });
   const [fonts, setFonts] = createSignal<FontSummary[] | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [newOpen, setNewOpen] = createSignal(false);
@@ -22,10 +25,12 @@ export function Library(props: { preloadFont: () => void }) {
     setError(null);
     try {
       const list = await api.listFonts();
+      if (!mounted) return;
       setFonts(list);
       // the list holds every font, so drafts for anything not in it are orphans
-      if (list.length < 200) pruneDrafts(list.map((f) => f.id));
+      if (list.length < 200) pruneDrafts(owner, list.map((f) => f.id));
     } catch (err) {
+      if (!mounted) return;
       setError(err instanceof Error ? err.message : "Could not load your fonts");
       setFonts([]);
     }
@@ -34,25 +39,29 @@ export function Library(props: { preloadFont: () => void }) {
 
   const create = async (name: string, start: "template" | "blank") => {
     try {
-      const [{ newDoc }, { payloadOf }] = await Promise.all([import("../lib/doc"), import("../lib/store")]);
+      const { newDoc, payloadOf } = await import("../lib/doc");
+      if (!mounted) return;
       const doc = newDoc(name, start);
       const f = await api.createFont(payloadOf(doc));
+      if (!mounted) return;
       setNewOpen(false);
       navigate({ name: "font", id: f.id, view: start === "blank" ? "write" : "design" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not create the font", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not create the font", "error");
     }
   };
 
   const duplicate = async (f: FontSummary) => {
     try {
-      const [{ payloadOf }, rec] = await Promise.all([import("../lib/store"), api.getFont(f.id)]);
+      const [{ payloadOf }, rec] = await Promise.all([import("../lib/doc"), api.getFont(f.id)]);
+      if (!mounted) return;
       const doc = { ...rec.doc, name: rec.doc.name + " copy" };
       const copy = await api.createFont(payloadOf(doc));
+      if (!mounted) return;
       setFonts((l) => [copy, ...(l ?? [])]);
       toast(`Duplicated “${f.name}”`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not duplicate", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not duplicate", "error");
     }
   };
 
@@ -61,12 +70,13 @@ export function Library(props: { preloadFont: () => void }) {
     setDeleting(true);
     try {
       await api.deleteFont(f.id);
+      forgetDraft(owner, f.id);
+      if (!mounted) return;
       setConfirmDel(null);
       setFonts((l) => (l ?? []).filter((x) => x.id !== f.id));
-      forgetDraft(f.id);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not delete", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not delete", "error");
     } finally {
       setDeleting(false);
     }
@@ -131,11 +141,8 @@ export function Library(props: { preloadFont: () => void }) {
                         anchor={trash}
                         labelledby={`del-${f.id}`}
                         class="confirm-pop"
-                        onClose={(refocus) => {
-                          if (deleting()) return;
-                          setConfirmDel(null);
-                          if (refocus) trash.focus();
-                        }}
+                        dismissible={!deleting()}
+                        onClose={() => setConfirmDel(null)}
                       >
                         <p id={`del-${f.id}`} class="confirm-title">Delete “{f.name}”?</p>
                         <p class="confirm-sub">Its version history goes with it. You can't undo this.</p>
