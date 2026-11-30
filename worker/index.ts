@@ -204,16 +204,26 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   throw new HttpError(404, "Not found");
 }
 
+async function respond(req: Request, env: Env, url: URL) {
+  try {
+    return await handleApi(req, env, url);
+  } catch (err) {
+    if (err instanceof HttpError) return json({ error: err.message }, err.status);
+    console.error(err);
+    return json({ error: "Something went wrong on the server" }, 500);
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
-    try {
-      return await handleApi(req, env, url);
-    } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.message }, err.status);
-      console.error(err);
-      return json({ error: "Something went wrong on the server" }, 500);
+    if (import.meta.env.DEV && url.hostname === "localhost") {
+      const { timedDatabase, withDbTiming } = await import("./utils/db-timing");
+      const local = { ...env, DB: timedDatabase(env.DB) };
+      if (req.headers.get("x-db-timing") === "1") return withDbTiming(() => respond(req, local, url));
+      return respond(req, local, url);
     }
+    return respond(req, env, url);
   },
 } satisfies ExportedHandler<Env>;
