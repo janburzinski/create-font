@@ -3,7 +3,7 @@ import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
 import { newDoc } from "../lib/doc";
 import { navigate } from "../lib/router";
-import { payloadOf, toast } from "../lib/store";
+import { forgetDraft, payloadOf, toast } from "../lib/store";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
 import { PreviewSvg } from "../components/GlyphTile";
@@ -57,7 +57,7 @@ export function Library() {
       await api.deleteFont(f.id);
       setConfirmDel(null);
       setFonts((l) => (l ?? []).filter((x) => x.id !== f.id));
-      localStorage.removeItem(`create:draft:${f.id}`);
+      forgetDraft(f.id);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not delete", "error");

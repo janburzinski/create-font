@@ -1,3 +1,4 @@
+import { session } from "./auth";
 import { createSignal } from "solid-js";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
 import type { SaveState } from "../types/ui";
@@ -181,7 +182,9 @@ export function clearGlyph(char: string) {
 
 // ---- persistence ---------------------------------------------------------------
 
-const DRAFT = (id: string) => `create:draft:${id}`;
+/** unsynced changes kept on this device, filed under the account that made them */
+const DRAFT = (id: string) => `create:draft:${session().data?.user.id ?? "signed-out"}:${id}`;
+export const forgetDraft = (id: string) => localStorage.removeItem(DRAFT(id));
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let faceTimer: ReturnType<typeof setTimeout> | undefined;

@@ -36,9 +36,9 @@ Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an 
 
 ## Accounts
 
-Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on.
+Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on. Each font belongs to exactly one account: the database enforces it (deleting an account deletes its fonts and their history), every query is scoped to the signed-in account, and unsynced drafts on a device are filed per account.
 
-Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` (`wrangler.jsonc`) can make an account directly; anyone else needs the `INVITE_CODE` secret. Fonts made before accounts (under the old per-device key) move into your account the first time you sign in on that device.
+Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` (`wrangler.jsonc`) can make an account directly; anyone else needs the `INVITE_CODE` secret.
 
 Secrets (`.dev.vars` locally, `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `INVITE_CODE`.
 

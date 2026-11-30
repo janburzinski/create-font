@@ -1,20 +1,5 @@
 import type { FontDoc, FontRecord, FontSummary, VersionSummary } from "../types/font";
 
-const LEGACY_KEYS = ["create:key", "inkform:key"];
-
-/** the per-device library key from before accounts, if this device still has one */
-export function legacyKey(): string | null {
-  for (const k of LEGACY_KEYS) {
-    const v = localStorage.getItem(k);
-    if (v && /^[a-z0-9]{24,64}$/.test(v)) return v;
-  }
-  return null;
-}
-
-export function forgetLegacyKey() {
-  for (const k of LEGACY_KEYS) localStorage.removeItem(k);
-}
-
 let onSignedOut: () => void = () => {};
 export const setOnSignedOut = (fn: () => void) => (onSignedOut = fn);
 
@@ -55,7 +40,6 @@ export interface SavePayload {
 }
 
 export const api = {
-  claim: (key: string) => request<{ ok: true; fonts: number }>("/claim", { method: "POST", headers: { "x-create-key": key } }),
   listFonts: () => request<FontSummary[]>("/fonts"),
   createFont: (p: SavePayload) => request<FontSummary>("/fonts", { method: "POST", body: JSON.stringify(p) }),
   getFont: (id: string) => request<FontRecord>(`/fonts/${id}`),

@@ -1,6 +1,6 @@
 import { createRoot } from "solid-js";
 import { createAuthClient } from "better-auth/solid";
-import { api, ApiError, forgetLegacyKey, legacyKey, setOnSignedOut } from "./api";
+import { setOnSignedOut } from "./api";
 
 export const authClient = createAuthClient();
 
@@ -11,18 +11,10 @@ setOnSignedOut(() => authClient.$store.notify("$sessionSignal"));
 
 export const userEmail = () => session().data?.user.email ?? "";
 
-/** Fonts made before accounts lived under a per-device key. Move them into this account once. */
-export async function claimDeviceLibrary(): Promise<number> {
-  const key = legacyKey();
-  if (!key) return 0;
-  try {
-    const { fonts } = await api.claim(key);
-    forgetLegacyKey();
-    return fonts;
-  } catch (e) {
-    // a bad key can never be claimed; anything else (offline) tries again next time
-    if (e instanceof ApiError && e.status === 400) forgetLegacyKey();
-    return 0;
+/** Clears what this device kept from before accounts: the old library key and unlabelled drafts. */
+export function forgetPreAccountData() {
+  for (const k of Object.keys(localStorage)) {
+    if (k === "create:key" || k === "inkform:key" || /^create:draft:[^:]+$/.test(k)) localStorage.removeItem(k);
   }
 }
 

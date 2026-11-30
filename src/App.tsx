@@ -12,20 +12,17 @@ import { WriteView } from "./views/WriteView";
 import { TestView } from "./views/TestView";
 import { For } from "solid-js";
 import { installInterfaceSounds } from "./lib/sound";
-import { claimDeviceLibrary, session } from "./lib/auth";
+import { forgetPreAccountData, session } from "./lib/auth";
 import { SignIn } from "./views/SignIn";
 
 export function App() {
   const userId = () => session().data?.user.id ?? null;
-  // signed in, and any library from before accounts has been moved in
   const [ready, setReady] = createSignal(false);
   createEffect(
-    on(userId, async (id) => {
+    on(userId, (id) => {
       setReady(false);
       if (!id) return;
-      const moved = await claimDeviceLibrary();
-      if (userId() !== id) return;
-      if (moved) toast(moved === 1 ? "Moved 1 font from this device into your account." : `Moved ${moved} fonts from this device into your account.`);
+      forgetPreAccountData();
       setReady(true);
     }),
   );
