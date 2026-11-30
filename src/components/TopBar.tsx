@@ -4,6 +4,7 @@ import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
+import { setThemePref, themePref, type ThemePref } from "../lib/theme";
 import { userEmail } from "../lib/auth";
 import { signOut } from "../lib/account";
 import { downloadFont } from "../lib/otf";
@@ -21,6 +22,45 @@ const VIEWS: { value: View; label: string; icon: string; title: string }[] = [
   { value: "write", label: "Write", icon: "pencil", title: "Write letters by hand" },
   { value: "test", label: "Test", icon: "type", title: "Type with your font and export it" },
 ];
+
+const THEMES: { value: ThemePref; label: string; icon: string }[] = [
+  { value: "system", label: "System", icon: "monitor" },
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+];
+
+/** Light, dark, or whatever the device is set to. */
+function ThemeButton() {
+  let btn!: HTMLButtonElement;
+  const [open, setOpen] = createSignal(false);
+  const current = () => THEMES.find((t) => t.value === themePref())!;
+  return (
+    <>
+      <button
+        ref={btn}
+        class="btn btn-ghost btn-icon btn-sm"
+        aria-label={`Appearance: ${current().label}`}
+        title="Appearance"
+        aria-haspopup="menu"
+        aria-expanded={open()}
+        onClick={() => setOpen(!open())}
+      >
+        <Icon name={current().icon} />
+      </button>
+      <Show when={open()}>
+        <Menu
+          anchor={btn}
+          label="Appearance"
+          onClose={(refocus) => {
+            setOpen(false);
+            if (refocus) btn.focus();
+          }}
+          items={THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) }))}
+        />
+      </Show>
+    </>
+  );
+}
 
 /** The thin top row: wordmark, font name and document state. */
 export function ChromeBar() {
@@ -67,6 +107,7 @@ export function ChromeBar() {
           </Show>
         </button>
       </Show>
+      <ThemeButton />
       <button
         class="btn btn-ghost btn-icon btn-sm"
         data-silent

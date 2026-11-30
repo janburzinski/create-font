@@ -7,6 +7,8 @@ export interface MenuItem {
   icon?: string;
   hint?: string;
   disabled?: boolean;
+  /** makes the item one of a set of choices, ticked when chosen */
+  checked?: boolean;
   onSelect: () => void;
 }
 
@@ -14,7 +16,7 @@ export interface MenuItem {
 export function Menu(props: { anchor: HTMLElement; label: string; items: MenuItem[]; onClose: (refocus: boolean) => void }) {
   let el!: HTMLDivElement;
   const r = props.anchor.getBoundingClientRect();
-  const items = () => [...el.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not([disabled])")];
+  const items = () => [...el.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not([disabled])")];
   const move = (by: number) => {
     const list = items();
     if (!list.length) return;
@@ -60,7 +62,8 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
           {(it) => (
             <button
               type="button"
-              role="menuitem"
+              role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={it.checked === undefined ? undefined : it.checked}
               class="menu-item"
               disabled={it.disabled}
               onClick={() => {
@@ -74,6 +77,9 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
               <span>{it.label}</span>
               <Show when={it.hint}>
                 <span class="menu-hint">{it.hint}</span>
+              </Show>
+              <Show when={it.checked}>
+                <span class="menu-check"><Icon name="check" /></span>
               </Show>
             </button>
           )}

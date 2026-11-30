@@ -4,6 +4,7 @@ import { liveFamily } from "../lib/store";
 import { canDock, dockWidth, setDockWidth, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { RulerSlider } from "./ui/RulerSlider";
 import { capture } from "../lib/pointer";
+import { theme as appTheme } from "../lib/theme";
 import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
 
@@ -28,7 +29,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
   const [sample, setSample] = createSignal<Sample>("words");
   const [text, setText] = createSignal(SAMPLES.words.text(props.doc));
   const [size, setSize] = createSignal(SAMPLES.words.size);
-  const [theme, setTheme] = createSignal<Theme>("dark");
+  const [theme, setTheme] = createSignal<Theme>(appTheme() === "light" ? "paper" : "dark");
   const family = () => (liveFamily() ? `"${liveFamily()}", var(--sans)` : "var(--sans)");
 
   // big samples shrink to fit the longest line, until the size is set by hand
