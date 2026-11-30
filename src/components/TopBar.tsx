@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import type { View } from "../types/ui";
 import { route } from "../lib/router";
 import { canRedo, canUndo, doc, fontId, redo, saveState, setName, undo, versions } from "../lib/store";
-import { historyOpen, setHistoryOpen, setSettingsOpen } from "../lib/ui-state";
+import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen, setSettingsOpen } from "../lib/ui-state";
 import { downloadFont } from "../lib/otf";
 import { Icon } from "./ui/Icon";
 import { play, setSoundOn, soundOn } from "../lib/sound";
@@ -102,6 +102,10 @@ export function TabBar() {
           )}
         </For>
         <div class="tabbar-actions">
+          <button class="btn btn-sm" aria-haspopup="dialog" aria-expanded={previewOpen()} onClick={() => setPreviewOpen(true)} title="See your font as finished type">
+            <Icon name="eye" />
+            <span class="tab-label">Preview</span>
+          </button>
           <button class="btn btn-primary btn-sm" data-silent onClick={() => { downloadFont(doc()!); play("success"); }} title="Download an OpenType font file">
             <Icon name="download" />
             Export .otf

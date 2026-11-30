@@ -342,6 +342,37 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .charmap div.miss { color: var(--text-3); font-family: var(--sans) !important; font-size: 13px; }
 .export-card { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 20px; flex-wrap: wrap; }
 
+/* ---------- preview ---------- */
+dialog.preview-sheet {
+  --pv-bg: var(--bg); --pv-ink: var(--text); --pv-sub: var(--text-2);
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--pv-bg); color: var(--pv-ink); display: flex; flex-direction: column; outline: none;
+  animation: fade 0.18s var(--ease);
+}
+dialog.preview-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog.preview-sheet[data-theme="paper"] { --pv-bg: #f4f3ee; --pv-ink: #141414; --pv-sub: #6b6a64; }
+.preview-bar {
+  flex: none; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  background: var(--chrome); color: var(--text);
+}
+.preview-title { display: grid; margin-right: auto; min-width: 0; }
+.preview-title .card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-size { width: 220px; }
+.preview-bar > [aria-label="Close preview"] { margin-left: auto; }
+.preview-size .ruler { gap: 4px; }
+.preview-size .ruler-head .name { font-size: 12px; }
+.preview-size .ruler-track { height: 24px; }
+.preview-body { flex: 1; overflow: auto; padding: clamp(24px, 6vw, 72px); display: grid; align-content: start; gap: 48px; }
+.preview-text {
+  width: 100%; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--pv-ink);
+  padding: 0; margin: 0; caret-color: var(--accent);
+}
+.preview-strip { display: grid; gap: 18px; max-width: 72ch; color: var(--pv-ink); padding-top: 32px; border-top: 1px solid color-mix(in srgb, var(--pv-ink) 12%, transparent); }
+.preview-strip p { margin: 0; line-height: 1.5; }
+@media (max-width: 760px) {
+  .preview-size { width: 100%; order: 5; }
+}
+
 /* ---------- history drawer ---------- */
 .drawer-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 30; animation: fade 0.15s var(--ease); }
 @keyframes fade { from { opacity: 0; } }

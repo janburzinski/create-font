@@ -1,7 +1,8 @@
 import { Match, Show, Switch, createEffect, on, onCleanup, onMount } from "solid-js";
 import { route, navigate } from "./lib/router";
 import { closeFont, dismissToast, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
-import { historyOpen, setHistoryOpen, setSelectedChar } from "./lib/ui-state";
+import { historyOpen, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
+import { Preview } from "./components/Preview";
 import { ChromeBar, TabBar } from "./components/TopBar";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { Library } from "./views/Library";
@@ -17,6 +18,7 @@ export function App() {
   createEffect(
     on(route, (r) => {
       if (r.name === "font" && r.id !== lastId) setSelectedChar("a");
+      if (r.name !== "font" || r.id !== lastId) setPreviewOpen(false);
       lastId = r.name === "font" ? r.id : null;
       if (r.name === "font") void openFont(r.id);
       else {
@@ -94,6 +96,9 @@ export function App() {
         </Switch>
       </main>
       </div>
+      <Show when={previewOpen() && route().name === "font" && doc()}>
+        <Preview doc={doc()!} />
+      </Show>
       <Show when={historyOpen() && route().name === "font" && doc()}>
         <HistoryPanel />
       </Show>
