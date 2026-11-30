@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import type { FontDoc, Vec } from "../types/font";
+import type { FontDoc, NodeRef, Vec } from "../types/font";
 import type { EditorTool } from "../types/ui";
 import { CHARSET_GROUPS } from "../constants/charset";
 import { compileGlyph, contoursToD, layoutText } from "../lib/compile";
@@ -9,14 +9,14 @@ import { hasTemplate } from "../lib/template";
 import { clearGlyph, commit, editPaths, fitGlyphs, mutate, resetGlyph } from "../lib/store";
 import { selectedChar, setSelectedChar, setTool, tool } from "../lib/ui-state";
 import { fmtNum } from "../lib/format";
-import { GlyphEditor, type Sel } from "../components/GlyphEditor";
+import { GlyphEditor } from "../components/GlyphEditor";
 import { GlyphSvg } from "../components/GlyphTile";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Segmented } from "../components/ui/Segmented";
 import { Icon } from "../components/ui/Icon";
 
 export function GlyphsView(props: { doc: FontDoc }) {
-  const [sel, setSel] = createSignal<Sel[]>([]);
+  const [sel, setSel] = createSignal<NodeRef[]>([]);
   const [showInspector, setShowInspector] = createSignal(false);
   const [resize, setResize] = createSignal(false);
   const char = () => selectedChar();

@@ -1,4 +1,4 @@
-import type { GlyphPath, PathNode, Vec } from "../types/font";
+import type { InkPoint, GlyphPath, PathNode, Vec } from "../types/font";
 import { uid } from "./id";
 
 type Bez = [Vec, Vec, Vec, Vec];
@@ -204,12 +204,6 @@ function segsToNodes(pieces: FitSeg[][], pressures?: number[]): PathNode[] {
     if (n.ho) n.ho = [Math.round(n.ho[0] * 10) / 10, Math.round(n.ho[1] * 10) / 10];
   }
   return nodes;
-}
-
-export interface InkPoint {
-  x: number;
-  y: number;
-  p?: number;
 }
 
 /** Turns a handwritten point stream into an editable skeleton path. */
