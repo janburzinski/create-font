@@ -245,6 +245,23 @@ export function skeletonToD(paths: GlyphPath[], map: (x: number, y: number) => V
 export function textPreview(doc: FontDoc, text: string): { d: string; width: number } {
   const { items, width } = layoutText(doc, text);
   let d = "";
-  for (const it of items) if (it.glyph) d += contoursToD(it.glyph.contours, it.x + it.glyph.dx, 0, 1);
+  for (const { glyph, x } of items) {
+    if (!glyph) continue;
+    const offset = x + glyph.dx;
+    for (const contour of glyph.contours) {
+      let lastX = 0, lastY = 0;
+      for (let i = 0; i < contour.length; i++) {
+        const [px, py] = contour[i];
+        const nextX = Math.round(px + offset), nextY = Math.round(-py);
+        // Round the absolute coordinates first, then encode exact deltas.
+        const dx = nextX - lastX, dy = nextY - lastY;
+        const prefix = i === 0 ? "M" : i === 1 ? "l" : dx < 0 ? "" : " ";
+        d += prefix + dx + (dy < 0 ? "" : " ") + dy;
+        lastX = nextX;
+        lastY = nextY;
+      }
+      if (contour.length) d += "Z";
+    }
+  }
   return { d, width };
 }
