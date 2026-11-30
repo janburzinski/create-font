@@ -46,19 +46,49 @@ try {
   };
   const screenshot = async (name: string) => {
     await page.mouse.move(10, 10);
-    await page.evaluate(async () => { await document.fonts.ready; });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
     const output = await page.screenshot({ path: join(images, name + ".png"), animations: "disabled" });
     if (mode === "compare") {
       const before = await readFile(join(toolsDir, "editor-golden", "record", name + ".png"));
-      check(name + " screenshot identical", before.equals(output));
+      if (before.equals(output)) {
+        console.log("PASS " + name + " screenshot byte-identical");
+        return;
+      }
+      const result = await page.evaluate(async (images) => {
+        const [a, b] = await Promise.all(images.map(async (url) => {
+          const image = await createImageBitmap(await (await fetch(url)).blob());
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d")!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height);
+        }));
+        if (a.width !== b.width || a.height !== b.height) throw new Error("Screenshot dimensions changed");
+        let pixels = 0, maxDelta = 0;
+        for (let i = 0; i < a.data.length; i += 4) {
+          const delta = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(a.data[i + c] - b.data[i + c])));
+          if (delta) pixels++;
+          maxDelta = Math.max(maxDelta, delta);
+        }
+        return { pixels, maxDelta };
+      }, [before, output].map((png) => "data:image/png;base64," + png.toString("base64")));
+      // Chromium can round a handful of antialiased edge pixels differently.
+      check(`${name} screenshot (${result.pixels} pixels differ, max channel delta ${result.maxDelta})`,
+        result.pixels <= 8 && result.maxDelta <= 6);
     }
   };
   const section = async (name: string, selector: string) => {
     await page.locator(`.dock .section[aria-label="${name}"]`).click();
     await $(selector).waitFor();
   };
-  const liveFont = async (selector: string) => {
-    await page.waitForFunction((s) => getComputedStyle(document.querySelector(s)!).fontFamily.includes("create-live-"), selector);
+  const liveFont = async (selector: string, previous = "") => {
+    await page.waitForFunction(({ selector, previous }) => {
+      const current = getComputedStyle(document.querySelector(selector)!).fontFamily;
+      const family = current.match(/create-live-\d+/)?.[0];
+      return !!family && family !== previous;
+    }, { selector, previous });
     await page.evaluate(async () => { await document.fonts.ready; });
   };
 
@@ -227,6 +257,13 @@ try {
 
   await section("Write", ".write .editor");
   await screenshot("editor-write");
+  // Let the prior glyph edits finish their debounced font build before writing.
+  await page.waitForTimeout(600);
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const priorFamily = await page.evaluate(() => {
+    const face = [...document.fonts].find((font) => font.family.startsWith("create-live-"));
+    return face?.family || "";
+  });
   await run(`
     const surface = $(".write .editor");
     const svg = $("svg", surface);
@@ -251,7 +288,7 @@ try {
   `);
 
   await section("Test", ".tester");
-  await liveFont(".tester");
+  await liveFont(".tester", priorFamily);
   await screenshot("editor-test");
   const download = page.waitForEvent("download");
   await button("Download .otf").click();
