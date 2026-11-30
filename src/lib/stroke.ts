@@ -82,9 +82,14 @@ function selfIntersects(pts: Vec[], closed: boolean): boolean {
   const segs = closed ? n : n - 1;
   for (let i = 0; i < segs; i++) {
     const a = pts[i], b = pts[(i + 1) % n];
+    const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]);
+    const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]);
     for (let j = i + 2; j < segs; j++) {
       if (closed && i === 0 && j === segs - 1) continue;
-      if (segIntersect(a, b, pts[j], pts[(j + 1) % n])) return true;
+      const c = pts[j], d = pts[(j + 1) % n];
+      if ((c[0] < minX && d[0] < minX) || (c[0] > maxX && d[0] > maxX) ||
+          (c[1] < minY && d[1] < minY) || (c[1] > maxY && d[1] > maxY)) continue;
+      if (segIntersect(a, b, c, d)) return true;
     }
   }
   return false;
@@ -205,10 +210,10 @@ export function strokePath(path: GlyphPath, params: Params): Vec[][] {
     }
     const L: Vec[] = clean.map((p) => [p.x + p.sx, p.y + p.sy]);
     const R: Vec[] = clean.map((p) => [p.x - p.sx, p.y - p.sy]);
-    const centre: Vec[] = clean.map((p) => [p.x, p.y]);
-    const tight = isTight(clean, run.loop, nib.a);
-    const crossing = selfIntersects(centre, run.loop) || (nib.b < nib.a * 0.98 && (selfIntersects(L, run.loop) || selfIntersects(R, run.loop)));
-    if (!tight && !crossing) {
+    const triangulate = isTight(clean, run.loop, nib.a) ||
+      selfIntersects(clean.map((p) => [p.x, p.y]), run.loop) ||
+      (nib.b < nib.a * 0.98 && (selfIntersects(L, run.loop) || selfIntersects(R, run.loop)));
+    if (!triangulate) {
       if (run.loop) {
         const outer = Math.abs(polygonArea(L)) > Math.abs(polygonArea(R)) ? L : R;
         const inner = outer === L ? R : L;
