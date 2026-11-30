@@ -60,6 +60,17 @@ function previewOf(d: FontDoc) {
   return JSON.stringify({ d: path, w: Math.round(width), t: d.metrics.ascender, b: d.metrics.descender });
 }
 
+const metadataByDoc = new WeakMap<FontDoc, Pick<SavePayload, "preview" | "glyphCount">>();
+
+export function rememberFontMetadata(d: FontDoc, metadata: Pick<SavePayload, "preview" | "glyphCount">) {
+  metadataByDoc.set(d, metadata);
+}
+
 export function payloadOf(d: FontDoc): SavePayload {
-  return { name: d.name, doc: d, preview: previewOf(d), glyphCount: glyphCount(d) };
+  let metadata = metadataByDoc.get(d);
+  if (!metadata) {
+    metadata = { preview: previewOf(d), glyphCount: glyphCount(d) };
+    rememberFontMetadata(d, metadata);
+  }
+  return { name: d.name, doc: d, ...metadata };
 }

@@ -5,8 +5,8 @@ import type { SaveState } from "../types/ui";
 import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
-import { customGlyph, normalizeDoc, payloadOf, templateGlyph } from "./doc";
-import { loadLiveFace } from "./otf";
+import { customGlyph, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
+import { prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
@@ -262,13 +262,45 @@ async function settleCurrent() {
   clearTimeout(faceTimer);
 }
 
+let faceCounter = 0;
+let currentFace: FontFace | null = null;
+let buildingFace = false;
+let pendingFace: FontDoc | null = null;
+
+function clearFace() {
+  pendingFace = null;
+  if (currentFace) document.fonts.delete(currentFace);
+  currentFace = null;
+  setLiveFamily(null);
+}
+
 async function refreshFace() {
   const d = doc();
   if (!d) return;
+  if (buildingFace) {
+    pendingFace = d;
+    return;
+  }
+  buildingFace = true;
+  const family = `create-live-${++faceCounter}`;
   try {
-    setLiveFamily(await loadLiveFace(d));
+    const { buffer, metadata } = await prepareLiveFont({ doc: d, family });
+    rememberFontMetadata(d, metadata);
+    if (doc() !== d) return;
+    const face = await new FontFace(family, buffer).load();
+    if (doc() !== d) return;
+    document.fonts.add(face);
+    const old = currentFace;
+    currentFace = face;
+    setLiveFamily(family);
+    if (old) document.fonts.delete(old);
   } catch (err) {
     console.warn("font build failed", err);
+  } finally {
+    buildingFace = false;
+    const next = pendingFace;
+    pendingFace = null;
+    if (next && next !== d && next === doc()) void refreshFace();
   }
 }
 
@@ -337,6 +369,7 @@ export async function openFont(id: string) {
   setLoadError(null);
   setFontId(id);
   setDoc(null);
+  clearFace();
   setVersions([]);
   resetHistory();
   baseAt = undefined;
@@ -414,6 +447,7 @@ export function dropFont() {
   baseAt = undefined;
   setFontId(null);
   setDoc(null);
+  clearFace();
   setVersions([]);
   resetHistory();
   setSaveState("idle");
