@@ -158,13 +158,11 @@ function PreviewButton() {
   );
 }
 
-export type SectionsKind = "segmented" | "rail" | "dock";
-
-/** Design / Glyphs / Write / Test, for layouts that place them outside the tab bar. */
-export function FontSections(props: { kind: SectionsKind }) {
+/** Design / Glyphs / Write / Test, in a capsule floating at the bottom of the window. */
+export function FontDock() {
   const current = () => (route() as { view?: View }).view;
   return (
-    <nav class={`sections sections-${props.kind}`} aria-label="Sections">
+    <nav class="dock" aria-label="Sections">
       <For each={VIEWS}>
         {(v) => (
           <a class="section" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-label={v.label} aria-current={current() === v.value ? "page" : undefined}>
@@ -198,39 +196,5 @@ export function FontOutputs() {
         <span class="out-label">Export .otf</span>
       </button>
     </>
-  );
-}
-
-export function FontTabs() {
-  const exportFont = async () => {
-    const current = doc();
-    if (!current) return;
-    try {
-      const { downloadFont } = await import("../lib/otf");
-      downloadFont(current);
-      play("success");
-    } catch {
-      toast("Could not export the font.", "error");
-    }
-  };
-
-  return (
-    <nav class="tabbar" aria-label="Sections">
-      <For each={VIEWS}>
-        {(v) => (
-          <a class="tab" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-current={(route() as { view?: View }).view === v.value ? "page" : undefined}>
-            <Icon name={v.icon} />
-            <span class="tab-label">{v.label}</span>
-          </a>
-        )}
-      </For>
-      <div class="tabbar-actions">
-        <PreviewButton />
-        <button class="btn btn-primary btn-sm" data-silent onClick={exportFont} title="Download an OpenType font file">
-          <Icon name="download" />
-          Export .otf
-        </button>
-      </div>
-    </nav>
   );
 }

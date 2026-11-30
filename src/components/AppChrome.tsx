@@ -66,21 +66,16 @@ export function AppSettings() {
   );
 }
 
-export function ChromeBar(props: { name?: JSX.Element; center?: JSX.Element; actions?: JSX.Element; settings?: boolean }) {
+export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) {
   return (
     <header class="chrome">
       <div class="chrome-start">
         <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
         {props.name}
       </div>
-      <Show when={props.center}>
-        <div class="chrome-center">{props.center}</div>
-      </Show>
       <div class="chrome-end">
         {props.actions}
-        <Show when={props.settings !== false}>
-          <AppSettings />
-        </Show>
+        <AppSettings />
       </div>
     </header>
   );
@@ -93,16 +88,5 @@ export function Account(props: { onSignOut: () => void }) {
       <span class="account-email" title="Signed in as">{userEmail()}</span>
       <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
     </>
-  );
-}
-
-export function LibraryTabs(props: { onSignOut: () => void }) {
-  return (
-    <nav class="tabbar" aria-label="Sections">
-      <a class="tab" href="#/" aria-current="page">Fonts</a>
-      <div class="tabbar-actions">
-        <Account onSignOut={props.onSignOut} />
-      </div>
-    </nav>
   );
 }

@@ -124,12 +124,12 @@ export function play(name: SoundName, force = false) {
 /** Clicks and toggles for every button, wired once for the whole app. */
 export function installInterfaceSounds() {
   const onClick = (e: MouseEvent) => {
-    const el = (e.target as Element | null)?.closest<HTMLElement>("button, a.tab, .card[role=link]");
+    const el = (e.target as Element | null)?.closest<HTMLElement>("button, a.section, .card[role=link]");
     if (!el || (el as HTMLButtonElement).disabled) return;
     if (el.closest("[data-silent]")) return;
     // this runs before the app's handlers, so aria-pressed is still the old state
     const pressed = el.getAttribute("aria-pressed");
-    if (el.matches("a.tab") || el.closest(".seg")) {
+    if (el.matches("a.section") || el.closest(".seg")) {
       if (pressed !== "true" && el.getAttribute("aria-current") !== "page") play("tab");
       else play("press");
     } else if (pressed != null) play(pressed === "true" ? "toggleOff" : "toggleOn");
