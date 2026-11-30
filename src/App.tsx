@@ -74,6 +74,7 @@ export function App() {
                 </div>
               }
             >
+              <h1 class="sr-only">{doc()!.name}: {({ design: "design", glyphs: "glyphs", write: "write", test: "test" } as Record<string, string>)[(route() as { view: string }).view]}</h1>
               <Switch>
                 <Match when={route().name === "font" && (route() as { view: string }).view === "design"}>
                   <DesignView doc={doc()!} fontId={fontId()!} />

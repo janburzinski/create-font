@@ -220,17 +220,33 @@ function markDirty() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 1200);
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => {
-    const d = doc();
-    if (!d) return;
-    try {
-      localStorage.setItem(DRAFT(id), JSON.stringify({ at: Date.now(), doc: d }));
-    } catch {
-      /* storage full: the server copy is still there */
-    }
-  }, 300);
+  draftTimer = setTimeout(() => writeDraft(id), 300);
   clearTimeout(faceTimer);
   faceTimer = setTimeout(refreshFace, 350);
+}
+
+/** Keeps a copy on this device until the server has it. */
+function writeDraft(id: string) {
+  // a timer that fires after switching fonts must not file one font under another
+  if (fontId() !== id) return;
+  const d = doc();
+  if (!d) return;
+  try {
+    localStorage.setItem(DRAFT(id), JSON.stringify({ at: Date.now(), doc: d }));
+  } catch {
+    /* storage full: the server copy is still there */
+  }
+}
+
+/** Before leaving a font, make sure unsaved work is on disk and saved if possible. */
+async function settleCurrent() {
+  const id = fontId();
+  if (!id) return;
+  clearTimeout(draftTimer);
+  if (saveState() !== "saved" && saveState() !== "idle") writeDraft(id);
+  await flushSave();
+  clearTimeout(saveTimer);
+  clearTimeout(faceTimer);
 }
 
 async function refreshFace() {
@@ -264,8 +280,11 @@ export async function flushSave(): Promise<boolean> {
     if (Date.now() - lastSnapshotAt > SNAPSHOT_EVERY && editsSinceSnapshot > 0) void snapshot("Autosave", true);
     return true;
   } catch (err) {
-    setSaveState(err instanceof ApiError && err.status === 0 ? "offline" : "error");
-    saveTimer = setTimeout(flushSave, 6000);
+    const status = err instanceof ApiError ? err.status : 500;
+    setSaveState(status === 0 ? "offline" : "error");
+    if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
+    // offline and server hiccups retry; a font that's gone or a refused key does not
+    if (status === 0 || status >= 500) saveTimer = setTimeout(flushSave, 6000);
     return false;
   } finally {
     saving = false;
@@ -294,7 +313,7 @@ function resetHistory() {
 
 export async function openFont(id: string) {
   if (fontId() === id && doc()) return;
-  if (fontId() && fontId() !== id) await flushSave();
+  if (fontId() && fontId() !== id) await settleCurrent();
   setLoading(true);
   setLoadError(null);
   setFontId(id);
@@ -327,7 +346,12 @@ export async function openFont(id: string) {
     void loadVersions();
   } catch (err) {
     if (fontId() !== id) return;
-    if (draft) {
+    if (err instanceof ApiError && err.status === 404) {
+      // deleted, possibly on another device: a leftover copy here can't be saved anywhere
+      localStorage.removeItem(DRAFT(id));
+      setLoadError("This font doesn't exist anymore.");
+      setFontId(null);
+    } else if (draft) {
       setDoc(normalizeDoc(draft.doc));
       setSaveState("offline");
       toast("Opened the copy saved on this device.");
@@ -342,7 +366,7 @@ export async function openFont(id: string) {
 }
 
 export async function closeFont() {
-  await flushSave();
+  await settleCurrent();
   setFontId(null);
   setDoc(null);
   setVersions([]);

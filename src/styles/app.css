@@ -10,7 +10,7 @@
   --line-strong: #303030;
   --text: #ededed;
   --text-2: #a1a1a1;
-  --text-3: #6e6e6e;
+  --text-3: #8a8a8a;
   --accent: #5b7cfa;
   --accent-soft: rgba(91, 124, 250, 0.16);
   --ink: #f0c75e;
@@ -44,6 +44,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 ::selection { background: var(--accent-soft); color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* no double-tap zoom on controls; pinch zoom of the page stays available */
+html { touch-action: manipulation; }
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
 
@@ -119,7 +122,7 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
   user-select: none; -webkit-user-select: none; overflow: hidden;
 }
 .ruler-track:hover { border-color: var(--line-strong); }
-.ruler-track:focus-within { border-color: var(--accent); }
+.ruler-track:has(input:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ruler-fill {
   position: absolute; inset: 0 auto 0 0; width: calc(10px + var(--v) * (100% - 20px)); pointer-events: none;
   background: repeating-linear-gradient(-45deg, rgba(240, 199, 94, 0.13) 0 1px, transparent 1px 6px);

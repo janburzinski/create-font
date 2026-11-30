@@ -96,7 +96,8 @@ export function dragBox(
 
   const movesW = handle.includes("w"), movesE = handle.includes("e");
   const movesN = handle.includes("n"), movesS = handle.includes("s");
-  const corner = (movesW || movesE) && (movesN || movesS);
+  const horizontal = movesW || movesE, vertical = movesN || movesS;
+  const corner = horizontal && vertical;
   const proportional = corner ? !opts.shift : opts.shift;
   const cx = (b0.minX + b0.maxX) / 2, cy = (b0.minY + b0.maxY) / 2;
   let { minX, maxX, minY, maxY } = b0;
@@ -104,14 +105,23 @@ export function dragBox(
   if (movesW) minX += dx;
   if (movesN) maxY += dy;
   if (movesS) minY += dy;
+
+  // which axes may snap: with kept proportions only the one being dragged
+  let snapX = horizontal, snapY = vertical;
+  if (proportional && corner) {
+    const rx = w(b0) > 0 ? Math.abs((maxX - minX) / w(b0) - 1) : 0;
+    const ry = h(b0) > 0 ? Math.abs((maxY - minY) / h(b0) - 1) : 0;
+    snapX = rx >= ry;
+    snapY = !snapX;
+  }
   let snappedX = false, snappedY = false;
   if (snap) {
     const tryX = (v: number) => snapValue(v, snap.xs.filter((c) => !c.middleOnly), snap.threshold);
     const tryY = (v: number) => snapValue(v, snap.ys.filter((c) => !c.middleOnly), snap.threshold);
-    if (movesE) { const s = tryX(maxX); if (s) { maxX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
-    if (movesW) { const s = tryX(minX); if (s) { minX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
-    if (movesN) { const s = tryY(maxY); if (s) { maxY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
-    if (movesS) { const s = tryY(minY); if (s) { minY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
+    if (snapX && movesE) { const s = tryX(maxX); if (s) { maxX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
+    if (snapX && movesW) { const s = tryX(minX); if (s) { minX = s.v; snappedX = true; guides.push({ axis: "x", at: s.v, label: s.cand.label }); } }
+    if (snapY && movesN) { const s = tryY(maxY); if (s) { maxY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
+    if (snapY && movesS) { const s = tryY(minY); if (s) { minY = s.v; snappedY = true; guides.push({ axis: "y", at: s.v, label: s.cand.label }); } }
   }
   if (opts.fromCenter) {
     if (movesE) minX = 2 * cx - maxX;
@@ -126,24 +136,18 @@ export function dragBox(
   if (proportional && w(b0) > 0 && h(b0) > 0) {
     const sx = (maxX - minX) / w(b0);
     const sy = (maxY - minY) / h(b0);
-    let s: number;
-    if (snappedY || (!snappedX && (movesN || movesS) && !(movesE || movesW))) s = sy;
-    else if (snappedX || !(movesN || movesS)) s = sx;
-    else s = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy;
-    if (snappedY && snappedX) s = sy;
+    // the dragged axis drives the scale; an edge handle drives its own axis
+    const s = corner ? (snapX ? sx : sy) : horizontal ? sx : sy;
     const nw = w(b0) * s, nh = h(b0) * s;
-    // the anchor is the opposite side, or the centre
-    const ax = opts.fromCenter || !(movesE || movesW) ? cx : movesE ? b0.minX : b0.maxX;
-    const ay = opts.fromCenter || !(movesN || movesS) ? cy : movesN ? b0.minY : b0.maxY;
-    const fx = opts.fromCenter || !(movesE || movesW) ? 0.5 : movesE ? 0 : 1;
-    const fy = opts.fromCenter || !(movesN || movesS) ? 0.5 : movesN ? 0 : 1;
+    const fx = opts.fromCenter || !horizontal ? 0.5 : movesE ? 0 : 1;
+    const fy = opts.fromCenter || !vertical ? 0.5 : movesN ? 0 : 1;
+    const ax = b0.minX + w(b0) * fx;
+    const ay = b0.minY + h(b0) * fy;
     minX = ax - nw * fx;
     maxX = minX + nw;
     minY = ay - nh * fy;
     maxY = minY + nh;
-    // after the proportional rebuild only the edge that drove the scale is exact
-    if (snappedY) guides.splice(0, guides.length, ...guides.filter((g) => g.axis === "y"));
-    else if (snappedX) guides.splice(0, guides.length, ...guides.filter((g) => g.axis === "x"));
+    if (!snappedX && !snappedY) guides.length = 0;
   }
   return { box: { minX, maxX, minY, maxY }, guides };
 }

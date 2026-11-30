@@ -21,7 +21,10 @@ export function WriteView(props: { doc: FontDoc }) {
   const [side, setSide] = createSignal(false);
   const chars = createMemo(() => [...(CHARSET_GROUPS.find((g) => g.id === group())?.chars ?? [])] as string[]);
   const char = () => (chars().includes(selectedChar()) ? selectedChar() : chars()[0]);
-  const isHand = (c: string) => props.doc.glyphs[c]?.mode === "custom" && props.doc.glyphs[c]?.source === "hand";
+  const isHand = (c: string) => {
+    const g = props.doc.glyphs[c];
+    return g?.mode === "custom" && g.source === "hand" && g.paths.length > 0;
+  };
   const done = createMemo(() => chars().filter(isHand).length);
   const g = () => props.doc.glyphs[char()];
 
@@ -150,10 +153,10 @@ export function WriteView(props: { doc: FontDoc }) {
       </div>
 
       <div class="strip">
-        <div class="strip-row" role="list" ref={strip}>
+        <div class="strip-row" role="group" aria-label="Letters" ref={strip}>
           <For each={chars()}>
             {(c) => (
-              <button class="strip-cell" role="listitem" data-char={c} aria-current={char() === c} aria-label={`Write ${c}`} onClick={() => setSelectedChar(c)}>
+              <button class="strip-cell" data-char={c} aria-current={char() === c} aria-label={`Write ${c}`} onClick={() => setSelectedChar(c)}>
                 <Show when={props.doc.glyphs[c]} fallback={<span>{c}</span>}>
                   <GlyphSvg doc={props.doc} char={c} pad={40} />
                 </Show>

@@ -95,7 +95,18 @@ export function resolveSkeleton(doc: FontDoc, char: string, depth = 0): GlyphPat
 /** A copy of the template as plain paths, so it can be edited by hand. */
 export function materialize(doc: FontDoc, char: string): GlyphPath[] {
   const sk = resolveSkeleton(doc, char) ?? [];
-  return sk.map((p) => ({ ...p, id: uid(), nodes: p.nodes.map((n) => ({ ...n })) }));
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return sk.map((p) => ({
+    ...p,
+    id: uid(),
+    nodes: p.nodes.map((n) => ({
+      ...n,
+      x: r(n.x),
+      y: r(n.y),
+      ...(n.hi ? { hi: [r(n.hi[0]), r(n.hi[1])] as [number, number] } : {}),
+      ...(n.ho ? { ho: [r(n.ho[0]), r(n.ho[1])] as [number, number] } : {}),
+    })),
+  }));
 }
 
 // ---- compile ----------------------------------------------------------------

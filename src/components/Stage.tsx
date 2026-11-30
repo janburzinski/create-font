@@ -307,7 +307,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
         </For>
 
         {/* points */}
-        <Show when={points() && !solid() && !resizing() && view().s >= 0.12}>
+        <Show when={points() && !solid() && !resizing() && view().s >= 0.07}>
           <For each={layout().items.filter((it) => it.glyph && it.char !== " " && layout().items.findIndex((o) => o.char === it.char) === layout().items.indexOf(it))}>
             {(it) => {
               const g = () => it.glyph!;

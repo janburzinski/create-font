@@ -2,7 +2,8 @@ interface Env {
   DB: D1Database;
 }
 
-const MAX_BODY = 4 * 1024 * 1024;
+// D1 rows top out at about 2 MB; keep the document and its preview below that
+const MAX_BODY = 1_900_000;
 const KEY_RE = /^[a-z0-9]{24,64}$/;
 
 class HttpError extends Error {
