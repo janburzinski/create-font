@@ -26,7 +26,8 @@ const routes: [string, string, unknown?][] = [
 ];
 
 async function request(
-  status: number, method: string, path: string, options: { cookie?: string; body?: unknown; headers?: HeadersInit } = {},
+  status: number, method: string, path: string,
+  options: { cookie?: string; body?: unknown; rawBody?: BodyInit; headers?: HeadersInit } = {},
 ) {
   const headers = new Headers({ origin, "content-type": "application/json", "cf-connecting-ip": ip });
   new Headers(options.headers).forEach((value, key) => headers.set(key, value));
@@ -34,7 +35,7 @@ async function request(
   const response = await fetch(origin + "/api" + path, {
     method,
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.rawBody ?? JSON.stringify(options.body),
   });
   assert.equal(response.status, status, `${method} ${path}: ${response.status === status ? "" : await response.text()}`);
   return response;
@@ -84,9 +85,15 @@ async function run() {
     const first = await request(200, "GET", font, { cookie: a });
     const fontTag = first.headers.get("etag");
     assert(fontTag);
+    assert.deepEqual(await first.json(), { id, ...fixture, createdAt: updatedAt, updatedAt });
     assert.match(first.headers.get("cache-control") ?? "", /private, no-cache/);
     assert.match(first.headers.get("vary") ?? "", /\bcookie\b/i);
-    assert.equal((await request(304, "GET", font, { cookie: a, headers: { "if-none-match": `"other", ${fontTag.replace(/^W\//, "")}` } })).body, null);
+    const unchanged = await request(304, "GET", `/fonts//${id}//`, { cookie: a, headers: { "if-none-match": `"other", ${fontTag.replace(/^W\//, "")}` } });
+    assert.equal(unchanged.body, null);
+    assert.equal(unchanged.headers.get("etag"), fontTag);
+    assert.equal(unchanged.headers.get("content-type"), null);
+    const unsupported = await request(404, "GET", versions + "/extra", { cookie: a });
+    assert.deepEqual(await unsupported.json(), { error: "Not found" });
     await request(304, "GET", "/fonts", { cookie: a, headers: { "if-none-match": listTag } });
     const bFonts = await request(200, "GET", "/fonts", { cookie: b, headers: { "if-none-match": listTag } });
     assert.deepEqual(await bFonts.json(), []);
@@ -112,7 +119,9 @@ async function run() {
     assert(results[0].body.updatedAt > updatedAt);
     assert.equal(results[0].body.updatedAt, results[1].body.updatedAt);
     const stale = await request(409, "PUT", font, { cookie: a, body: { ...fixture, baseUpdatedAt: updatedAt } });
-    assert.equal((await stale.json() as { updatedAt: number }).updatedAt, results[0].body.updatedAt);
+    assert.deepEqual(await stale.json(), {
+      error: "This font was changed somewhere else", updatedAt: results[0].body.updatedAt,
+    });
 
     const oldClient = await request(200, "PUT", font, { cookie: a, body: { ...fixture, name: "Legacy save" } });
     const saved = await oldClient.json() as { updatedAt: number };
@@ -122,7 +131,22 @@ async function run() {
     await request(200, "GET", "/fonts", { cookie: a, headers: { "if-none-match": listTag } });
 
     await request(413, "PUT", font, { cookie: a, body: { doc: { huge: "x".repeat(1_900_000) } } });
-    await request(400, "PUT", font, { cookie: a, body: null });
+    const oversizedStream = new ReadableStream({
+      start(controller) {
+        const chunk = new Uint8Array(1_000_000).fill(0x20);
+        controller.enqueue(chunk);
+        controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    assert.deepEqual(await (await request(413, "PUT", font, { cookie: a, rawBody: oversizedStream })).json(),
+      { error: "Font is too large to save" });
+    assert.deepEqual(await (await request(400, "PUT", font, { cookie: a, body: null })).json(),
+      { error: "Expected a JSON object" });
+    assert.deepEqual(await (await request(400, "POST", versions, { cookie: a, rawBody: "{" })).json(),
+      { error: "Invalid JSON" });
+    assert.deepEqual(await (await request(400, "POST", versions, { cookie: a, body: {} })).json(),
+      { error: "doc is required" });
     await request(404, "PATCH", "/versions/missing", { cookie: a, body: { label: "Missing" } });
     await request(404, "DELETE", "/versions/missing", { cookie: a });
 
