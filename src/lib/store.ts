@@ -1,4 +1,3 @@
-import { session } from "./auth";
 import { createSignal } from "solid-js";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
 import type { SaveState } from "../types/ui";
@@ -6,31 +5,12 @@ import { api, ApiError, type SavePayload } from "./api";
 import { CHARSET } from "../constants/charset";
 import { compileGlyph, materialize, textPreview } from "./compile";
 import { customGlyph, normalizeDoc, templateGlyph } from "./doc";
-import { loadLiveFace } from "./otf";
+import { loadLiveFace } from "./live-face";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
-
-// ---- toasts -----------------------------------------------------------------
-
-export interface Toast {
-  id: number;
-  text: string;
-  tone: "info" | "error";
-  action?: { label: string; run: () => void };
-}
-const [toasts, setToasts] = createSignal<Toast[]>([]);
-let toastId = 0;
-export { toasts };
-export function toast(text: string, tone: Toast["tone"] = "info", action?: Toast["action"]) {
-  const id = ++toastId;
-  if (tone === "error") play("error");
-  setToasts((t) => [...t.slice(-2), { id, text, tone, action }]);
-  setTimeout(() => dismissToast(id), tone === "error" ? 7000 : 4000);
-}
-export function dismissToast(id: number) {
-  setToasts((t) => t.filter((x) => x.id !== id));
-}
+import { draftKey, forgetDraft } from "./drafts";
+import { toast } from "./toasts";
 
 // ---- document & history -------------------------------------------------------
 
@@ -182,25 +162,6 @@ export function clearGlyph(char: string) {
 
 // ---- persistence ---------------------------------------------------------------
 
-/** unsynced changes kept on this device, filed under the account that made them; none without an account */
-const DRAFT = (id: string) => {
-  const user = session().data?.user.id;
-  return user ? `create:draft:${user}:${id}` : null;
-};
-export const forgetDraft = (id: string) => {
-  const key = DRAFT(id);
-  if (key) localStorage.removeItem(key);
-};
-/** Drops this account's drafts for fonts that no longer exist (deleted, maybe on another device). */
-export function pruneDrafts(existing: string[]) {
-  const user = session().data?.user.id;
-  if (!user) return;
-  const keep = new Set(existing);
-  const prefix = `create:draft:${user}:`;
-  for (const k of Object.keys(localStorage)) {
-    if (k.startsWith(prefix) && !keep.has(k.slice(prefix.length))) localStorage.removeItem(k);
-  }
-}
 interface Draft {
   at: number;
   /** the server copy these changes were made on top of */
@@ -260,7 +221,7 @@ function writeDraft(id: string) {
   // a timer that fires after switching fonts must not file one font under another
   if (fontId() !== id) return;
   const d = doc();
-  const key = DRAFT(id);
+  const key = draftKey(id);
   if (!d || !key) return;
   try {
     localStorage.setItem(key, JSON.stringify({ at: Date.now(), base: baseAt, doc: d } satisfies Draft));
@@ -360,7 +321,7 @@ export async function openFont(id: string) {
   resetHistory();
   baseAt = undefined;
   let draft: Draft | null = null;
-  const key = DRAFT(id);
+  const key = draftKey(id);
   try {
     const raw = key && localStorage.getItem(key);
     if (raw) draft = JSON.parse(raw);
