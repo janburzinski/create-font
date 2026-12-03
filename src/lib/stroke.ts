@@ -41,12 +41,30 @@ function support(nib: Nib, nx: number, ny: number): Vec {
   return [nib.ux * c0 + pux * c1, nib.uy * c0 + puy * c1];
 }
 
-function nibPolygon(nib: Nib, cx: number, cy: number, m: number): Vec[] {
-  const n = Math.max(16, Math.min(64, Math.ceil((nib.a * m) / 2.5)));
+/** How far a polygon edge may sit inside the true curve, in font units. */
+const ARC_TOLERANCE = 0.1;
+
+/** Points for a full turn of radius r, so no edge strays more than ARC_TOLERANCE (always even). */
+function arcSteps(r: number) {
+  if (r <= ARC_TOLERANCE) return 16;
+  const n = Math.ceil(Math.PI / Math.acos(1 - ARC_TOLERANCE / r));
+  return Math.max(16, Math.min(160, n + (n % 2)));
+}
+
+/**
+ * The nib's outline as a polygon. With `side` (a point on the nib, relative to its centre)
+ * the polygon has a corner exactly there and opposite it: where a cap or join meets the
+ * straight sides of the stroke, so the seam has no notch.
+ */
+function nibPolygon(nib: Nib, cx: number, cy: number, m: number, side?: Vec): Vec[] {
+  const n = arcSteps(nib.a * m);
   const pux = -nib.uy, puy = nib.ux;
+  const phase = side && nib.b > 1e-9
+    ? Math.atan2((side[0] * pux + side[1] * puy) / (nib.b * m), (side[0] * nib.ux + side[1] * nib.uy) / (nib.a * m))
+    : 0;
   const out: Vec[] = [];
   for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
+    const t = phase + (i / n) * Math.PI * 2;
     const c0 = Math.cos(t) * nib.a * m, c1 = Math.sin(t) * nib.b * m;
     out.push([cx + nib.ux * c0 + pux * c1, cy + nib.uy * c0 + puy * c1]);
   }
@@ -54,7 +72,7 @@ function nibPolygon(nib: Nib, cx: number, cy: number, m: number): Vec[] {
 }
 
 export function circle(cx: number, cy: number, r: number): Vec[] {
-  const n = Math.max(16, Math.min(64, Math.ceil(r / 2.5)));
+  const n = arcSteps(r);
   const out: Vec[] = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -254,7 +272,7 @@ export function strokePath(path: GlyphPath, params: Params): Vec[][] {
 }
 
 function addCap(out: Vec[][], s: RunSample, start: boolean, params: Params, nib: Nib) {
-  if (params.cap === "round") out.push(nibPolygon(nib, s.x, s.y, s.m));
+  if (params.cap === "round") out.push(nibPolygon(nib, s.x, s.y, s.m, [s.sx, s.sy]));
   else if (params.cap === "square") {
     const e = (start ? -1 : 1) * (s.w / 2);
     const ex = s.tx * e, ey = s.ty * e;
@@ -265,7 +283,7 @@ function addCap(out: Vec[][], s: RunSample, start: boolean, params: Params, nib:
 function addJoin(out: Vec[][], a: RunSample, b: RunSample, params: Params, nib: Nib) {
   const p: Vec = [b.x, b.y];
   if (params.join === "round") {
-    out.push(nibPolygon(nib, b.x, b.y, Math.max(a.m, b.m)));
+    out.push(nibPolygon(nib, b.x, b.y, Math.max(a.m, b.m), b.m >= a.m ? [b.sx, b.sy] : [a.sx, a.sy]));
     return;
   }
   const aL: Vec = [a.x + a.sx, a.y + a.sy];

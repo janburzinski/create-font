@@ -75,6 +75,15 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
   );
 }
 
+/** For people working without an account: their font stays in this browser until they sign in. */
+export function SignInButton() {
+  return (
+    <a class="btn btn-sm" href="#/sign-in" title="Keep your fonts in an account, on every device">
+      Sign in
+    </a>
+  );
+}
+
 /** Who's signed in, and the way out. */
 export function Account(props: { onSignOut: () => void }) {
   return (

@@ -442,13 +442,6 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
           )}
         </For>
       </svg>
-      <div class="stage-hint">
-        <span>
-          {selIdx() != null
-            ? "Drag the letter to move it · sideways changes its spacing · corners resize · arrow keys nudge · Esc lets go"
-            : "Drag a letter to move it · drag points to reshape · drag the blue lines to change metrics · double-click to edit"}
-        </span>
-      </div>
     </div>
   );
 }

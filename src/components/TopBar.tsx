@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
 import { hrefFor } from "../lib/router";
-import { canRedo, canUndo, doc, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
+import { canRedo, canUndo, doc, isDeviceFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
 import { toast } from "../lib/toasts";
@@ -87,13 +87,16 @@ export function FontActions() {
       <button class="btn btn-ghost btn-icon btn-sm" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo()} onClick={redo}>
         <Icon name="redo" />
       </button>
-      <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} title="Versions of this font">
-        <Icon name="history" />
-        History
-        <Show when={versions().length}>
-          <span class="mono faint">{versions().length}</span>
-        </Show>
-      </button>
+      {/* versions live in an account, so the device font has none */}
+      <Show when={!isDeviceFont()}>
+        <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} title="Versions of this font">
+          <Icon name="history" />
+          History
+          <Show when={versions().length}>
+            <span class="mono faint">{versions().length}</span>
+          </Show>
+        </button>
+      </Show>
     </>
   );
 }

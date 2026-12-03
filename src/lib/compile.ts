@@ -24,7 +24,7 @@ export function unionOutline(strokes: Vec[][], fills: Vec[][]): Vec[][] {
   c.AddPaths(toClipper(fills), ClipperLib.PolyType.ptClip, true);
   const solution: ClipperNS.Paths = [];
   c.Execute(ClipperLib.ClipType.ctUnion, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftEvenOdd);
-  const cleaned = ClipperLib.Clipper.CleanPolygons(solution, 0.3 * SCALE) as ClipperNS.Paths;
+  const cleaned = ClipperLib.Clipper.CleanPolygons(solution, 0.05 * SCALE) as ClipperNS.Paths;
   return cleaned
     .filter((p) => p.length >= 3)
     .map((p) => p.map((pt) => [pt.X / SCALE, pt.Y / SCALE] as Vec))

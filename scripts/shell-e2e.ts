@@ -70,7 +70,8 @@ function fontResponse(response: Response, method: string, id: string, status = 2
 }
 
 try {
-  await page.goto(`${origin}/#/`);
+  // Visitors land in the editor; the account form has its own page.
+  await page.goto(`${origin}/#/sign-in`);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByLabel("Email").fill("jan@bejanic.de");
   await page.locator("input[name=password]").fill("localtestpassword");
@@ -80,6 +81,7 @@ try {
   if (registration.ok()) {
     await library.waitFor();
     await page.getByRole("button", { name: "Sign out" }).click();
+    await page.goto(`${origin}/#/sign-in`);
   } else {
     assert.match((await registration.json()).code, /^USER_ALREADY_EXISTS/);
     await page.getByRole("group", { name: "Account" }).getByRole("button", { name: "Sign in" }).click();
@@ -195,8 +197,11 @@ try {
   mark("name field, undo, both redo shortcuts and explicit save from the name field");
 
   await page.getByRole("button", { name: "History" }).click();
-  await history.getByPlaceholder("Name this version").fill("Shell checkpoint");
   await history.getByRole("button", { name: "Save version" }).click();
+  const newName = history.getByRole("textbox", { name: "Version name" });
+  await newName.waitFor();
+  await newName.fill("Shell checkpoint");
+  await newName.press("Enter");
   const checkpoint = history.getByText("Shell checkpoint", { exact: true });
   await checkpoint.waitFor();
   await history.getByRole("button", { name: "Close history" }).click();
@@ -390,7 +395,9 @@ try {
   for (const id of fixtureIds) await page.request.delete(`/api/fonts/${id}`);
   fixtureIds.clear();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  // Signed out, the app goes straight back to the editor with the font kept in this browser.
+  await page.locator(".stage .letter").first().waitFor();
+  assert.match(page.url(), /#\/f\/device\//);
   assert.deepEqual(errors.map(String), []);
   mark("sign-out and no browser exceptions");
 } finally {

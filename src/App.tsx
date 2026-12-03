@@ -1,9 +1,10 @@
 import { ErrorBoundary, For, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { Account, ChromeBar } from "./components/AppChrome";
+import { Account, ChromeBar, SignInButton } from "./components/AppChrome";
+import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
 import { signOut } from "./lib/account";
 import { accountId, forgetPreAccountData, session } from "./lib/auth";
-import { route, navigate } from "./lib/router";
+import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
 import { installInterfaceSounds } from "./lib/sound";
 import { dismissToast, toast, toasts } from "./lib/toasts";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
@@ -56,7 +57,11 @@ export function App() {
     return current.name === "font" ? current : undefined;
   });
   const routeFontId = createMemo(() => fontRoute()?.id);
-  const targetFont = createMemo(() => readyAccount() ? routeFontId() : undefined);
+  /** Signed out: the editor still works, on one font kept in this browser. */
+  const guest = createMemo(() => !session().isPending && !user());
+  const signingIn = () => guest() && route().name === "sign-in";
+  const targetFont = createMemo(() => readyAccount() ? routeFontId() : guest() && !signingIn() ? DEVICE_FONT_ID : undefined);
+  const workspace = createMemo(() => readyAccount() ?? (guest() && !signingIn() ? DEVICE_FONT_ID : null));
   const [editor] = createResource<Awaited<ReturnType<typeof loadEditor>>, boolean>(
     () => !!targetFont(),
     (_, { value }) => value ?? loadEditor(),
@@ -66,18 +71,45 @@ export function App() {
   const font = createMemo(() => {
     const current = fontRoute();
     const loaded = activeEditor();
-    if (!readyAccount() || !current || !loaded) return;
+    if (!workspace() || !current || !loaded) return;
     const doc = loaded.store.doc();
     const id = loaded.store.fontId();
     if (doc && id) return { doc, id, view: current.view, bar: loaded.bar };
   });
 
+  // Without an account every address leads to the device font (or the sign-in page).
+  createEffect(() => {
+    if (!guest() || signingIn()) return;
+    const current = fontRoute();
+    if (current?.id === DEVICE_FONT_ID) return;
+    if (current) rememberReturn(current);
+    navigate({ name: "font", id: DEVICE_FONT_ID, view: current?.view ?? "design" });
+  });
+  // Signed in: the sign-in page and the device font's address lead to the account's fonts,
+  // and a font made on this device before signing in moves into the account.
+  createEffect(on(readyAccount, (id) => {
+    if (!id) return;
+    const r = route();
+    const back = takeReturn();
+    const fromDevice = r.name === "sign-in" || (r.name === "font" && r.id === DEVICE_FONT_ID);
+    const leave = () => { if (fromDevice) navigate(back ?? { name: "library" }); };
+    if (!hasDeviceFont()) return leave();
+    void loadEditor()
+      .then(({ store }) => store.adoptDeviceFont())
+      .then((adopted) => {
+        if (readyAccount() !== id) return;
+        if (adopted) navigate({ name: "font", id: adopted, view: r.name === "font" ? r.view : "design" });
+        else leave();
+      });
+  }));
+  // Already signed in, the sign-in page has nothing to offer.
+  createEffect(on(route, (r) => {
+    if (r.name === "sign-in" && readyAccount()) navigate({ name: "library" });
+  }, { defer: true }));
+
   let lastUser: string | null = null;
   createEffect(on([user, routeFontId], ([id, target], previous) => {
-    if (id !== previous?.[0]) {
-      setWorkspaceAccount(null);
-      store()?.dropFont();
-    }
+    if (id !== previous?.[0]) setWorkspaceAccount(null);
     if (!id || id === workspaceAccount()) return;
     if (lastUser && id !== lastUser && target) {
       navigate({ name: "library" });
@@ -88,7 +120,13 @@ export function App() {
     setWorkspaceAccount(id);
   }));
 
-  createEffect(on([targetFont, store], ([id, state], previous) => {
+  // One place for what's open: when the owner changes (sign-in, sign-out, another account) the old
+  // document is released first, then the target opens, so the two can never race.
+  createEffect(on([targetFont, store, user], ([id, state, owner], previous) => {
+    if (previous && owner !== previous[2]) {
+      state?.dropFont();
+      setHistoryOpen(false);
+    }
     if (id !== previous?.[0]) {
       setPreviewOpen(false);
       if (id) setSelectedChar("a");
@@ -103,7 +141,7 @@ export function App() {
   // Fetch the requested section alongside the store and document.
   createEffect(() => {
     const current = fontRoute();
-    if (readyAccount() && current) void fontViews[current.view].preload().catch(() => {});
+    if (workspace() && current) void fontViews[current.view].preload().catch(() => {});
   });
 
   let warmed = false;
@@ -129,6 +167,12 @@ export function App() {
       const state = store();
       if (!(event.metaKey || event.ctrlKey) || !targetFont() || !state) return;
       const key = event.key.toLowerCase();
+      if (key === "s" && event.shiftKey) {
+        event.preventDefault();
+        if (state.isDeviceFont()) toast("Versions live in an account. Sign in to save them.");
+        else void state.snapshot();
+        return;
+      }
       if (key === "s") {
         event.preventDefault();
         void state.flushSave().then((ok) => toast(ok ? "Saved" : "Saved on this device, syncing when online"));
@@ -149,9 +193,12 @@ export function App() {
       <ChromeBar
         name={<Show when={font()?.bar} keyed>{(Bar) => <Bar.FontName />}</Show>}
         actions={
-          <Show when={readyAccount()}>
-            <Show when={font()?.bar} keyed fallback={<Account onSignOut={signOutFromLibrary} />}>
+          <Show when={workspace()}>
+            <Show when={font()?.bar} keyed fallback={<Show when={readyAccount()}><Account onSignOut={signOutFromLibrary} /></Show>}>
               {(Bar) => <><Bar.FontActions /><Bar.FontOutputs /></>}
+            </Show>
+            <Show when={!readyAccount()}>
+              <SignInButton />
             </Show>
           </Show>
         }
@@ -165,11 +212,11 @@ export function App() {
       </Show>
       <div class="surface">
         <Show
-          when={readyAccount()}
+          when={workspace()}
           keyed
           fallback={
             <main class="main">
-              <Show when={!session().isPending && !user()} fallback={<LoadingView />}>
+              <Show when={signingIn()} fallback={<LoadingView />}>
                 <SignIn />
               </Show>
             </main>
@@ -181,7 +228,7 @@ export function App() {
                 <ErrorBoundary fallback={<UnavailableView />}>
                   <Suspense fallback={<LoadingView />}>
                     <Switch>
-                      <Match when={!fontRoute()}>
+                      <Match when={!fontRoute() && readyAccount()}>
                         <Library accountId={owner} preloadFont={preloadDesign} />
                       </Match>
                       <Match when={editor.error}>
@@ -222,7 +269,7 @@ export function App() {
           </ErrorBoundary>
         )}
       </Show>
-      <Show when={historyOpen() && font()}>
+      <Show when={historyOpen() && font()?.id !== DEVICE_FONT_ID && font()}>
         <ErrorBoundary fallback={<UnavailableView />}>
           <Suspense><HistoryPanel /></Suspense>
         </ErrorBoundary>

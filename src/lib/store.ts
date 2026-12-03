@@ -4,7 +4,8 @@ import type { MutateOpts, OpenFont, SaveState } from "../types/ui";
 import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
-import { customGlyph, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
+import { customGlyph, newDoc, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
+import { DEVICE_FONT_ID, DEVICE_OWNER, forgetDeviceFont, hasDeviceFont, readDeviceFont, writeDeviceFont } from "./device-font";
 import { prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
@@ -200,12 +201,19 @@ async function refreshFace() {
 let requested: OpenFont | null = null;
 const SNAPSHOT_EVERY = 10 * 60 * 1000;
 
-const isOpen = (font: OpenFont) => opened() === font && font.accountId === accountId();
+/** Who the open document belongs to: the signed-in account, or this browser for the device font. */
+const ownerFor = (id: string) => accountId() ?? (id === DEVICE_FONT_ID ? DEVICE_OWNER : null);
+const onDevice = (font: OpenFont) => font.accountId === DEVICE_OWNER;
+const isOpen = (font: OpenFont) => opened() === font && font.accountId === ownerFor(font.id);
+/** The open font lives only in this browser (no account, no history). */
+export const isDeviceFont = () => opened()?.accountId === DEVICE_OWNER;
 const hasDraft = () => saveState() !== "saved" && saveState() !== "idle";
 
 function persistDraft(font: OpenFont) {
   const current = doc();
-  if (current && opened() === font) writeDraft(font.accountId, font.id, current, font.baseUpdatedAt);
+  if (!current || opened() !== font) return;
+  if (onDevice(font)) writeDeviceFont(current);
+  else writeDraft(font.accountId, font.id, current, font.baseUpdatedAt);
 }
 
 function changeDoc(next: FontDoc) {
@@ -243,6 +251,7 @@ export function flushSave(): Promise<boolean> {
 async function saveChanges(font: OpenFont): Promise<boolean> {
   if (saveState() === "conflict") return false;
   if (!hasDraft()) return true;
+  if (onDevice(font)) return saveOnDevice(font);
 
   let current = doc();
   while (current && isOpen(font)) {
@@ -279,6 +288,18 @@ async function saveChanges(font: OpenFont): Promise<boolean> {
   return !current;
 }
 
+function saveOnDevice(font: OpenFont): boolean {
+  const current = doc();
+  clearTimeout(font.draftTimer);
+  if (!current || writeDeviceFont(current)) {
+    setSaveState("saved");
+    return true;
+  }
+  setSaveState("error");
+  toast("This browser couldn't store the font. Export it, or sign in to keep it in your account.", "error");
+  return false;
+}
+
 window.addEventListener("online", () => {
   if (saveState() === "offline" || saveState() === "error") void flushSave();
 });
@@ -286,7 +307,8 @@ window.addEventListener("beforeunload", (event) => {
   const font = opened();
   if (!font || !hasDraft()) return;
   persistDraft(font);
-  if (saveState() !== "conflict") event.preventDefault();
+  // the device font is now fully stored in this browser; only server fonts can still lose changes
+  if (!onDevice(font) && saveState() !== "conflict") event.preventDefault();
 });
 
 function resetHistory() {
@@ -331,7 +353,7 @@ async function settleCurrent(font: OpenFont) {
 }
 
 export async function openFont(id: string) {
-  const owner = accountId();
+  const owner = ownerFor(id);
   if (!owner || (requested?.id === id && requested.accountId === owner)) return;
   const previous = opened();
   if (previous?.id === id && previous.accountId === owner) {
@@ -342,9 +364,13 @@ export async function openFont(id: string) {
   const font: OpenFont = { id, accountId: owner, lastSnapshotAt: Date.now(), changedSinceSnapshot: false, versionRevision: 0 };
   requested = font;
   if (previous && isOpen(previous)) await settleCurrent(previous);
-  if (requested !== font || accountId() !== owner) return;
+  if (requested !== font || ownerFor(id) !== owner) return;
 
   replaceFont(font);
+  if (owner === DEVICE_OWNER) {
+    installCopy(font, usableDeviceFont() ?? newDoc("Untitled", "template"), undefined, "saved");
+    return;
+  }
   const draft = readDraft(owner, id);
   try {
     const record = await api.openFont(id);
@@ -426,7 +452,7 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
 
 export async function loadVersions() {
   const font = opened();
-  if (!font || !isOpen(font)) return;
+  if (!font || !isOpen(font) || onDevice(font)) return;
   const revision = ++font.versionRevision;
   try {
     const list = await api.listVersions(font.id);
@@ -436,13 +462,15 @@ export async function loadVersions() {
   }
 }
 
-export async function snapshot(label: string, auto = false) {
+/** Saves a version now; without a label it's numbered. Returns it, or null when it couldn't be saved. */
+export async function snapshot(label?: string, auto = false): Promise<VersionSummary | null> {
   const font = opened();
   const current = doc();
-  if (!font || !current || !isOpen(font)) return;
+  if (!font || !current || !isOpen(font) || onDevice(font)) return null;
+  label ||= `Version ${versions().filter((v) => !v.auto).length + 1}`;
   try {
     const version = await api.createVersion(font.id, { ...payloadOf(current), label, auto });
-    if (!isOpen(font)) return;
+    if (!isOpen(font)) return null;
     font.lastSnapshotAt = Date.now();
     font.changedSinceSnapshot = doc() !== current;
     font.versionRevision++;
@@ -451,8 +479,10 @@ export async function snapshot(label: string, auto = false) {
       play("success");
       toast(`Saved version “${version.label}”`);
     }
+    return version;
   } catch (error) {
     if (isOpen(font) && !auto) toast(error instanceof Error ? error.message : "Could not save the version", "error");
+    return null;
   }
 }
 
@@ -503,4 +533,36 @@ export async function renameVersion(version: VersionSummary, label: string) {
 /** Characters this font can show, in charset order. */
 export function availableChars(d: FontDoc) {
   return CHARSET.filter((c) => d.glyphs[c]);
+}
+
+/**
+ * After signing in, the font made on this device moves into the account.
+ * Returns the new font's id, or null when there was nothing to move or it couldn't be saved.
+ */
+export async function adoptDeviceFont(): Promise<string | null> {
+  if (!accountId() || !hasDeviceFont()) return null;
+  const local = usableDeviceFont();
+  // taken out first, so another tab signing in at the same moment can't move it twice
+  forgetDeviceFont();
+  if (!local) return null;
+  try {
+    const created = await api.createFont(payloadOf(local));
+    toast(`Saved “${created.name}” to your account.`);
+    return created.id;
+  } catch (error) {
+    writeDeviceFont(local);
+    toast(error instanceof Error ? error.message : "Could not move your font into your account", "error");
+    return null;
+  }
+}
+
+/** The font kept in this browser, or null when there is none or it can no longer be read. */
+function usableDeviceFont(): FontDoc | null {
+  const raw = readDeviceFont() as { glyphs?: unknown } | null;
+  if (!raw || typeof raw !== "object" || (raw.glyphs != null && typeof raw.glyphs !== "object")) return null;
+  try {
+    return normalizeDoc(raw);
+  } catch {
+    return null;
+  }
 }

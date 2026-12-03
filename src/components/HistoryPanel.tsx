@@ -7,18 +7,17 @@ import { Popover } from "./ui/Popover";
 import { PreviewSvg } from "./PreviewSvg";
 
 export function HistoryPanel() {
-  const [label, setLabel] = createSignal("");
   const [confirmDel, setConfirmDel] = createSignal<string | null>(null);
   const [editing, setEditing] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   onMount(() => void loadVersions());
 
-  const save = async (e: Event) => {
-    e.preventDefault();
+  // One click saves; the new version's name is then selected, so typing renames it and anything else keeps it.
+  const save = async () => {
     setBusy(true);
-    await snapshot(label().trim() || `Version ${versions().filter((v) => !v.auto).length + 1}`);
-    setLabel("");
+    const version = await snapshot();
     setBusy(false);
+    if (version) setEditing(version.id);
   };
 
   return (
@@ -26,26 +25,17 @@ export function HistoryPanel() {
       <div class="drawer-scrim" onClick={() => setHistoryOpen(false)} />
       <aside class="drawer" aria-label="Version history">
         <div class="drawer-head">
-          <div style={{ display: "flex", "align-items": "center", "justify-content": "space-between" }}>
-            <h2>History</h2>
-            <button class="btn btn-ghost btn-icon btn-sm" aria-label="Close history" onClick={() => setHistoryOpen(false)}>
-              <Icon name="x" />
-            </button>
-          </div>
-          <form style={{ display: "flex", gap: "8px" }} onSubmit={save}>
-            <input class="input" style={{ flex: 1 }} placeholder="Name this version" value={label()} onInput={(e) => setLabel(e.currentTarget.value)} maxLength={80} />
-            <button class="btn btn-primary" type="submit" disabled={busy()}>
-              <Icon name="save" /> Save version
-            </button>
-          </form>
-          <p class="help" style={{ margin: 0 }}>Every change saves on its own. Versions are checkpoints you can go back to; one is also taken every 10 minutes while you work.</p>
+          <h2>History</h2>
+          <button class="btn btn-primary btn-sm" disabled={busy()} onClick={() => void save()} title="Save a version (⇧⌘S)">
+            <Icon name="save" /> Save version
+          </button>
+          <button class="btn btn-ghost btn-icon btn-sm" aria-label="Close history" onClick={() => setHistoryOpen(false)}>
+            <Icon name="x" />
+          </button>
         </div>
         <div class="drawer-list">
-          <div class="timeline-now">
-            <span class="dot" /> Now
-          </div>
           <Show when={versions().length === 0}>
-            <div class="empty" style={{ padding: "30px 10px" }}>No versions yet. Save one before trying something bold.</div>
+            <div class="empty" style={{ padding: "30px 10px" }}>No versions yet. <span class="kbd">⇧⌘S</span> saves one from anywhere.</div>
           </Show>
           <For each={versions()}>
             {(v) => {
@@ -64,6 +54,8 @@ export function HistoryPanel() {
                         class="input"
                         style={{ height: "26px", width: "100%" }}
                         value={v.label}
+                        maxLength={80}
+                        aria-label="Version name"
                         ref={(el) => queueMicrotask(() => el.select())}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") e.currentTarget.blur();

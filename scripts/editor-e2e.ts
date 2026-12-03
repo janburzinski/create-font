@@ -92,7 +92,7 @@ try {
     await page.evaluate(async () => { await document.fonts.ready; });
   };
 
-  await page.goto("http://localhost:5203/#/");
+  await page.goto("http://localhost:5203/#/sign-in");
   await $(".auth, .library").waitFor();
   if (await $(".auth").count()) {
     if (process.env.EDITOR_SIGN_UP) await button("Create account").click();

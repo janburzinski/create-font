@@ -5,6 +5,7 @@ const VIEWS: readonly View[] = ["design", "glyphs", "write", "test"];
 
 function parse(hash: string): Route {
   const [section, id, requestedView] = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (section === "sign-in") return { name: "sign-in" };
   if (section !== "f" || !id) return { name: "library" };
   return { name: "font", id, view: VIEWS.find((view) => view === requestedView) ?? "design" };
 }
@@ -15,8 +16,27 @@ window.addEventListener("hashchange", () => void startTransition(() => setRoute(
 
 export { route };
 
+const RETURN_KEY = "create:after-sign-in";
+
+/** An account font someone was sent away from while signed out, to reopen after they sign in. */
+export function rememberReturn(route: Route) {
+  try { sessionStorage.setItem(RETURN_KEY, hrefFor(route)); } catch { /* storage blocked: they land in the library */ }
+}
+
+export function takeReturn(): Route | null {
+  try {
+    const href = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return href ? parse(href) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function hrefFor(route: Route) {
-  return route.name === "library" ? "#/" : `#/f/${route.id}/${route.view}`;
+  if (route.name === "library") return "#/";
+  if (route.name === "sign-in") return "#/sign-in";
+  return `#/f/${route.id}/${route.view}`;
 }
 
 export function navigate(route: Route) {
