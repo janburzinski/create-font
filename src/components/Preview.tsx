@@ -15,7 +15,7 @@ const THEME_KEY = "create:preview-bg";
 
 const SAMPLES: Record<Sample, { size: number; text: (d: FontDoc) => string }> = {
   words: { size: 132, text: (d) => `${d.sample || "Handgloves"}\nHamburgefonstiv` },
-  alphabet: { size: 76, text: () => "ABCDEFGHIJKLM\nNOPQRSTUVWXYZ\nabcdefghijklm\nnopqrstuvwxyz\n0123456789 äöüß" },
+  alphabet: { size: 76, text: () => "ABCDEFGHIJKLM\nNOPQRSTUVWXYZ\nabcdefghijklm\nnopqrstuvwxyz\n0123456789 äöüß\néçñøåłšő «»“”…" },
   paragraph: {
     size: 30,
     text: () =>

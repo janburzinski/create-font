@@ -75,7 +75,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
 
   const proof = createMemo(() => {
     const c = char();
-    const ctx = /[a-zß]/.test(c) ? `n${c}n o${c}o ${c}${c}` : /[A-ZÄÖÜ]/.test(c) ? `H${c}H O${c}O ${c}${c}` : /[0-9]/.test(c) ? `1${c}0 ${c}${c}` : `n${c}n H${c}H`;
+    const ctx = /\p{Ll}/u.test(c) ? `n${c}n o${c}o ${c}${c}` : /\p{Lu}/u.test(c) ? `H${c}H O${c}O ${c}${c}` : /[0-9]/.test(c) ? `1${c}0 ${c}${c}` : `n${c}n H${c}H`;
     const { items, width } = layoutText(props.doc, ctx);
     const m = props.doc.metrics;
     let d = "";
@@ -104,7 +104,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
                     const g = () => props.doc.glyphs[c];
                     return (
                       <button class="tile" classList={{ "empty-tile": !g() }} aria-current={char() === c} aria-label={`Glyph ${c}`} onClick={() => setSelectedChar(c)}>
-                        <GlyphSvg doc={props.doc} char={c} />
+                        <GlyphSvg doc={props.doc} char={c} lazy />
                         <span class="ch">{c}</span>
                         <Show when={g()?.mode === "custom"}>
                           <span class={`badge ${g()!.source}`} title={g()!.source === "hand" ? "Handwritten" : "Edited"} />

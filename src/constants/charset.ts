@@ -1,15 +1,19 @@
 export const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 export const LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
 export const DIGITS = "0123456789".split("");
-export const PUNCT = ".,:;!?'\"-–()[]/\\&#%+=*_<>@$€".split("");
-export const EXTRA = "ÄÖÜäöüß".split("");
+export const PUNCT = ".,:;!?'\"-–—…()[]{}/\\|&#%+=*_<>@$€‘’‚“”„«»‹›¡¿·•~^`".split("");
+export const SYMBOLS = "£¥¢°×÷±©®".split("");
+/** Accented and extra Latin letters: enough for German, French, Spanish, Portuguese, Italian, the Nordic languages, Polish, Czech, Slovak, Hungarian, Romanian, Croatian and Turkish. */
+export const ACCENTED_LOWER = "äöüßàáâãåæçèéêëìíîïñòóôõøœùúûýÿāăąćčďđēėęěğıīįľłńňőřśşšșťțūůűźżž".split("");
+export const ACCENTED_UPPER = "ÄÖÜÀÁÂÃÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕØŒÙÚÛÝŸĀĂĄĆČĎĐĒĖĘĚĞİĪĮĽŁŃŇŐŘŚŞŠȘŤȚŪŮŰŹŻŽ".split("");
 
 export const CHARSET_GROUPS = [
   { id: "upper", label: "Uppercase", chars: UPPER },
   { id: "lower", label: "Lowercase", chars: LOWER },
   { id: "digits", label: "Figures", chars: DIGITS },
   { id: "punct", label: "Punctuation", chars: PUNCT },
-  { id: "extra", label: "German", chars: EXTRA },
+  { id: "symbols", label: "Symbols", chars: SYMBOLS },
+  { id: "accents", label: "Accents", chars: [...ACCENTED_LOWER, ...ACCENTED_UPPER] },
 ] as const;
 
 export const CHARSET: string[] = CHARSET_GROUPS.flatMap((g) => [...g.chars]);

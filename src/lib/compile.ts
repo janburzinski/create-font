@@ -1,9 +1,10 @@
 import * as ClipperNS from "clipper-lib";
 import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Params, Vec } from "../types/font";
-import { TEMPLATES, evalSpec, appendArc } from "./template";
+import { TEMPLATES, evalSpec } from "./template";
 import { boundsOf, flattenPath, nodeBounds, transformSkeleton } from "./geometry";
 import { strokePath } from "./stroke";
 import { roundCorners } from "./rounding";
+import { markPaths } from "./marks";
 import { uid } from "./id";
 
 const ClipperLib: typeof ClipperNS = (ClipperNS as unknown as { default?: typeof ClipperNS }).default ?? ClipperNS;
@@ -50,20 +51,11 @@ function structuralKey(value: object): string {
 
 // ---- skeletons --------------------------------------------------------------
 
-function dieresis(base: GlyphPath[], doc: FontDoc, upper: boolean): GlyphPath[] {
-  const b = nodeBounds(base);
-  const h = doc.params.weight / 2;
-  const cx = b ? (b.minX + b.maxX) / 2 : 0;
-  const metric = upper ? doc.metrics.capHeight + 90 + h : doc.metrics.xHeight + 100 + h;
-  const top = b ? b.maxY + h + 80 + h : metric;
-  const y = Math.max(metric, top);
-  const gap = Math.max(80, h * 1.8 + 30);
-  return [-1, 1].map((s) => {
-    const nodes: GlyphPath["nodes"] = [];
-    appendArc(nodes, cx + s * gap, y, h * 1.15, h * 1.15, 90, 450, 1);
-    const last = nodes.pop()!;
-    nodes[0].hi = last.hi;
-    return { id: "mark" + s, kind: "fill" as const, closed: true, nodes };
+/** The base letter without its dot: paths that sit wholly above the x-height and are small. */
+function withoutDot(base: GlyphPath[], doc: FontDoc): GlyphPath[] {
+  return base.filter((path) => {
+    const b = nodeBounds([path]);
+    return !b || b.minY < doc.metrics.xHeight * 0.85 || b.maxY - b.minY > doc.metrics.xHeight * 0.6;
   });
 }
 
@@ -79,7 +71,9 @@ export function resolveSkeleton(doc: FontDoc, char: string, depth = 0): GlyphPat
     const base = resolveSkeleton(doc, spec.ref, depth + 1);
     // no marks floating on their own while the base letter is missing
     if (!base || !base.length) return null;
-    return [...base, ...dieresis(base, doc, spec.marks === "dieresis-uc")];
+    const body = spec.dotless ? withoutDot(base, doc) : base;
+    const upper = char !== char.toLowerCase();
+    return [...body, ...(spec.marks ?? []).flatMap((mark) => markPaths(mark, body, doc, upper))];
   }
   return evalSpec(spec, { metrics: doc.metrics, params: doc.params });
 }

@@ -62,7 +62,7 @@ export function WriteView(props: { doc: FontDoc }) {
   });
 
   const proofText = () => {
-    const sample = group() === "upper" ? "HAMBURGEFONTSIV" : group() === "digits" ? "0123456789" : group() === "punct" ? "Hi! What? (yes), no; ok." : group() === "extra" ? "Grüße aus Köln" : "handgloves quickly";
+    const sample = group() === "upper" ? "HAMBURGEFONTSIV" : group() === "digits" ? "0123456789" : group() === "punct" ? "Hi! What? (yes), no; ok." : group() === "symbols" ? "£12 ± 3° × 2 ÷ 4" : group() === "accents" ? "Grüße, Ça va? Łódź, Señor" : "handgloves quickly";
     return sample;
   };
   const proof = createMemo(() => {
