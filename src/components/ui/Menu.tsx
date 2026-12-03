@@ -13,7 +13,14 @@ export interface MenuItem {
 }
 
 /** A small menu that drops down from a button, right-aligned to it. */
-export function Menu(props: { anchor: HTMLElement; label: string; items: MenuItem[]; onClose: () => void }) {
+export function Menu(props: {
+  anchor: HTMLElement;
+  label: string;
+  items: MenuItem[];
+  onClose: () => void;
+  /** the anchor's own click opens and closes the menu, so a press on it isn't a press "away" */
+  anchorToggles?: boolean;
+}) {
   let el!: HTMLDivElement;
   const r = props.anchor.getBoundingClientRect();
   const items = () => [...el.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not([disabled])")];
@@ -32,7 +39,9 @@ export function Menu(props: { anchor: HTMLElement; label: string; items: MenuIte
   onMount(() => {
     items()[0]?.focus();
     const away = (e: PointerEvent) => {
-      if (!el.contains(e.target as Node)) props.onClose();
+      const target = e.target as Node;
+      if (el.contains(target) || (props.anchorToggles && props.anchor.contains(target))) return;
+      props.onClose();
     };
     const gone = () => props.onClose();
     document.addEventListener("pointerdown", away, true);

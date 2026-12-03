@@ -97,14 +97,15 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
       measure = undefined;
       scheduleFit();
     });
-    let previousWidth = -1;
-    const ro = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      if (width === previousWidth) return;
-      previousWidth = width;
+    let previousWidths = "";
+    const ro = new ResizeObserver(() => {
+      const widths = `${root.clientWidth}:${area.clientWidth}`;
+      if (widths === previousWidths) return;
+      previousWidths = widths;
       scheduleFit();
     });
     ro.observe(root);
+    ro.observe(area);
     onCleanup(() => {
       disposed = true;
       ro.disconnect();

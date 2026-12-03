@@ -357,7 +357,11 @@ export function GlyphEditor(props: GlyphEditorProps) {
   });
   const pointerMove = (e: PointerEvent) => {
     const m = gesture();
-    if (!m || (m.kind !== "pinch" && m.id !== e.pointerId)) return;
+    if (!m || (m.kind !== "pinch" && m.id !== e.pointerId)) {
+      // a finger left down after a pinch: keep it current, so the next pinch starts where it is
+      if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
+      return;
+    }
     if (m.kind === "box" || (m.kind === "edit" && m.framed)) moves.schedule({ active: m, event: e });
     else applyMove(m, e);
   };

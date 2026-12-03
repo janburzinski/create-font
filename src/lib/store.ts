@@ -6,7 +6,7 @@ import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
 import { customGlyph, newDoc, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
 import { DEVICE_FONT_ID, DEVICE_OWNER, forgetDeviceFont, hasDeviceFont, readDeviceFont, writeDeviceFont } from "./device-font";
-import { prepareLiveFont } from "./live-font";
+import { payloadInBackground, prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
@@ -546,7 +546,7 @@ export async function adoptDeviceFont(): Promise<string | null> {
   forgetDeviceFont();
   if (!local) return null;
   try {
-    const created = await api.createFont(payloadOf(local));
+    const created = await api.createFont(await payloadInBackground(local));
     toast(`Saved “${created.name}” to your account.`);
     return created.id;
   } catch (error) {

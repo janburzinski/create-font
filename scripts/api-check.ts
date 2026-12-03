@@ -1,8 +1,9 @@
-// Start the local Vite server, then run: bun scripts/api-check.ts
+// Start a local server, then run: bun scripts/api-check.ts [origin]
 import assert from "node:assert/strict";
 import { parseEnv } from "node:util";
 
-const origin = "http://localhost:5201";
+// Defaults to a build served with `npx vite build && npx vite preview --port 5201`.
+const origin = process.argv[2] ?? process.env.API_ORIGIN ?? "http://localhost:5201";
 const password = "localtestpassword";
 const config = Bun.file(".dev.vars");
 const invite = Bun.env.INVITE_CODE ?? (await config.exists() ? parseEnv(await config.text()).INVITE_CODE : undefined);

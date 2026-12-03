@@ -1,4 +1,7 @@
+import type { FontDoc } from "../types/font";
 import type { FontBuildRequest, FontBuildResponse, PreparedFont } from "../types/font-worker";
+import type { SavePayload } from "./api";
+import { payloadOf, rememberFontMetadata } from "./doc";
 
 // Undefined before the first request; null after a transport failure.
 let worker: Worker | null | undefined;
@@ -26,6 +29,14 @@ async function build(request: FontBuildRequest): Promise<PreparedFont> {
   if (!response) return (await import("./prepare-font")).prepareFont(request);
   if ("error" in response) throw new Error(response.error);
   return response;
+}
+
+/** What a new font is saved with; its preview is drawn by the font worker, off the UI thread. */
+export async function payloadInBackground(doc: FontDoc): Promise<SavePayload> {
+  // the family name only labels the throwaway font file; the preview doesn't depend on it
+  const { metadata } = await prepareLiveFont({ doc, family: "create-new" });
+  rememberFontMetadata(doc, metadata);
+  return payloadOf(doc);
 }
 
 /** One request owns the worker's handlers until its response or fallback settles. */

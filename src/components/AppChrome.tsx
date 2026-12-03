@@ -33,6 +33,7 @@ function ThemeButton() {
         <Menu
           anchor={btn}
           label="Appearance"
+          anchorToggles
           onClose={() => setOpen(false)}
           items={THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) }))}
         />

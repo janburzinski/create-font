@@ -39,10 +39,9 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
 
   const create = async (name: string, start: "template" | "blank") => {
     try {
-      const { newDoc, payloadOf } = await import("../lib/doc");
+      const [{ newDoc }, { payloadInBackground }] = await Promise.all([import("../lib/doc"), import("../lib/live-font")]);
       if (!mounted) return;
-      const doc = newDoc(name, start);
-      const f = await api.createFont(payloadOf(doc));
+      const f = await api.createFont(await payloadInBackground(newDoc(name, start)));
       if (!mounted) return;
       setNewOpen(false);
       navigate({ name: "font", id: f.id, view: start === "blank" ? "write" : "design" });
@@ -53,10 +52,9 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
 
   const duplicate = async (f: FontSummary) => {
     try {
-      const [{ payloadOf }, rec] = await Promise.all([import("../lib/doc"), api.getFont(f.id)]);
+      const [{ payloadInBackground }, rec] = await Promise.all([import("../lib/live-font"), api.getFont(f.id)]);
       if (!mounted) return;
-      const doc = { ...rec.doc, name: rec.doc.name + " copy" };
-      const copy = await api.createFont(payloadOf(doc));
+      const copy = await api.createFont(await payloadInBackground({ ...rec.doc, name: rec.doc.name + " copy" }));
       if (!mounted) return;
       setFonts((l) => [copy, ...(l ?? [])]);
       toast(`Duplicated “${f.name}”`);
