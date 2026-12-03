@@ -1,7 +1,33 @@
 import { Font, Glyph, Path } from "opentype.js";
-import type { FontDoc } from "../types/font";
+import type { FontDoc, Vec } from "../types/font";
 import { CHARSET } from "../constants/charset";
 import { compileGlyph } from "./compile";
+import { fitContour, inWholeUnits, type FittedContour } from "./curve-fit";
+
+// Compiled outlines are reused while a glyph is unchanged, so its curves are fitted once.
+const fits = new WeakMap<Vec[], FittedContour | null>();
+function fitted(contour: Vec[]) {
+  let fit = fits.get(contour);
+  if (fit === undefined) fits.set(contour, (fit = fitContour(contour)));
+  return fit;
+}
+
+/** A glyph's outline as smooth curves in whole font units. */
+function outlinePath(contours: Vec[][], dx: number): Path {
+  const path = new Path();
+  for (const contour of contours) {
+    const fit = fitted(contour);
+    const placed = fit && inWholeUnits(fit, dx);
+    if (!placed) continue;
+    path.moveTo(...placed.start);
+    for (const s of placed.segments) {
+      if (s.kind === "line") path.lineTo(...s.to);
+      else path.curveTo(...s.c1, ...s.c2, ...s.to);
+    }
+    path.close();
+  }
+  return path;
+}
 
 function glyphName(ch: string) {
   const cp = ch.codePointAt(0)!;
@@ -38,22 +64,7 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
   for (const ch of sorted) {
     const g = compileGlyph(doc, ch);
     if (!g || !g.contours.length) continue;
-    const path = new Path();
-    for (const c of g.contours) {
-      let started = false;
-      let px = NaN, py = NaN;
-      for (const [x, y] of c) {
-        const rx = Math.round(x + g.dx), ry = Math.round(y);
-        if (rx === px && ry === py) continue;
-        if (!started) path.moveTo(rx, ry);
-        else path.lineTo(rx, ry);
-        started = true;
-        px = rx;
-        py = ry;
-      }
-      if (started) path.close();
-    }
-    glyphs.push(new Glyph({ name: glyphName(ch), unicode: ch.codePointAt(0)!, advanceWidth: g.advance, path }));
+    glyphs.push(new Glyph({ name: glyphName(ch), unicode: ch.codePointAt(0)!, advanceWidth: g.advance, path: outlinePath(g.contours, g.dx) }));
   }
   const font = new Font({
     familyName: family,

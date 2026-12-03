@@ -13,8 +13,9 @@ const images = join(toolsDir, "editor-golden", mode);
 await mkdir(images, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: exe, headless: true });
+let fixtureId = "";
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   const $ = (selector: string) => page.locator(selector).first();
@@ -106,6 +107,7 @@ try {
   await page.getByRole("textbox", { name: "Font name" }).fill("Editor Golden");
   await button("Create font").click();
   await $(".stage .letter").waitFor();
+  fixtureId = new URL(page.url()).hash.split("/")[2];
   await screenshot("editor-design");
 
   await run(`
@@ -331,5 +333,7 @@ try {
   await dock.waitFor({ state: "detached" });
   check("No browser errors", errors.length === 0);
 } finally {
+  // the font made for this run goes again, so local accounts don't fill up with fixtures
+  if (fixtureId) await page.request.delete(`http://localhost:5203/api/fonts/${fixtureId}`).catch(() => {});
   await browser.close();
 }
