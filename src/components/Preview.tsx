@@ -1,15 +1,17 @@
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { liveFamily } from "../lib/store";
 import { canDock, dockWidth, setDockWidth, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { RulerSlider } from "./ui/RulerSlider";
 import { capture } from "../lib/pointer";
 import { theme as appTheme } from "../lib/theme";
+import { frameUpdate } from "../lib/frame";
 import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
 
 type Sample = "words" | "alphabet" | "paragraph";
-type Theme = "dark" | "paper";
+type Theme = "dark" | "paper" | "blue";
+const THEME_KEY = "create:preview-bg";
 
 const SAMPLES: Record<Sample, { size: number; text: (d: FontDoc) => string }> = {
   words: { size: 132, text: (d) => `${d.sample || "Handgloves"}\nHamburgefonstiv` },
@@ -29,71 +31,90 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
   const [sample, setSample] = createSignal<Sample>("words");
   const [text, setText] = createSignal(SAMPLES.words.text(props.doc));
   const [size, setSize] = createSignal(SAMPLES.words.size);
-  const [theme, setTheme] = createSignal<Theme>(appTheme() === "light" ? "paper" : "dark");
+  // the last background picked, otherwise whichever matches the app
+  const saved = localStorage.getItem(THEME_KEY);
+  const [theme, setThemeSignal] = createSignal<Theme>(
+    saved === "dark" || saved === "paper" || saved === "blue" ? saved : appTheme() === "light" ? "paper" : "dark",
+  );
+  const setTheme = (t: Theme) => {
+    setThemeSignal(t);
+    localStorage.setItem(THEME_KEY, t);
+  };
   const family = () => (liveFamily() ? `"${liveFamily()}", var(--sans)` : "var(--sans)");
 
   // big samples shrink to fit the longest line, until the size is set by hand
   let manual = false;
+  let measure: { text: string; family: string; width: number } | undefined;
   const fitSize = () => {
-    if (manual || !area) return;
     const preset = SAMPLES[sample()].size;
     if (sample() === "paragraph") return setSize(preset);
-    const probe = document.createElement("span");
-    probe.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:100px;font-family:${family()}`;
-    document.body.appendChild(probe);
-    let widest = 1;
-    for (const line of text().split("\n")) {
-      probe.textContent = line || " ";
-      widest = Math.max(widest, probe.getBoundingClientRect().width);
+    const value = text(), font = family();
+    if (measure?.text !== value || measure.family !== font) {
+      const probe = document.createElement("span");
+      probe.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;width:max-content;font-size:100px;font-family:${font}`;
+      probe.textContent = value.replace(/^$/gm, " ");
+      document.body.appendChild(probe);
+      measure = { text: value, family: font, width: Math.max(1, probe.getBoundingClientRect().width) };
+      probe.remove();
     }
-    probe.remove();
-    setSize(Math.max(12, Math.min(preset, Math.floor(((area.clientWidth || 600) / widest) * 100 * 0.97))));
-    requestAnimationFrame(grow);
+    setSize(Math.max(12, Math.min(preset, Math.floor(((area.clientWidth || 600) / measure.width) * 100 * 0.97))));
   };
 
   const grow = () => {
     area.style.height = "auto";
     area.style.height = area.scrollHeight + 2 + "px";
   };
+  let refit = false;
+  const updates = frameUpdate<void>(() => {
+    if (refit && !manual) fitSize();
+    refit = false;
+    grow();
+  });
+  const scheduleFit = () => {
+    refit = true;
+    updates.schedule();
+  };
   const pick = (s: Sample) => {
+    manual = false;
     setSample(s);
     setText(SAMPLES[s].text(props.doc));
     setSize(SAMPLES[s].size);
-    manual = false;
-    requestAnimationFrame(fitSize);
+    scheduleFit();
   };
 
+  createEffect(() => {
+    liveFamily();
+    scheduleFit();
+  });
   onMount(() => {
     if (!props.docked) {
       dialog.showModal();
       dialog.focus();
     }
-    requestAnimationFrame(fitSize);
-    // the live font may still be loading on a fresh page
-    void document.fonts.ready.then(() => requestAnimationFrame(fitSize));
-    const ro = new ResizeObserver(() => requestAnimationFrame(() => (manual ? grow() : fitSize())));
+    let disposed = false;
+    void document.fonts.ready.then(() => {
+      if (disposed) return;
+      measure = undefined;
+      scheduleFit();
+    });
+    let previousWidths = "";
+    const ro = new ResizeObserver(() => {
+      const widths = `${root.clientWidth}:${area.clientWidth}`;
+      if (widths === previousWidths) return;
+      previousWidths = widths;
+      scheduleFit();
+    });
     ro.observe(root);
-    onCleanup(() => ro.disconnect());
+    ro.observe(area);
+    onCleanup(() => {
+      disposed = true;
+      ro.disconnect();
+    });
   });
 
-  // dragging the left edge of the docked panel resizes it
-  const [resizing, setResizing] = createSignal(false);
-  const startResize = (e: PointerEvent) => {
-    e.preventDefault();
-    const handle = e.currentTarget as HTMLElement;
-    capture(handle, e.pointerId);
-    const right = root.getBoundingClientRect().right;
-    setResizing(true);
-    const mv = (ev: PointerEvent) => setDockWidth(right - ev.clientX);
-    const up = () => {
-      setResizing(false);
-      handle.removeEventListener("pointermove", mv);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-    };
-    handle.addEventListener("pointermove", mv);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
+  const [resize, setResize] = createSignal<{ id: number; right: number } | null>(null);
+  const endResize = (e: PointerEvent) => {
+    if (resize()?.id === e.pointerId) setResize(null);
   };
 
   const content = (): JSX.Element => (
@@ -114,7 +135,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           ]}
         />
         <div class="preview-size">
-          <RulerSlider label="Size" value={size()} min={12} max={260} step={1} unit="px" onInput={(v) => { manual = true; setSize(v); requestAnimationFrame(grow); }} />
+          <RulerSlider label="Size" value={size()} min={12} max={260} step={1} unit="px" onInput={(v) => { manual = true; setSize(v); updates.schedule(); }} />
         </div>
         <Segmented<Theme>
           label="Background"
@@ -123,6 +144,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           options={[
             { value: "dark", label: "Dark" },
             { value: "paper", label: "Paper" },
+            { value: "blue", label: "Blue" },
           ]}
         />
         <div class="preview-actions">
@@ -159,7 +181,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           value={text()}
           onInput={(e) => {
             setText(e.currentTarget.value);
-            grow();
+            updates.schedule();
           }}
           style={{
             "font-family": family(),
@@ -195,7 +217,7 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
       <aside
         ref={(el) => (root = el)}
         class="preview-sheet preview-dock"
-        classList={{ resizing: resizing() }}
+        classList={{ resizing: !!resize() }}
         data-theme={theme()}
         aria-label={`Preview of ${props.doc.name}`}
         style={{ width: `${dockWidth()}px` }}
@@ -207,7 +229,17 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
           aria-label="Resize preview"
           aria-valuenow={dockWidth()}
           tabIndex={0}
-          onPointerDown={startResize}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            capture(e.currentTarget, e.pointerId);
+            setResize({ id: e.pointerId, right: root.getBoundingClientRect().right });
+          }}
+          onPointerMove={(e) => {
+            const active = resize();
+            if (active?.id === e.pointerId) setDockWidth(active.right - e.clientX);
+          }}
+          onPointerUp={endResize}
+          onPointerCancel={endResize}
           onKeyDown={(e) => {
             const step = e.shiftKey ? 64 : 16;
             if (e.key === "ArrowLeft") (e.preventDefault(), setDockWidth(dockWidth() + step));

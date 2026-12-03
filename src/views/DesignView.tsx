@@ -1,13 +1,39 @@
-import { For, Show } from "solid-js";
+import { For, Show, createComputed, createSignal } from "solid-js";
 import type { Cap, FontDoc, Join, Params } from "../types/font";
 import { DEFAULT_METRICS, DEFAULT_PARAMS, METRIC_SPECS, PRESETS, SHAPE_SPECS, SPACING_SPECS, STROKE_SPECS, type ParamSpec } from "../constants/defaults";
 import { commit, fitGlyphs, setMetric, setParam, setParams } from "../lib/store";
+import { frameUpdate } from "../lib/frame";
 import { Stage } from "../components/Stage";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Segmented } from "../components/ui/Segmented";
 import { Icon } from "../components/ui/Icon";
 
 export function DesignView(props: { doc: FontDoc; fontId: string }) {
+  // The ruler and document update immediately; compile the construction drawing
+  // once for the latest value if several inputs arrive before the next paint.
+  const [stageDoc, setStageDoc] = createSignal(props.doc);
+  const updates = frameUpdate(setStageDoc);
+  let rulerInput = false;
+  createComputed(() => {
+    const next = props.doc;
+    if (rulerInput) updates.schedule(next);
+    else {
+      updates.cancel();
+      setStageDoc(next);
+    }
+  });
+  const changeRuler = (apply: () => void) => {
+    rulerInput = true;
+    try {
+      apply();
+    } finally {
+      rulerInput = false;
+    }
+  };
+  const finish = () => {
+    updates.flush();
+    commit();
+  };
   const slider = (spec: ParamSpec) => (
     <RulerSlider
       label={spec.label}
@@ -18,8 +44,8 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
       unit={spec.unit}
       hint={spec.hint}
       def={DEFAULT_PARAMS[spec.key] as number}
-      onInput={(v) => setParam(spec.key, v as never, { transient: true })}
-      onCommit={commit}
+      onInput={(v) => changeRuler(() => setParam(spec.key, v as never, { transient: true }))}
+      onCommit={finish}
     />
   );
   const activePreset = () =>
@@ -42,7 +68,7 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
 
   return (
     <div class="design">
-      <Stage doc={props.doc} fontId={props.fontId} />
+      <Stage doc={stageDoc()} fontId={props.fontId} />
       <div class="controls">
         <div class="controls-top">
           <div class="ctl-group">
@@ -100,8 +126,8 @@ export function DesignView(props: { doc: FontDoc; fontId: string }) {
                   max={m.max}
                   step={1}
                   def={DEFAULT_METRICS[m.key]}
-                  onInput={(v) => setMetric(m.key, v, { transient: true })}
-                  onCommit={commit}
+                  onInput={(v) => changeRuler(() => setMetric(m.key, v, { transient: true }))}
+                  onCommit={finish}
                 />
               )}
             </For>

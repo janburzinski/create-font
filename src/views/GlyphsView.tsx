@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import type { FontDoc, Vec } from "../types/font";
+import type { FontDoc, NodeRef, Vec } from "../types/font";
 import type { EditorTool } from "../types/ui";
 import { CHARSET_GROUPS } from "../constants/charset";
 import { compileGlyph, contoursToD, layoutText } from "../lib/compile";
@@ -9,14 +9,14 @@ import { hasTemplate } from "../lib/template";
 import { clearGlyph, commit, editPaths, fitGlyphs, mutate, resetGlyph } from "../lib/store";
 import { selectedChar, setSelectedChar, setTool, tool } from "../lib/ui-state";
 import { fmtNum } from "../lib/format";
-import { GlyphEditor, type Sel } from "../components/GlyphEditor";
+import { GlyphEditor } from "../components/GlyphEditor";
 import { GlyphSvg } from "../components/GlyphTile";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Segmented } from "../components/ui/Segmented";
 import { Icon } from "../components/ui/Icon";
 
 export function GlyphsView(props: { doc: FontDoc }) {
-  const [sel, setSel] = createSignal<Sel[]>([]);
+  const [sel, setSel] = createSignal<NodeRef[]>([]);
   const [showInspector, setShowInspector] = createSignal(false);
   const [resize, setResize] = createSignal(false);
   const char = () => selectedChar();
@@ -137,7 +137,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
           </button>
           <div style={{ flex: 1 }} />
           <span class="help hide-sm">
-            {tool() === "select" && "Click a stroke to move it · drag points to reshape · ⌘-drag moves the whole letter"}
+            {tool() === "select" && "Click a stroke to move it · drag its blue dots to round corners (⇧ just one) · ⌘-drag moves the whole letter"}
             {tool() === "pen" && "Click to add points · drag for curves · click the first point to close · Enter to finish"}
             {tool() === "draw" && "Draw a stroke; it becomes editable points"}
             {tool() === "erase" && "Tap or drag across strokes to remove them"}
@@ -228,7 +228,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
 
         <div class="help">
           <p><span class="kbd">V</span> select · <span class="kbd">P</span> pen · <span class="kbd">D</span> draw · <span class="kbd">E</span> erase</p>
-          <p>Click any stroke (a bar, a bowl, a dot) to grab all of it; shift-click adds more. Hold <span class="kbd">⌘</span> and drag to resize or move the whole letter; it snaps to the guide lines and the rest of the letter. Corners keep proportions (shift frees them), <span class="kbd">⌥</span> resizes from the centre.</p>
+          <p>Click any stroke (a bar, a bowl, a dot) to grab all of it; shift-click adds more. A selected stroke shows blue dots: drag one inside a corner to round every corner of the letter, or one on a curve to make the curves rounder or squarer (on a template letter that is the font-wide Roundness). Hold <span class="kbd">⇧</span> as you start dragging to change just that one corner or curve. Hold <span class="kbd">⌘</span> and drag to resize or move the whole letter; it snaps to the guide lines and the rest of the letter. Corners keep proportions (shift frees them), <span class="kbd">⌥</span> resizes from the centre.</p>
           <p>Arrows nudge (shift for 10) · <span class="kbd">⌫</span> deletes points · space-drag or two fingers pan · pinch or ⌘-scroll zooms.</p>
           <p>Strokes follow the pen settings in Design. “Expand to outline” turns them into fixed outlines you can edit point by point.</p>
         </div>

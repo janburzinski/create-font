@@ -1,8 +1,9 @@
 import * as ClipperNS from "clipper-lib";
-import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Vec } from "../types/font";
+import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Params, Vec } from "../types/font";
 import { TEMPLATES, evalSpec, appendArc } from "./template";
 import { boundsOf, flattenPath, nodeBounds, transformSkeleton } from "./geometry";
 import { strokePath } from "./stroke";
+import { roundCorners } from "./rounding";
 import { uid } from "./id";
 
 const ClipperLib: typeof ClipperNS = (ClipperNS as unknown as { default?: typeof ClipperNS }).default ?? ClipperNS;
@@ -23,7 +24,7 @@ export function unionOutline(strokes: Vec[][], fills: Vec[][]): Vec[][] {
   c.AddPaths(toClipper(fills), ClipperLib.PolyType.ptClip, true);
   const solution: ClipperNS.Paths = [];
   c.Execute(ClipperLib.ClipType.ctUnion, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftEvenOdd);
-  const cleaned = ClipperLib.Clipper.CleanPolygons(solution, 0.3 * SCALE) as ClipperNS.Paths;
+  const cleaned = ClipperLib.Clipper.CleanPolygons(solution, 0.05 * SCALE) as ClipperNS.Paths;
   return cleaned
     .filter((p) => p.length >= 3)
     .map((p) => p.map((pt) => [pt.X / SCALE, pt.Y / SCALE] as Vec))
@@ -36,24 +37,15 @@ function area(p: Vec[]) {
   return -a / 2;
 }
 
-// ---- hashing for the cache --------------------------------------------------
-
-const hashes = new WeakMap<object, string>();
-function fnv(str: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+// Keep structural reuse across copies of a document, including worker messages.
+const serialized = new WeakMap<object, string>();
+function structuralKey(value: object): string {
+  let key = serialized.get(value);
+  if (key === undefined) {
+    key = JSON.stringify(value);
+    serialized.set(value, key);
   }
-  return (h >>> 0).toString(36) + str.length.toString(36);
-}
-function hashOf(obj: object): string {
-  let h = hashes.get(obj);
-  if (!h) {
-    h = fnv(JSON.stringify(obj));
-    hashes.set(obj, h);
-  }
-  return h;
+  return key;
 }
 
 // ---- skeletons --------------------------------------------------------------
@@ -109,34 +101,53 @@ export function materialize(doc: FontDoc, char: string): GlyphPath[] {
   }));
 }
 
+/** The existing custom paths, or a fresh editable copy of the template. */
+export function editablePaths(doc: FontDoc, char: string): GlyphPath[] {
+  const glyph = doc.glyphs[char];
+  return glyph?.mode === "custom" ? glyph.paths : materialize(doc, char);
+}
+
 // ---- compile ----------------------------------------------------------------
 
-const cache = new Map<string, CompiledGlyph>();
+const cache = new Map<string, { outline: ReturnType<typeof compileOutline>; glyph: CompiledGlyph }>();
+const outlineParams = new WeakMap<Params, string>();
 
-function glyphKey(doc: FontDoc, char: string, g: Glyph): string {
-  const spec = TEMPLATES[char];
-  let key = char + "|" + hashOf(g) + "|" + hashOf(doc.params) + "|" + hashOf(doc.metrics);
-  if (g.mode === "template" && spec?.ref) {
-    const base = doc.glyphs[spec.ref];
-    key += "|" + (base ? hashOf(base) : "-");
+function outlineParamsKey(p: Params) {
+  let key = outlineParams.get(p);
+  if (key === undefined) {
+    const { spacing: _spacing, wordSpace: _wordSpace, ...geometry } = p;
+    key = JSON.stringify(geometry);
+    outlineParams.set(p, key);
   }
   return key;
 }
 
-export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
+function skeletonKey(doc: FontDoc, char: string, g: Glyph, depth = 0): string {
+  const spec = TEMPLATES[char];
+  const round = "~" + (g.cornerRadius ?? 0);
+  if (g.mode === "custom" || !spec) return "paths:" + structuralKey(g.paths) + round;
+  if (!spec.ref) return "template" + round;
+  const base = doc.glyphs[spec.ref];
+  return "ref:" + (base && depth <= 2 ? skeletonKey(doc, spec.ref, base, depth + 1) : "-") + round;
+}
+
+/** The letter's corner radius; accented letters follow their base letter unless they have their own. */
+function letterRadius(doc: FontDoc, char: string, depth = 0): number {
   const g = doc.glyphs[char];
-  if (char === " ") {
-    return { char, contours: [], bounds: null, skeleton: [], advance: Math.round(doc.params.wordSpace * doc.params.width), dx: 0 };
-  }
-  if (!g) return null;
-  const key = glyphKey(doc, char, g);
-  const hit = cache.get(key);
-  if (hit) return hit;
+  if (g?.cornerRadius !== undefined) return g.cornerRadius;
+  const ref = g?.mode !== "custom" ? TEMPLATES[char]?.ref : undefined;
+  return ref && depth <= 2 ? letterRadius(doc, ref, depth + 1) : 0;
+}
+
+function compileOutline(doc: FontDoc, char: string) {
   const sk = resolveSkeleton(doc, char) ?? [];
+  // the editor shows the skeleton as drawn; the pen follows it with any rounded corners applied
   const skeleton = transformSkeleton(sk, doc.params, char);
+  const rounded = roundCorners(sk, letterRadius(doc, char));
+  const drawn = rounded === sk ? skeleton : transformSkeleton(rounded, doc.params, char);
   const strokes: Vec[][] = [];
   const fills: Vec[][] = [];
-  for (const path of skeleton) {
+  for (const path of drawn) {
     if (!path.nodes.length) continue;
     if (path.kind === "fill") {
       const poly = flattenPath({ ...path, closed: true });
@@ -144,14 +155,31 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
     } else strokes.push(...strokePath(path, doc.params));
   }
   const contours = unionOutline(strokes, fills);
-  const bounds = boundsOf(contours);
+  return { contours, bounds: boundsOf(contours), skeleton };
+}
+
+export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
+  if (char === " ") {
+    return { char, contours: [], bounds: null, skeleton: [], advance: Math.round(doc.params.wordSpace * doc.params.width), dx: 0 };
+  }
+  const g = doc.glyphs[char];
+  if (!g) return null;
+  const key = char.length + ":" + char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
+  const cached = cache.get(key);
+  const outline = cached?.outline ?? compileOutline(doc, char);
+  const { bounds } = outline;
   const sp = doc.params.spacing;
-  const advance = bounds ? Math.round(bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb) : Math.round(2 * sp + g.lsb + g.rsb + 200);
+  const width = bounds ? bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
+  const advance = Math.max(Math.round(width), 10);
   const dx = bounds ? sp + g.lsb - bounds.minX : sp + g.lsb;
-  const out: CompiledGlyph = { char, contours, bounds, skeleton, advance: Math.max(advance, 10), dx };
-  if (cache.size > 3000) cache.clear();
-  cache.set(key, out);
-  return out;
+  if (cached?.glyph.advance === advance && cached.glyph.dx === dx) return cached.glyph;
+  const glyph: CompiledGlyph = { char, ...outline, advance, dx };
+  if (cached) cached.glyph = glyph;
+  else {
+    if (cache.size > 3000) cache.clear();
+    cache.set(key, { outline, glyph });
+  }
+  return glyph;
 }
 
 export function hasInk(doc: FontDoc, char: string) {
@@ -181,8 +209,13 @@ export function layoutText(doc: FontDoc, text: string): { items: LaidGlyph[]; wi
   return { items, width: x };
 }
 
+const svgPaths = new WeakMap<Vec[][], { dx: number; d: string }>();
+
 /** SVG path data with y flipped, so it can sit in a y-down viewBox. */
 export function contoursToD(contours: Vec[][], dx = 0, dy = 0, precision = 1): string {
+  const cacheable = dy === 0 && precision === 1;
+  const cached = cacheable ? svgPaths.get(contours) : undefined;
+  if (cached?.dx === dx) return cached.d;
   const f = (v: number) => (Math.round(v * precision) / precision).toString();
   let d = "";
   for (const c of contours) {
@@ -191,6 +224,7 @@ export function contoursToD(contours: Vec[][], dx = 0, dy = 0, precision = 1): s
     for (let i = 1; i < c.length; i++) d += "L" + f(c[i][0] + dx) + " " + f(-(c[i][1] + dy));
     d += "Z";
   }
+  if (cacheable) svgPaths.set(contours, { dx, d });
   return d;
 }
 
@@ -224,6 +258,23 @@ export function skeletonToD(paths: GlyphPath[], map: (x: number, y: number) => V
 export function textPreview(doc: FontDoc, text: string): { d: string; width: number } {
   const { items, width } = layoutText(doc, text);
   let d = "";
-  for (const it of items) if (it.glyph) d += contoursToD(it.glyph.contours, it.x + it.glyph.dx, 0, 1);
+  for (const { glyph, x } of items) {
+    if (!glyph) continue;
+    const offset = x + glyph.dx;
+    for (const contour of glyph.contours) {
+      let lastX = 0, lastY = 0;
+      for (let i = 0; i < contour.length; i++) {
+        const [px, py] = contour[i];
+        const nextX = Math.round(px + offset), nextY = Math.round(-py);
+        // Round the absolute coordinates first, then encode exact deltas.
+        const dx = nextX - lastX, dy = nextY - lastY;
+        const prefix = i === 0 ? "M" : i === 1 ? "l" : dx < 0 ? "" : " ";
+        d += prefix + dx + (dy < 0 ? "" : " ") + dy;
+        lastX = nextX;
+        lastY = nextY;
+      }
+      if (contour.length) d += "Z";
+    }
+  }
   return { d, width };
 }

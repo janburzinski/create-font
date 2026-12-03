@@ -14,40 +14,37 @@ const enc = new TextEncoder();
 // Workers cap PBKDF2 at 100k iterations; it runs natively, unlike scrypt in JS, so it fits the CPU budget
 const ITERATIONS = 100_000;
 
-const toHex = (buf: ArrayBuffer | Uint8Array) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-const fromHex = (hex: string) => new Uint8Array(hex.match(/../g)?.map((h) => parseInt(h, 16)) ?? []);
-
 async function pbkdf2(password: string, salt: Uint8Array, iterations: number) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256));
 }
 
-/** compares in constant time so a wrong guess doesn't leak how close it was */
 function sameBytes(a: Uint8Array, b: Uint8Array) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
 }
 
 async function hashPassword(password: string) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  return `pbkdf2-sha256$${ITERATIONS}$${toHex(salt)}$${toHex(await pbkdf2(password, salt, ITERATIONS))}`;
+  const digest = await pbkdf2(password, salt, ITERATIONS);
+  return `pbkdf2-sha256$${ITERATIONS}$${salt.toHex()}$${digest.toHex()}`;
 }
 
 async function verifyPassword({ hash, password }: { hash: string; password: string }) {
-  const [algo, iter, salt, expected] = hash.split("$");
-  if (algo !== "pbkdf2-sha256" || !iter || !salt || !expected) return false;
-  return sameBytes(await pbkdf2(password, fromHex(salt), Number(iter)), fromHex(expected));
+  const stored = /^pbkdf2-sha256\$(\d+)\$([\da-fA-F]{32})\$([\da-fA-F]{64})$/.exec(hash);
+  if (!stored) return false;
+  const [, iterations, salt, expected] = stored;
+  const digest = await pbkdf2(password, Uint8Array.fromHex(salt), Number(iterations));
+  return sameBytes(digest, Uint8Array.fromHex(expected));
 }
 
 function codeMatches(given: string, expected: string) {
   return sameBytes(enc.encode(given.trim()), enc.encode(expected.trim()));
 }
 
-let cached: { origin: string; auth: ReturnType<typeof makeAuth> } | null = null;
+let cached: { env: AuthEnv; origin: string; auth: ReturnType<typeof makeAuth> } | undefined;
 
 function makeAuth(env: AuthEnv, origin: string) {
+  const inviteCode = env.INVITE_CODE;
   const allowed = new Set((env.ALLOWED_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
   return betterAuth({
     appName: "create",
@@ -73,11 +70,18 @@ function makeAuth(env: AuthEnv, origin: string) {
       window: 60,
       max: 120,
       customRules: {
+        "/get-session": false,
+        "/ok": false,
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 60, max: 5 },
       },
     },
     advanced: {
+      database: {
+        joins: true,
+        // The auth schema is managed by the numbered D1 migrations.
+        validateSchema: false,
+      },
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
     },
     hooks: {
@@ -85,7 +89,7 @@ function makeAuth(env: AuthEnv, origin: string) {
         if (ctx.path !== "/sign-up/email") return;
         const email = String(ctx.body?.email ?? "").trim().toLowerCase();
         const code = ctx.headers?.get("x-invite-code") ?? "";
-        const invited = !!env.INVITE_CODE && !!code && codeMatches(code, env.INVITE_CODE);
+        const invited = !!inviteCode && !!code && codeMatches(code, inviteCode);
         if (!allowed.has(email) && !invited) {
           throw new APIError("FORBIDDEN", {
             message: code ? "That invite code doesn't work." : "create is invite-only. Enter an invite code to make an account.",
@@ -96,9 +100,17 @@ function makeAuth(env: AuthEnv, origin: string) {
   });
 }
 
-/** one Better Auth instance per isolate and origin */
+/** Reuse the last instance while its binding, origin, and configuration match. */
 export function getAuth(env: AuthEnv, origin: string) {
   if (!env.BETTER_AUTH_SECRET) throw new Error("BETTER_AUTH_SECRET is not set");
-  if (cached?.origin !== origin) cached = { origin, auth: makeAuth(env, origin) };
+  if (
+    cached?.origin !== origin ||
+    cached.env.DB !== env.DB ||
+    cached.env.BETTER_AUTH_SECRET !== env.BETTER_AUTH_SECRET ||
+    cached.env.ALLOWED_EMAILS !== env.ALLOWED_EMAILS ||
+    cached.env.INVITE_CODE !== env.INVITE_CODE
+  ) {
+    cached = { env: { ...env }, origin, auth: makeAuth(env, origin) };
+  }
   return cached.auth;
 }

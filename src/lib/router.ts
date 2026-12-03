@@ -1,24 +1,46 @@
-import { createSignal } from "solid-js";
+import { createSignal, startTransition } from "solid-js";
 import type { Route, View } from "../types/ui";
 
-const VIEWS: View[] = ["design", "glyphs", "write", "test"];
+const VIEWS: readonly View[] = ["design", "glyphs", "write", "test"];
 
 function parse(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "f" && parts[1]) {
-    const view = (VIEWS as string[]).includes(parts[2]) ? (parts[2] as View) : "design";
-    return { name: "font", id: parts[1], view };
-  }
-  return { name: "library" };
+  const [section, id, requestedView] = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (section === "sign-in") return { name: "sign-in" };
+  if (section !== "f" || !id) return { name: "library" };
+  return { name: "font", id, view: VIEWS.find((view) => view === requestedView) ?? "design" };
 }
 
 const [route, setRoute] = createSignal<Route>(parse(location.hash));
-window.addEventListener("hashchange", () => setRoute(parse(location.hash)));
+// Keep the current view visible until the next section's code is ready.
+window.addEventListener("hashchange", () => void startTransition(() => setRoute(parse(location.hash))));
 
 export { route };
 
-export function navigate(r: Route) {
-  const hash = r.name === "library" ? "#/" : `#/f/${r.id}/${r.view}`;
+const RETURN_KEY = "create:after-sign-in";
+
+/** An account font someone was sent away from while signed out, to reopen after they sign in. */
+export function rememberReturn(route: Route) {
+  try { sessionStorage.setItem(RETURN_KEY, hrefFor(route)); } catch { /* storage blocked: they land in the library */ }
+}
+
+export function takeReturn(): Route | null {
+  try {
+    const href = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return href ? parse(href) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hrefFor(route: Route) {
+  if (route.name === "library") return "#/";
+  if (route.name === "sign-in") return "#/sign-in";
+  return `#/f/${route.id}/${route.view}`;
+}
+
+export function navigate(route: Route) {
+  const hash = hrefFor(route);
   if (location.hash !== hash) location.hash = hash;
-  else setRoute(r);
+  else void startTransition(() => setRoute(route));
 }

@@ -1,148 +1,278 @@
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
-import { route, navigate } from "./lib/router";
-import { closeFont, dismissToast, dropFont, doc, flushSave, fontId, loadError, loading, openFont, redo, toast, toasts, undo } from "./lib/store";
-import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
-import { Preview } from "./components/Preview";
-import { ChromeBar, TabBar } from "./components/TopBar";
-import { HistoryPanel } from "./components/HistoryPanel";
-import { Library } from "./views/Library";
-import { DesignView } from "./views/DesignView";
-import { GlyphsView } from "./views/GlyphsView";
-import { WriteView } from "./views/WriteView";
-import { TestView } from "./views/TestView";
-import { For } from "solid-js";
+import { ErrorBoundary, For, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import { Account, ChromeBar, SignInButton } from "./components/AppChrome";
+import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
+import { signOut } from "./lib/account";
+import { accountId, forgetPreAccountData, session } from "./lib/auth";
+import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
 import { installInterfaceSounds } from "./lib/sound";
-import { forgetPreAccountData, session } from "./lib/auth";
+import { dismissToast, toast, toasts } from "./lib/toasts";
+import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { SignIn } from "./views/SignIn";
 
-export function App() {
-  // a memo: session refreshes (e.g. on window focus) that keep the same account change nothing
-  const userId = createMemo(() => session().data?.user.id ?? null);
-  const [ready, setReady] = createSignal(false);
-  let lastUser: string | null = null;
-  createEffect(
-    on(userId, (id) => {
-      setReady(false);
-      // nothing of one account may show up for the next one
-      dropFont();
-      if (id && lastUser && id !== lastUser && route().name === "font") navigate({ name: "library" });
-      if (id) lastUser = id;
-      if (!id) return;
-      forgetPreAccountData();
-      setReady(true);
-    }),
-  );
+const Library = lazy(() => import("./views/Library").then(({ Library }) => ({ default: Library })));
+const DesignView = lazy(() => import("./views/DesignView").then(({ DesignView }) => ({ default: DesignView })));
+const GlyphsView = lazy(() => import("./views/GlyphsView").then(({ GlyphsView }) => ({ default: GlyphsView })));
+const WriteView = lazy(() => import("./views/WriteView").then(({ WriteView }) => ({ default: WriteView })));
+const TestView = lazy(() => import("./views/TestView").then(({ TestView }) => ({ default: TestView })));
+const Preview = lazy(() => import("./components/Preview").then(({ Preview }) => ({ default: Preview })));
+const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(({ HistoryPanel }) => ({ default: HistoryPanel })));
 
-  let lastId: string | null = null;
-  createEffect(
-    on([route, ready], ([r, ok]) => {
-      if (!ok) {
-        lastId = null;
-        setHistoryOpen(false);
-        setPreviewOpen(false);
-        if (fontId()) void closeFont();
-        return;
-      }
-      if (r.name === "font" && r.id !== lastId) setSelectedChar("a");
-      if (r.name !== "font" || r.id !== lastId) setPreviewOpen(false);
-      lastId = r.name === "font" ? r.id : null;
-      if (r.name === "font") void openFont(r.id);
-      else {
-        setHistoryOpen(false);
-        if (fontId()) void closeFont();
-      }
-    }),
+const fontViews = { design: DesignView, glyphs: GlyphsView, write: WriteView, test: TestView };
+
+async function loadEditor() {
+  const [store, bar] = await Promise.all([import("./lib/store"), import("./components/TopBar")]);
+  return { store, bar };
+}
+
+function preloadDesign() {
+  void loadEditor().catch(() => {});
+  void DesignView.preload().catch(() => {});
+}
+
+function LoadingView() {
+  return <div class="center-fill"><div class="spinner" /></div>;
+}
+
+function UnavailableView(props: { message?: string }) {
+  return (
+    <div class="center-fill">
+      <div style={{ display: "grid", gap: "12px", "justify-items": "center" }}>
+        <span>{props.message ?? "This view couldn't load."}</span>
+        <Show when={props.message} fallback={<button class="btn" onClick={() => location.reload()}>Reload</button>}>
+          <button class="btn" onClick={() => navigate({ name: "library" })}>Back to your fonts</button>
+        </Show>
+      </div>
+    </div>
   );
+}
+
+export function App() {
+  // A session refresh for the same account doesn't restart the workspace.
+  const user = createMemo(accountId);
+  const [workspaceAccount, setWorkspaceAccount] = createSignal<string | null>(null);
+  const readyAccount = () => workspaceAccount() === user() ? workspaceAccount() : null;
+  const fontRoute = createMemo(() => {
+    const current = route();
+    return current.name === "font" ? current : undefined;
+  });
+  const routeFontId = createMemo(() => fontRoute()?.id);
+  /** Signed out: the editor still works, on one font kept in this browser. */
+  const guest = createMemo(() => !session().isPending && !user());
+  const signingIn = () => guest() && route().name === "sign-in";
+  const targetFont = createMemo(() => readyAccount() ? routeFontId() : guest() && !signingIn() ? DEVICE_FONT_ID : undefined);
+  const workspace = createMemo(() => readyAccount() ?? (guest() && !signingIn() ? DEVICE_FONT_ID : null));
+  const [editor] = createResource<Awaited<ReturnType<typeof loadEditor>>, boolean>(
+    () => !!targetFont(),
+    (_, { value }) => value ?? loadEditor(),
+  );
+  const activeEditor = () => editor.error ? undefined : editor.latest;
+  const store = () => activeEditor()?.store;
+  const font = createMemo(() => {
+    const current = fontRoute();
+    const loaded = activeEditor();
+    if (!workspace() || !current || !loaded) return;
+    const doc = loaded.store.doc();
+    const id = loaded.store.fontId();
+    if (doc && id) return { doc, id, view: current.view, bar: loaded.bar };
+  });
+
+  // Without an account every address leads to the device font (or the sign-in page).
+  createEffect(() => {
+    if (!guest() || signingIn()) return;
+    const current = fontRoute();
+    if (current?.id === DEVICE_FONT_ID) return;
+    if (current) rememberReturn(current);
+    navigate({ name: "font", id: DEVICE_FONT_ID, view: current?.view ?? "design" });
+  });
+  // Signed in: the sign-in page and the device font's address lead to the account's fonts,
+  // and a font made on this device before signing in moves into the account.
+  createEffect(on(readyAccount, (id) => {
+    if (!id) return;
+    const r = route();
+    const back = takeReturn();
+    const fromDevice = r.name === "sign-in" || (r.name === "font" && r.id === DEVICE_FONT_ID);
+    const leave = () => { if (fromDevice) navigate(back ?? { name: "library" }); };
+    if (!hasDeviceFont()) return leave();
+    void loadEditor()
+      .then(({ store }) => store.adoptDeviceFont())
+      .then((adopted) => {
+        if (readyAccount() !== id) return;
+        if (adopted) navigate({ name: "font", id: adopted, view: r.name === "font" ? r.view : "design" });
+        else leave();
+      });
+  }));
+  // Already signed in, the sign-in page has nothing to offer.
+  createEffect(on(route, (r) => {
+    if (r.name === "sign-in" && readyAccount()) navigate({ name: "library" });
+  }, { defer: true }));
+
+  let lastUser: string | null = null;
+  createEffect(on([user, routeFontId], ([id, target], previous) => {
+    if (id !== previous?.[0]) setWorkspaceAccount(null);
+    if (!id || id === workspaceAccount()) return;
+    if (lastUser && id !== lastUser && target) {
+      navigate({ name: "library" });
+      return;
+    }
+    lastUser = id;
+    forgetPreAccountData();
+    setWorkspaceAccount(id);
+  }));
+
+  // One place for what's open: when the owner changes (sign-in, sign-out, another account) the old
+  // document is released first, then the target opens, so the two can never race.
+  createEffect(on([targetFont, store, user], ([id, state, owner], previous) => {
+    if (previous && owner !== previous[2]) {
+      state?.dropFont();
+      setHistoryOpen(false);
+    }
+    if (id !== previous?.[0]) {
+      setPreviewOpen(false);
+      if (id) setSelectedChar("a");
+    }
+    if (id) void state?.openFont(id);
+    else {
+      setHistoryOpen(false);
+      if (state?.fontId()) void state.closeFont();
+    }
+  }));
+
+  // Fetch the requested section alongside the store and document.
+  createEffect(() => {
+    const current = fontRoute();
+    if (workspace() && current) void fontViews[current.view].preload().catch(() => {});
+  });
+
+  let warmed = false;
+  createEffect(on(() => !!font(), (visible) => {
+    if (warmed || !visible) return;
+    warmed = true;
+    const prefetch = () => {
+      for (const view of [...Object.values(fontViews), Preview, HistoryPanel]) void view.preload().catch(() => {});
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(prefetch);
+    else window.setTimeout(prefetch, 600);
+  }));
+
+  async function signOutFromLibrary() {
+    await store()?.closeFont();
+    await signOut();
+  }
 
   onMount(() => onCleanup(installInterfaceSounds()));
 
   onMount(() => {
-    const kd = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod || !ready() || route().name !== "font") return;
-      const t = e.target as HTMLElement;
-      const typing = t.tagName === "INPUT" || t.tagName === "TEXTAREA";
-      if (e.key.toLowerCase() === "z" && !typing) {
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-      } else if (e.key.toLowerCase() === "y" && !typing) {
-        e.preventDefault();
-        redo();
-      } else if (e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void flushSave().then((ok) => toast(ok ? "Saved" : "Saved on this device, syncing when online"));
+    const keydown = (event: KeyboardEvent) => {
+      const state = store();
+      if (!(event.metaKey || event.ctrlKey) || !targetFont() || !state) return;
+      const key = event.key.toLowerCase();
+      if (key === "s" && event.shiftKey) {
+        event.preventDefault();
+        if (state.isDeviceFont()) toast("Versions live in an account. Sign in to save them.");
+        else void state.snapshot();
+        return;
       }
+      if (key === "s") {
+        event.preventDefault();
+        void state.flushSave().then((ok) => toast(ok ? "Saved" : "Saved on this device, syncing when online"));
+        return;
+      }
+      if (key !== "z" && key !== "y") return;
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) state.redo();
+      else state.undo();
     };
-    window.addEventListener("keydown", kd);
-    onCleanup(() => window.removeEventListener("keydown", kd));
+    window.addEventListener("keydown", keydown);
+    onCleanup(() => window.removeEventListener("keydown", keydown));
   });
 
   return (
-    <div class="app">
-      <ChromeBar />
-      <div class="surface">
-      <Show
-        when={ready()}
-        fallback={
-          <main class="main">
-            <Show when={!session().isPending && !userId()} fallback={<div class="center-fill"><div class="spinner" /></div>}>
-              <SignIn />
+    <div class="app" classList={{ "has-dock": !!font() }}>
+      <ChromeBar
+        name={<Show when={font()?.bar} keyed>{(Bar) => <Bar.FontName />}</Show>}
+        actions={
+          <Show when={workspace()}>
+            <Show when={font()?.bar} keyed fallback={<Show when={readyAccount()}><Account onSignOut={signOutFromLibrary} /></Show>}>
+              {(Bar) => <><Bar.FontActions /><Bar.FontOutputs /></>}
             </Show>
-          </main>
+            <Show when={!readyAccount()}>
+              <SignInButton />
+            </Show>
+          </Show>
         }
-      >
-      <TabBar />
-      <div class="workspace">
-      <main class="main">
-        <Switch>
-          <Match when={route().name === "library"}>
-            <Library />
-          </Match>
-          <Match when={route().name === "font"}>
-            <Show
-              when={doc() && fontId()}
-              fallback={
-                <div class="center-fill">
-                  <Show when={loadError()} fallback={<Show when={loading()}><div class="spinner" /></Show>}>
-                    <div style={{ display: "grid", gap: "12px", "justify-items": "center" }}>
-                      <span>{loadError()}</span>
-                      <button class="btn" onClick={() => navigate({ name: "library" })}>Back to your fonts</button>
-                    </div>
-                  </Show>
-                </div>
-              }
-            >
-              <h1 class="sr-only">{doc()!.name}: {({ design: "design", glyphs: "glyphs", write: "write", test: "test" } as Record<string, string>)[(route() as { view: string }).view]}</h1>
-              <Switch>
-                <Match when={route().name === "font" && (route() as { view: string }).view === "design"}>
-                  <DesignView doc={doc()!} fontId={fontId()!} />
-                </Match>
-                <Match when={(route() as { view: string }).view === "glyphs"}>
-                  <GlyphsView doc={doc()!} />
-                </Match>
-                <Match when={(route() as { view: string }).view === "write"}>
-                  <WriteView doc={doc()!} />
-                </Match>
-                <Match when={(route() as { view: string }).view === "test"}>
-                  <TestView doc={doc()!} />
-                </Match>
-              </Switch>
-            </Show>
-          </Match>
-        </Switch>
-      </main>
-      <Show when={previewDocked() && canDock() && route().name === "font" && doc()}>
-        <Preview doc={doc()!} docked />
+      />
+      {/* The keyboard reaches the sections before the canvas. */}
+      <Show when={font()}>
+        {(current) => {
+          const Dock = current().bar.FontDock;
+          return <Dock id={current().id} view={current().view} />;
+        }}
       </Show>
+      <div class="surface">
+        <Show
+          when={workspace()}
+          keyed
+          fallback={
+            <main class="main">
+              <Show when={signingIn()} fallback={<LoadingView />}>
+                <SignIn />
+              </Show>
+            </main>
+          }
+        >
+          {(owner) => (
+            <div class="workspace">
+              <main class="main">
+                <ErrorBoundary fallback={<UnavailableView />}>
+                  <Suspense fallback={<LoadingView />}>
+                    <Switch>
+                      <Match when={!fontRoute() && readyAccount()}>
+                        <Library accountId={owner} preloadFont={preloadDesign} />
+                      </Match>
+                      <Match when={editor.error}>
+                        <UnavailableView />
+                      </Match>
+                      <Match when={font()}>
+                        {(current) => (
+                          <>
+                            <h1 class="sr-only">{current().doc.name}: {current().view}</h1>
+                            <Dynamic component={fontViews[current().view]} doc={current().doc} fontId={current().id} />
+                          </>
+                        )}
+                      </Match>
+                      <Match when={true}>
+                        <Show when={store()?.loadError()} fallback={<LoadingView />}>
+                          {(message) => <UnavailableView message={message()} />}
+                        </Show>
+                      </Match>
+                    </Switch>
+                  </Suspense>
+                </ErrorBoundary>
+              </main>
+              <Show when={previewDocked() && canDock() && font()}>
+                {(current) => (
+                  <ErrorBoundary fallback={<UnavailableView />}>
+                    <Suspense><Preview doc={current().doc} docked /></Suspense>
+                  </ErrorBoundary>
+                )}
+              </Show>
+            </div>
+          )}
+        </Show>
       </div>
+      <Show when={previewOpen() && font()}>
+        {(current) => (
+          <ErrorBoundary fallback={<UnavailableView />}>
+            <Suspense><Preview doc={current().doc} /></Suspense>
+          </ErrorBoundary>
+        )}
       </Show>
-      </div>
-      <Show when={ready() && previewOpen() && route().name === "font" && doc()}>
-        <Preview doc={doc()!} />
-      </Show>
-      <Show when={ready() && historyOpen() && route().name === "font" && doc()}>
-        <HistoryPanel />
+      <Show when={historyOpen() && font()?.id !== DEVICE_FONT_ID && font()}>
+        <ErrorBoundary fallback={<UnavailableView />}>
+          <Suspense><HistoryPanel /></Suspense>
+        </ErrorBoundary>
       </Show>
       <div class="toasts" role="status" aria-live="polite">
         <For each={toasts()}>
@@ -150,7 +280,7 @@ export function App() {
             <div class="toast" classList={{ error: t.tone === "error" }}>
               <span>{t.text}</span>
               <Show when={t.action}>
-                <button class="btn btn-sm" onClick={() => { t.action!.run(); dismissToast(t.id); }}>{t.action!.label}</button>
+                {(action) => <button class="btn btn-sm" onClick={() => { action().run(); dismissToast(t.id); }}>{action().label}</button>}
               </Show>
               <button class="btn btn-ghost btn-icon btn-sm" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>×</button>
             </div>

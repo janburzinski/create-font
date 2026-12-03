@@ -41,12 +41,30 @@ function support(nib: Nib, nx: number, ny: number): Vec {
   return [nib.ux * c0 + pux * c1, nib.uy * c0 + puy * c1];
 }
 
-function nibPolygon(nib: Nib, cx: number, cy: number, m: number): Vec[] {
-  const n = Math.max(16, Math.min(64, Math.ceil((nib.a * m) / 2.5)));
+/** How far a polygon edge may sit inside the true curve, in font units. */
+const ARC_TOLERANCE = 0.1;
+
+/** Points for a full turn of radius r, so no edge strays more than ARC_TOLERANCE (always even). */
+function arcSteps(r: number) {
+  if (r <= ARC_TOLERANCE) return 16;
+  const n = Math.ceil(Math.PI / Math.acos(1 - ARC_TOLERANCE / r));
+  return Math.max(16, Math.min(160, n + (n % 2)));
+}
+
+/**
+ * The nib's outline as a polygon. With `side` (a point on the nib, relative to its centre)
+ * the polygon has a corner exactly there and opposite it: where a cap or join meets the
+ * straight sides of the stroke, so the seam has no notch.
+ */
+function nibPolygon(nib: Nib, cx: number, cy: number, m: number, side?: Vec): Vec[] {
+  const n = arcSteps(nib.a * m);
   const pux = -nib.uy, puy = nib.ux;
+  const phase = side && nib.b > 1e-9
+    ? Math.atan2((side[0] * pux + side[1] * puy) / (nib.b * m), (side[0] * nib.ux + side[1] * nib.uy) / (nib.a * m))
+    : 0;
   const out: Vec[] = [];
   for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
+    const t = phase + (i / n) * Math.PI * 2;
     const c0 = Math.cos(t) * nib.a * m, c1 = Math.sin(t) * nib.b * m;
     out.push([cx + nib.ux * c0 + pux * c1, cy + nib.uy * c0 + puy * c1]);
   }
@@ -54,7 +72,7 @@ function nibPolygon(nib: Nib, cx: number, cy: number, m: number): Vec[] {
 }
 
 export function circle(cx: number, cy: number, r: number): Vec[] {
-  const n = Math.max(16, Math.min(64, Math.ceil(r / 2.5)));
+  const n = arcSteps(r);
   const out: Vec[] = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -82,9 +100,14 @@ function selfIntersects(pts: Vec[], closed: boolean): boolean {
   const segs = closed ? n : n - 1;
   for (let i = 0; i < segs; i++) {
     const a = pts[i], b = pts[(i + 1) % n];
+    const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]);
+    const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]);
     for (let j = i + 2; j < segs; j++) {
       if (closed && i === 0 && j === segs - 1) continue;
-      if (segIntersect(a, b, pts[j], pts[(j + 1) % n])) return true;
+      const c = pts[j], d = pts[(j + 1) % n];
+      if ((c[0] < minX && d[0] < minX) || (c[0] > maxX && d[0] > maxX) ||
+          (c[1] < minY && d[1] < minY) || (c[1] > maxY && d[1] > maxY)) continue;
+      if (segIntersect(a, b, c, d)) return true;
     }
   }
   return false;
@@ -205,10 +228,10 @@ export function strokePath(path: GlyphPath, params: Params): Vec[][] {
     }
     const L: Vec[] = clean.map((p) => [p.x + p.sx, p.y + p.sy]);
     const R: Vec[] = clean.map((p) => [p.x - p.sx, p.y - p.sy]);
-    const centre: Vec[] = clean.map((p) => [p.x, p.y]);
-    const tight = isTight(clean, run.loop, nib.a);
-    const crossing = selfIntersects(centre, run.loop) || (nib.b < nib.a * 0.98 && (selfIntersects(L, run.loop) || selfIntersects(R, run.loop)));
-    if (!tight && !crossing) {
+    const triangulate = isTight(clean, run.loop, nib.a) ||
+      selfIntersects(clean.map((p) => [p.x, p.y]), run.loop) ||
+      (nib.b < nib.a * 0.98 && (selfIntersects(L, run.loop) || selfIntersects(R, run.loop)));
+    if (!triangulate) {
       if (run.loop) {
         const outer = Math.abs(polygonArea(L)) > Math.abs(polygonArea(R)) ? L : R;
         const inner = outer === L ? R : L;
@@ -249,7 +272,7 @@ export function strokePath(path: GlyphPath, params: Params): Vec[][] {
 }
 
 function addCap(out: Vec[][], s: RunSample, start: boolean, params: Params, nib: Nib) {
-  if (params.cap === "round") out.push(nibPolygon(nib, s.x, s.y, s.m));
+  if (params.cap === "round") out.push(nibPolygon(nib, s.x, s.y, s.m, [s.sx, s.sy]));
   else if (params.cap === "square") {
     const e = (start ? -1 : 1) * (s.w / 2);
     const ex = s.tx * e, ey = s.ty * e;
@@ -260,7 +283,7 @@ function addCap(out: Vec[][], s: RunSample, start: boolean, params: Params, nib:
 function addJoin(out: Vec[][], a: RunSample, b: RunSample, params: Params, nib: Nib) {
   const p: Vec = [b.x, b.y];
   if (params.join === "round") {
-    out.push(nibPolygon(nib, b.x, b.y, Math.max(a.m, b.m)));
+    out.push(nibPolygon(nib, b.x, b.y, Math.max(a.m, b.m), b.m >= a.m ? [b.sx, b.sy] : [a.sx, a.sy]));
     return;
   }
   const aL: Vec = [a.x + a.sx, a.y + a.sy];

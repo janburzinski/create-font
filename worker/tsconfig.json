@@ -10,7 +10,9 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": [
-      "@cloudflare/workers-types"
+      "@cloudflare/workers-types",
+      "node",
+      "vite/client"
     ]
   },
   "include": [

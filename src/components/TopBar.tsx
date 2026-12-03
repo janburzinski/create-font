@@ -1,15 +1,12 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
-import { route } from "../lib/router";
-import { canRedo, canUndo, doc, fontId, keepLocalCopy, redo, saveState, setName, takeServerCopy, undo, versions } from "../lib/store";
+import { hrefFor } from "../lib/router";
+import { canRedo, canUndo, doc, isDeviceFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
-import { setThemePref, themePref, type ThemePref } from "../lib/theme";
-import { userEmail } from "../lib/auth";
-import { signOut } from "../lib/account";
-import { downloadFont } from "../lib/otf";
+import { toast } from "../lib/toasts";
 import { Icon } from "./ui/Icon";
-import { play, setSoundOn, soundOn } from "../lib/sound";
+import { play } from "../lib/sound";
 
 const SAVE_PROBLEM: Record<string, string> = {
   offline: "Offline · changes stay on this device",
@@ -23,47 +20,8 @@ const VIEWS: { value: View; label: string; icon: string; title: string }[] = [
   { value: "test", label: "Test", icon: "type", title: "Type with your font and export it" },
 ];
 
-const THEMES: { value: ThemePref; label: string; icon: string }[] = [
-  { value: "system", label: "System", icon: "monitor" },
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
-];
-
-/** Light, dark, or whatever the device is set to. */
-function ThemeButton() {
-  let btn!: HTMLButtonElement;
-  const [open, setOpen] = createSignal(false);
-  const current = () => THEMES.find((t) => t.value === themePref())!;
-  return (
-    <>
-      <button
-        ref={btn}
-        class="btn btn-ghost btn-icon btn-sm"
-        aria-label={`Appearance: ${current().label}`}
-        title="Appearance"
-        aria-haspopup="menu"
-        aria-expanded={open()}
-        onClick={() => setOpen(!open())}
-      >
-        <Icon name={current().icon} />
-      </button>
-      <Show when={open()}>
-        <Menu
-          anchor={btn}
-          label="Appearance"
-          onClose={(refocus) => {
-            setOpen(false);
-            if (refocus) btn.focus();
-          }}
-          items={THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) }))}
-        />
-      </Show>
-    </>
-  );
-}
-
 /** The font's name, editable in place; the box grows and shrinks with the text as you type. */
-function NameField() {
+export function FontName() {
   const [draft, setDraft] = createSignal(doc()?.name ?? "");
   const [editing, setEditing] = createSignal(false);
   // follow the saved name (undo, restore, another device) unless it's being typed
@@ -77,64 +35,60 @@ function NameField() {
     if (name !== doc()?.name) setName(name);
   };
   return (
-    <span class="name-field" data-value={draft()}>
-      <input
-        class="name-input"
-        aria-label="Font name"
-        size={1}
-        spellcheck={false}
-        maxLength={80}
-        value={draft()}
-        onFocus={() => setEditing(true)}
-        onInput={(e) => setDraft(e.currentTarget.value)}
-        onBlur={(e) => {
-          commit(e.currentTarget);
-          setEditing(false);
-          e.currentTarget.scrollLeft = 0;
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          else if (e.key === "Escape") {
-            e.currentTarget.value = doc()?.name ?? "";
-            setDraft(e.currentTarget.value);
-            e.currentTarget.blur();
-          }
-        }}
-      />
-    </span>
+    <>
+      <span class="chrome-sep">/</span>
+      <span class="name-field" data-value={draft()}>
+        <input
+          class="name-input"
+          aria-label="Font name"
+          size={1}
+          spellcheck={false}
+          maxLength={80}
+          value={draft()}
+          onFocus={() => setEditing(true)}
+          onInput={(e) => setDraft(e.currentTarget.value)}
+          onBlur={(e) => {
+            commit(e.currentTarget);
+            setEditing(false);
+            e.currentTarget.scrollLeft = 0;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            else if (e.key === "Escape") {
+              e.currentTarget.value = doc()?.name ?? "";
+              setDraft(e.currentTarget.value);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </span>
+    </>
   );
 }
 
-/** The thin top row: wordmark, font name and document state. */
-export function ChromeBar() {
-  const inFont = () => route().name === "font" && !!doc();
+export function FontActions() {
   return (
-    <header class="chrome">
-      <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
-      <Show when={inFont()}>
-        <span class="chrome-sep">/</span>
-        <NameField />
-      </Show>
-      <div class="spacer" />
-      <Show when={inFont()}>
-        <span class="save-state" role="status" aria-live="polite">
-          <Show when={SAVE_PROBLEM[saveState()]}>
-            <span class="dot" />
-            {SAVE_PROBLEM[saveState()]}
-          </Show>
-          <Show when={saveState() === "conflict"}>
-            <span class="dot" />
-            Changed on another device
-            <button class="btn btn-sm" onClick={() => void takeServerCopy()} title="Throw away the changes on this device">Load latest</button>
-            <button class="btn btn-sm" onClick={() => void keepLocalCopy()} title="Save this device's version; the other one stays in History">Keep mine</button>
-          </Show>
-        </span>
-        <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
-          <Icon name="undo" />
-        </button>
-        <button class="btn btn-ghost btn-icon btn-sm" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo()} onClick={redo}>
-          <Icon name="redo" />
-        </button>
+    <>
+      <span class="save-state" role="status" aria-live="polite">
+        <Show when={SAVE_PROBLEM[saveState()]}>
+          <span class="dot" />
+          {SAVE_PROBLEM[saveState()]}
+        </Show>
+        <Show when={saveState() === "conflict"}>
+          <span class="dot" />
+          Changed on another device
+          <button class="btn btn-sm" onClick={() => void resolveConflict(false)} title="Throw away the changes on this device">Load latest</button>
+          <button class="btn btn-sm" onClick={() => void resolveConflict(true)} title="Save this device's version; the other one stays in History">Keep mine</button>
+        </Show>
+      </span>
+      <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
+        <Icon name="undo" />
+      </button>
+      <button class="btn btn-ghost btn-icon btn-sm" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo()} onClick={redo}>
+        <Icon name="redo" />
+      </button>
+      {/* versions live in an account, so the device font has none */}
+      <Show when={!isDeviceFont()}>
         <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} title="Versions of this font">
           <Icon name="history" />
           History
@@ -143,25 +97,10 @@ export function ChromeBar() {
           </Show>
         </button>
       </Show>
-      <ThemeButton />
-      <button
-        class="btn btn-ghost btn-icon btn-sm"
-        data-silent
-        aria-pressed={soundOn()}
-        aria-label={soundOn() ? "Turn interface sounds off" : "Turn interface sounds on"}
-        title={soundOn() ? "Sounds on" : "Sounds off"}
-        onClick={() => {
-          if (soundOn()) play("toggleOff");
-          setSoundOn(!soundOn());
-        }}
-      >
-        <Icon name={soundOn() ? "volume" : "volumeOff"} />
-      </button>
-    </header>
+    </>
   );
 }
 
-/** Underlined tabs at the top of the surface, with the page's main action on the right. */
 /** Preview opens full screen on click; right-click or long-press offers the side panel too. */
 function PreviewButton() {
   let btn!: HTMLButtonElement;
@@ -169,6 +108,7 @@ function PreviewButton() {
   let timer: number | undefined;
   let held = false;
   const stop = () => clearTimeout(timer);
+  onCleanup(stop);
   return (
     <>
       <button
@@ -179,8 +119,8 @@ function PreviewButton() {
         aria-expanded={menu()}
         title="See your font as finished type · right-click for more"
         onClick={() => {
-          if (held) return void (held = false);
-          setPreviewOpen(true);
+          if (!held) setPreviewOpen(true);
+          held = false;
         }}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -206,10 +146,7 @@ function PreviewButton() {
         <Menu
           anchor={btn}
           label="Preview"
-          onClose={(refocus) => {
-            setMenu(false);
-            if (refocus) btn.focus();
-          }}
+          onClose={() => setMenu(false)}
           items={[
             { label: "Open full screen", icon: "maximize", onSelect: () => setPreviewOpen(true) },
             previewDocked() && canDock()
@@ -222,38 +159,84 @@ function PreviewButton() {
   );
 }
 
-export function TabBar() {
-  const r = () => route();
+/** Design / Glyphs / Write / Test, in a capsule floating at the bottom of the window. */
+export function FontDock(props: { id: string; view: View }) {
+  let nav!: HTMLElement;
+  const links = new Map<View, HTMLAnchorElement>();
+  const [pill, setPill] = createSignal({ x: 0, width: 0, inkWidth: 0 });
+  const [glide, setGlide] = createSignal(false);
+  const measure = () => {
+    const link = links.get(props.view);
+    if (link) setPill({ x: link.offsetLeft, width: link.offsetWidth, inkWidth: nav.clientWidth });
+  };
+  createEffect(on(() => props.view, () => queueMicrotask(measure)));
+  onMount(() => {
+    measure();
+    // The first position is painted without a slide.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setGlide(true)); });
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const link of links.values()) observer.observe(link);
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      links.clear();
+    });
+  });
+  const contents = (section: (typeof VIEWS)[number]) => (
+    <>
+      <Icon name={section.icon} />
+      <span class="section-label" aria-hidden="true">{section.label}</span>
+    </>
+  );
   return (
-    <nav class="tabbar" aria-label="Sections">
-      <Show
-        when={r().name === "font" && doc()}
-        fallback={
-          <>
-            <a class="tab" href="#/" aria-current="page">Fonts</a>
-            <div class="tabbar-actions">
-              <span class="account-email" title="Signed in as">{userEmail()}</span>
-              <button class="btn btn-sm" onClick={() => void signOut()}>Sign out</button>
-            </div>
-          </>
-        }
-      >
-        <For each={VIEWS}>
-          {(v) => (
-            <a class="tab" href={`#/f/${fontId()}/${v.value}`} title={v.title} aria-current={(r() as { view?: View }).view === v.value ? "page" : undefined}>
-              <Icon name={v.icon} />
-              <span class="tab-label">{v.label}</span>
-            </a>
-          )}
-        </For>
-        <div class="tabbar-actions">
-          <PreviewButton />
-          <button class="btn btn-primary btn-sm" data-silent onClick={() => { downloadFont(doc()!); play("success"); }} title="Download an OpenType font file">
-            <Icon name="download" />
-            Export .otf
-          </button>
-        </div>
+    <nav ref={nav} class="dock" aria-label="Sections">
+      <Show when={pill().width}>
+        {/* The highlight clips a recolored copy as it moves across the links. */}
+        <span class="dock-pill" classList={{ glide: glide() }} aria-hidden="true" style={{ transform: `translateX(${pill().x}px)`, width: `${pill().width}px` }}>
+          <span class="dock-ink" style={{ transform: `translateX(${-pill().x}px)`, width: `${pill().inkWidth}px` }}>
+            <For each={VIEWS}>{(section) => <span class="section">{contents(section)}</span>}</For>
+          </span>
+        </span>
       </Show>
+      <For each={VIEWS}>
+        {(section) => (
+          <a
+            ref={(link) => { links.set(section.value, link); }}
+            class="section"
+            href={hrefFor({ name: "font", id: props.id, view: section.value })}
+            title={section.title}
+            aria-label={section.label}
+            aria-current={props.view === section.value ? "page" : undefined}
+          >
+            {contents(section)}
+          </a>
+        )}
+      </For>
     </nav>
+  );
+}
+
+/** Preview and export: what comes out of the font. */
+export function FontOutputs() {
+  const exportFont = async () => {
+    const current = doc();
+    if (!current) return;
+    try {
+      const { downloadFont } = await import("../lib/otf");
+      downloadFont(current);
+      play("success");
+    } catch {
+      toast("Could not export the font.", "error");
+    }
+  };
+  return (
+    <>
+      <PreviewButton />
+      <button class="btn btn-primary btn-sm" data-silent onClick={exportFont} aria-label="Export .otf" title="Download an OpenType font file">
+        <Icon name="download" />
+        <span class="out-label">Export .otf</span>
+      </button>
+    </>
   );
 }

@@ -1,29 +1,36 @@
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
-import { newDoc } from "../lib/doc";
 import { navigate } from "../lib/router";
-import { forgetDraft, payloadOf, pruneDrafts, toast } from "../lib/store";
+import { forgetDraft, pruneDrafts } from "../lib/drafts";
+import { toast } from "../lib/toasts";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../components/ui/Icon";
-import { PreviewSvg } from "../components/GlyphTile";
-import { NewFontDialog } from "../components/Dialogs";
+import { PreviewSvg } from "../components/PreviewSvg";
 import { Popover } from "../components/ui/Popover";
 
-export function Library() {
+const NewFontDialog = lazy(() => import("../components/Dialogs").then(({ NewFontDialog }) => ({ default: NewFontDialog })));
+
+export function Library(props: { accountId: string; preloadFont: () => void }) {
+  const owner = props.accountId;
+  let mounted = true;
+  onCleanup(() => { mounted = false; });
   const [fonts, setFonts] = createSignal<FontSummary[] | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [newOpen, setNewOpen] = createSignal(false);
+  const mountNewDialog = createMemo((mounted) => mounted || newOpen(), false);
   const [confirmDel, setConfirmDel] = createSignal<string | null>(null);
 
   const load = async () => {
     setError(null);
     try {
       const list = await api.listFonts();
+      if (!mounted) return;
       setFonts(list);
       // the list holds every font, so drafts for anything not in it are orphans
-      if (list.length < 200) pruneDrafts(list.map((f) => f.id));
+      if (list.length < 200) pruneDrafts(owner, list.map((f) => f.id));
     } catch (err) {
+      if (!mounted) return;
       setError(err instanceof Error ? err.message : "Could not load your fonts");
       setFonts([]);
     }
@@ -32,24 +39,27 @@ export function Library() {
 
   const create = async (name: string, start: "template" | "blank") => {
     try {
-      const doc = newDoc(name, start);
-      const f = await api.createFont(payloadOf(doc));
+      const [{ newDoc }, { payloadInBackground }] = await Promise.all([import("../lib/doc"), import("../lib/live-font")]);
+      if (!mounted) return;
+      const f = await api.createFont(await payloadInBackground(newDoc(name, start)));
+      if (!mounted) return;
       setNewOpen(false);
       navigate({ name: "font", id: f.id, view: start === "blank" ? "write" : "design" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not create the font", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not create the font", "error");
     }
   };
 
   const duplicate = async (f: FontSummary) => {
     try {
-      const rec = await api.getFont(f.id);
-      const doc = { ...rec.doc, name: rec.doc.name + " copy" };
-      const copy = await api.createFont(payloadOf(doc));
+      const [{ payloadInBackground }, rec] = await Promise.all([import("../lib/live-font"), api.getFont(f.id)]);
+      if (!mounted) return;
+      const copy = await api.createFont(await payloadInBackground({ ...rec.doc, name: rec.doc.name + " copy" }));
+      if (!mounted) return;
       setFonts((l) => [copy, ...(l ?? [])]);
       toast(`Duplicated “${f.name}”`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not duplicate", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not duplicate", "error");
     }
   };
 
@@ -58,12 +68,13 @@ export function Library() {
     setDeleting(true);
     try {
       await api.deleteFont(f.id);
+      forgetDraft(owner, f.id);
+      if (!mounted) return;
       setConfirmDel(null);
       setFonts((l) => (l ?? []).filter((x) => x.id !== f.id));
-      forgetDraft(f.id);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not delete", "error");
+      if (mounted) toast(err instanceof Error ? err.message : "Could not delete", "error");
     } finally {
       setDeleting(false);
     }
@@ -97,7 +108,8 @@ export function Library() {
               {(f) => {
                 let trash!: HTMLButtonElement;
                 return (
-                <div class="card" role="link" tabIndex={0} onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
+                <div class="card" role="link" tabIndex={0} onPointerEnter={() => { props.preloadFont(); api.prefetchFont(f.id); }} onFocus={() => { props.preloadFont(); api.prefetchFont(f.id); }}
+                  onClick={() => navigate({ name: "font", id: f.id, view: "design" })}
                   onKeyDown={(e) => e.key === "Enter" && navigate({ name: "font", id: f.id, view: "design" })}>
                   <div class="card-preview"><PreviewSvg preview={f.preview} /></div>
                   <div class="card-body">
@@ -127,11 +139,8 @@ export function Library() {
                         anchor={trash}
                         labelledby={`del-${f.id}`}
                         class="confirm-pop"
-                        onClose={(refocus) => {
-                          if (deleting()) return;
-                          setConfirmDel(null);
-                          if (refocus) trash.focus();
-                        }}
+                        dismissible={!deleting()}
+                        onClose={() => setConfirmDel(null)}
                       >
                         <p id={`del-${f.id}`} class="confirm-title">Delete “{f.name}”?</p>
                         <p class="confirm-sub">Its version history goes with it. You can't undo this.</p>
@@ -153,7 +162,11 @@ export function Library() {
           </div>
         </Show>
       </div>
-      <NewFontDialog open={newOpen()} onClose={() => setNewOpen(false)} onCreate={create} />
+      <Show when={mountNewDialog()}>
+        <Suspense>
+          <NewFontDialog open={newOpen()} onClose={() => setNewOpen(false)} onCreate={create} />
+        </Suspense>
+      </Show>
     </div>
   );
 }

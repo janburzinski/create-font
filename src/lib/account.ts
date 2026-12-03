@@ -1,10 +1,9 @@
 import { authClient } from "./auth";
-import { dropFont, flushSave } from "./store";
+import { forgetPrefetchedFonts } from "./api";
 
-/** Saves what's open, signs out, and clears anything kept on this device without an account. */
+/** Signs out and clears drafts kept on this device without an account. */
 export async function signOut() {
-  await flushSave();
-  dropFont();
+  forgetPrefetchedFonts();
   await authClient.signOut();
   for (const k of Object.keys(localStorage)) {
     if (k.startsWith("create:draft:signed-out:")) localStorage.removeItem(k);

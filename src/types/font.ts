@@ -1,5 +1,10 @@
 export type Vec = [number, number];
 
+export interface NodeRef {
+  p: number;
+  n: number;
+}
+
 export interface PathNode {
   x: number;
   y: number;
@@ -13,6 +18,8 @@ export interface PathNode {
   p?: number;
   /** true forces a corner, false forces smooth, undefined detects it */
   corner?: boolean;
+  /** this corner's rounding radius, overriding the letter's */
+  round?: number;
 }
 
 export type PathKind = "stroke" | "fill";
@@ -34,6 +41,8 @@ export interface Glyph {
   /** sidebearing adjustments on top of the global spacing */
   lsb: number;
   rsb: number;
+  /** rounding radius for every sharp corner of the letter (corners can override it) */
+  cornerRadius?: number;
 }
 
 export interface Metrics {
@@ -72,13 +81,16 @@ export interface FontDoc {
   sample: string;
 }
 
-export interface FontSummary {
+export interface FontMetadata {
+  preview: string | null;
+  glyphCount: number;
+}
+
+export interface FontSummary extends FontMetadata {
   id: string;
   name: string;
   createdAt: number;
   updatedAt: number;
-  preview: string | null;
-  glyphCount: number;
 }
 
 export interface VersionSummary {
@@ -110,4 +122,10 @@ export interface CompiledGlyph {
   advance: number;
   /** x offset that applies spacing to the outline */
   dx: number;
+}
+
+export interface InkPoint {
+  x: number;
+  y: number;
+  p?: number;
 }
