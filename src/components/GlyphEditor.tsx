@@ -10,6 +10,7 @@ import { commit, editPaths } from "../lib/store";
 import { penOnly, setPenOnly } from "../lib/ui-state";
 import { uid } from "../lib/id";
 import { play } from "../lib/sound";
+import { createRoundingHandles } from "./RoundingHandles";
 import { HANDLES, boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle, partCands, pathFragment, pathsInkBounds, snapPointDelta, type Cand, type Handle } from "../lib/transform";
 
 const nodeKey = (p: number, n: number) => p + ":" + n;
@@ -203,6 +204,11 @@ export function GlyphEditor(props: GlyphEditorProps) {
 
   const startSelect = (e: PointerEvent, pt: Vec, target: SVGElement) => {
     const k = target.dataset?.k;
+    if (k === "round") {
+      const action = rounding.start(e, target);
+      if (action) begin(e, action);
+      return;
+    }
     const p = Number(target.dataset?.p), n = Number(target.dataset?.n);
     if (k === "node") {
       const already = selKeys().has(nodeKey(p, n));
@@ -537,6 +543,17 @@ export function GlyphEditor(props: GlyphEditorProps) {
   const showHandlesFor = (p: number) => totalNodes() <= 40 || activePaths().has(p);
   const nodeR = coarse ? 6 : 4.5;
   const hitR = coarse ? 16 : 9;
+  // rounding dots appear on the strokes that have a selected point, like a shape's radius handles
+  const rounding = createRoundingHandles({
+    doc: () => props.doc,
+    char: () => props.char,
+    paths: createMemo(() => new Set(sel().map(({ p }) => p))),
+    scale: () => view().s,
+    X, Y, toSkel, nodeR, hitR,
+  });
+  createEffect(() => {
+    if (!gesture()) rounding.end();
+  });
 
   const liveD = () => {
     const m = gesture();
@@ -659,6 +676,9 @@ export function GlyphEditor(props: GlyphEditorProps) {
               </Show>
             )}
           </For>
+        </Show>
+        <Show when={props.mode === "edit" && props.tool === "select"}>
+          <rounding.Dots />
         </Show>
         <Show when={boxInfo()}>
           {(bi) => {

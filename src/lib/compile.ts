@@ -3,6 +3,7 @@ import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Params, Vec } from "../t
 import { TEMPLATES, evalSpec, appendArc } from "./template";
 import { boundsOf, flattenPath, nodeBounds, transformSkeleton } from "./geometry";
 import { strokePath } from "./stroke";
+import { roundCorners } from "./rounding";
 import { uid } from "./id";
 
 const ClipperLib: typeof ClipperNS = (ClipperNS as unknown as { default?: typeof ClipperNS }).default ?? ClipperNS;
@@ -123,18 +124,30 @@ function outlineParamsKey(p: Params) {
 
 function skeletonKey(doc: FontDoc, char: string, g: Glyph, depth = 0): string {
   const spec = TEMPLATES[char];
-  if (g.mode === "custom" || !spec) return "paths:" + structuralKey(g.paths);
-  if (!spec.ref) return "template";
+  const round = "~" + (g.cornerRadius ?? 0);
+  if (g.mode === "custom" || !spec) return "paths:" + structuralKey(g.paths) + round;
+  if (!spec.ref) return "template" + round;
   const base = doc.glyphs[spec.ref];
-  return "ref:" + (base && depth <= 2 ? skeletonKey(doc, spec.ref, base, depth + 1) : "-");
+  return "ref:" + (base && depth <= 2 ? skeletonKey(doc, spec.ref, base, depth + 1) : "-") + round;
+}
+
+/** The letter's corner radius; accented letters follow their base letter unless they have their own. */
+function letterRadius(doc: FontDoc, char: string, depth = 0): number {
+  const g = doc.glyphs[char];
+  if (g?.cornerRadius !== undefined) return g.cornerRadius;
+  const ref = g?.mode !== "custom" ? TEMPLATES[char]?.ref : undefined;
+  return ref && depth <= 2 ? letterRadius(doc, ref, depth + 1) : 0;
 }
 
 function compileOutline(doc: FontDoc, char: string) {
   const sk = resolveSkeleton(doc, char) ?? [];
+  // the editor shows the skeleton as drawn; the pen follows it with any rounded corners applied
   const skeleton = transformSkeleton(sk, doc.params, char);
+  const rounded = roundCorners(sk, letterRadius(doc, char));
+  const drawn = rounded === sk ? skeleton : transformSkeleton(rounded, doc.params, char);
   const strokes: Vec[][] = [];
   const fills: Vec[][] = [];
-  for (const path of skeleton) {
+  for (const path of drawn) {
     if (!path.nodes.length) continue;
     if (path.kind === "fill") {
       const poly = flattenPath({ ...path, closed: true });

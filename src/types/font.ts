@@ -18,6 +18,8 @@ export interface PathNode {
   p?: number;
   /** true forces a corner, false forces smooth, undefined detects it */
   corner?: boolean;
+  /** this corner's rounding radius, overriding the letter's */
+  round?: number;
 }
 
 export type PathKind = "stroke" | "fill";
@@ -39,6 +41,8 @@ export interface Glyph {
   /** sidebearing adjustments on top of the global spacing */
   lsb: number;
   rsb: number;
+  /** rounding radius for every sharp corner of the letter (corners can override it) */
+  cornerRadius?: number;
 }
 
 export interface Metrics {

@@ -1,3 +1,4 @@
+import { roundnessFactor } from "./rounding";
 import type { GlyphPath, Metrics, Params, PathNode } from "../types/font";
 import { uid } from "./id";
 
@@ -148,10 +149,6 @@ export interface TemplateEnv {
 
 const isCommand = (tok: string) => /^[MLCZAED]$/.test(tok);
 
-function roundnessFactor(roundness: number) {
-  // 0.5 is a true ellipse, 0 pinches the curves, 1 pushes them toward a square
-  return roundness <= 0.5 ? 0.62 + (roundness / 0.5) * 0.38 : 1 + ((roundness - 0.5) / 0.5) * 0.66;
-}
 
 /** Adds an elliptical arc to the node list, as cubic segments of at most 90 degrees. */
 export function appendArc(nodes: PathNode[], cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, rf: number) {

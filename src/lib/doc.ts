@@ -10,7 +10,7 @@ export function templateGlyph(): Glyph {
 }
 
 export function customGlyph(paths: GlyphPath[], source: Glyph["source"], prev?: Glyph): Glyph {
-  return { mode: "custom", source, paths, lsb: prev?.lsb ?? 0, rsb: prev?.rsb ?? 0 };
+  return { mode: "custom", source, paths, lsb: prev?.lsb ?? 0, rsb: prev?.rsb ?? 0, ...(prev?.cornerRadius ? { cornerRadius: prev.cornerRadius } : {}) };
 }
 
 export function newDoc(name: string, start: "template" | "blank"): FontDoc {

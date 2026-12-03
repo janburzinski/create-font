@@ -336,6 +336,13 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .hnode { fill: var(--bg-sunk); stroke: var(--score); stroke-width: 1.25; cursor: grab; }
 .hnode:hover { fill: var(--score); }
 .node-hit { fill: transparent; cursor: grab; }
+/* rounding dots: hollow accent rings, set apart from the ink-coloured points */
+.round-dot { fill: var(--bg-sunk); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+.round-dot.bowl { stroke-dasharray: 2 1.6; }
+.round-hit { fill: transparent; cursor: grab; }
+.round-dot:has(+ .round-hit:hover) { fill: var(--accent); }
+.editor.dragging .round-hit { cursor: grabbing; }
+.round-label { font-family: var(--mono); font-size: 11px; fill: var(--accent); paint-order: stroke fill; stroke: var(--bg-sunk); stroke-width: 4px; pointer-events: none; }
 .dragging, .dragging * { cursor: grabbing !important; }
 
 .controls { padding: 16px 20px 20px; display: grid; gap: 14px; background: var(--bg); max-height: 48vh; overflow: auto; }
