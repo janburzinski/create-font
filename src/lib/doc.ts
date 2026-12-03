@@ -41,7 +41,12 @@ export function normalizeDoc(raw: unknown): FontDoc {
     params: { ...DEFAULT_PARAMS, ...(d.params ?? {}) },
     glyphs: (d.v ?? 1) < 2 ? withVersion2Characters(glyphs) : glyphs,
     sample: typeof d.sample === "string" ? d.sample : "Handgloves",
+    ...(validKerning(d.kerning) ? { kerning: d.kerning } : {}),
   };
+}
+
+function validKerning(value: unknown): value is Record<string, number> {
+  return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "number" && Number.isFinite(v));
 }
 
 /** Characters that arrived with document version 2 (accents, punctuation, symbols). */

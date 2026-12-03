@@ -3,6 +3,8 @@ import type { FontDoc, Vec } from "../types/font";
 import { CHARSET } from "../constants/charset";
 import { compileGlyph } from "./compile";
 import { fitContour, inWholeUnits, type FittedContour } from "./curve-fit";
+import { makeKernGpos, withTable } from "./gpos";
+import { kerningTable } from "./kerning";
 
 // Compiled outlines are reused while a glyph is unchanged, so its curves are fitted once.
 const fits = new WeakMap<Vec[], FittedContour | null>();
@@ -60,10 +62,12 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
   glyphs.push(new Glyph({ name: "uni00A0", unicode: 160, advanceWidth: space.advance, path: new Path() }));
 
   const chars = new Set([...CHARSET, ...Object.keys(doc.glyphs)]);
+  const glyphIds = new Map<string, number>();
   const sorted = [...chars].filter((c) => c !== " ").sort((a, b) => a.codePointAt(0)! - b.codePointAt(0)!);
   for (const ch of sorted) {
     const g = compileGlyph(doc, ch);
     if (!g || !g.contours.length) continue;
+    glyphIds.set(ch, glyphs.length);
     glyphs.push(new Glyph({ name: glyphName(ch), unicode: ch.codePointAt(0)!, advanceWidth: g.advance, path: outlinePath(g.contours, g.dx) }));
   }
   const font = new Font({
@@ -78,7 +82,13 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
     weightClass: Math.round(Math.max(100, Math.min(900, 100 + (doc.params.weight - 10) * 4.2)) / 100) * 100,
     glyphs,
   });
-  return font.toArrayBuffer();
+  const file = font.toArrayBuffer();
+  // kerning between classes of letters (accented letters share their base letter's class)
+  const { classOf, pairs } = kerningTable(doc, [...glyphIds.keys()]);
+  const glyphClass = new Map<number, string>();
+  for (const [ch, id] of glyphIds) glyphClass.set(id, classOf.get(ch)!);
+  const gpos = makeKernGpos(glyphClass, pairs, (key) => Array.from(key) as [string, string]);
+  return gpos ? withTable(file, "GPOS", gpos) : file;
 }
 
 export function downloadFont(doc: FontDoc) {

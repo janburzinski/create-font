@@ -3,6 +3,7 @@ import type { FontDoc } from "../types/font";
 import { CHARSET_GROUPS } from "../constants/charset";
 import { DEFAULT_PARAMS } from "../constants/defaults";
 import { contoursToD, layoutText } from "../lib/compile";
+import { pairKern } from "../lib/kerning";
 import { hasTemplate } from "../lib/template";
 import { clearGlyph, commit, fitGlyphs, resetGlyph, setParam, undo } from "../lib/store";
 import { penOnly, selectedChar, setPenOnly, setSelectedChar } from "../lib/ui-state";
@@ -66,7 +67,7 @@ export function WriteView(props: { doc: FontDoc }) {
     return sample;
   };
   const proof = createMemo(() => {
-    const { items, width } = layoutText(props.doc, proofText());
+    const { items, width } = layoutText(props.doc, proofText(), pairKern);
     const m = props.doc.metrics;
     let d = "";
     for (const it of items) if (it.glyph) d += contoursToD(it.glyph.contours, it.x + it.glyph.dx, 0);

@@ -109,7 +109,7 @@ const outlineParams = new WeakMap<Params, string>();
 function outlineParamsKey(p: Params) {
   let key = outlineParams.get(p);
   if (key === undefined) {
-    const { spacing: _spacing, wordSpace: _wordSpace, ...geometry } = p;
+    const { spacing: _spacing, wordSpace: _wordSpace, kerning: _kerning, ...geometry } = p;
     key = JSON.stringify(geometry);
     outlineParams.set(p, key);
   }
@@ -133,6 +133,19 @@ function letterRadius(doc: FontDoc, char: string, depth = 0): number {
   return ref && depth <= 2 ? letterRadius(doc, ref, depth + 1) : 0;
 }
 
+/** Left and right extremes measured along the slant (x - y·tan slant): the same as the bounds when upright. */
+function slantedSides(contours: Vec[][], slant: number): { minX: number; maxX: number } | null {
+  if (!contours.length) return null;
+  const k = Math.tan((slant * Math.PI) / 180);
+  let minX = Infinity, maxX = -Infinity;
+  for (const c of contours) for (const [x, y] of c) {
+    const along = x - y * k;
+    if (along < minX) minX = along;
+    if (along > maxX) maxX = along;
+  }
+  return { minX, maxX };
+}
+
 function compileOutline(doc: FontDoc, char: string) {
   const sk = resolveSkeleton(doc, char) ?? [];
   // the editor shows the skeleton as drawn; the pen follows it with any rounded corners applied
@@ -149,7 +162,7 @@ function compileOutline(doc: FontDoc, char: string) {
     } else strokes.push(...strokePath(path, doc.params));
   }
   const contours = unionOutline(strokes, fills);
-  return { contours, bounds: boundsOf(contours), skeleton };
+  return { contours, bounds: boundsOf(contours), skeleton, slantedSides: slantedSides(contours, doc.params.slant) };
 }
 
 export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
@@ -161,11 +174,12 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   const key = char.length + ":" + char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
   const cached = cache.get(key);
   const outline = cached?.outline ?? compileOutline(doc, char);
-  const { bounds } = outline;
+  // Slanted letters are spaced along the slant, as italics are: their box leans with them.
+  const sides = outline.slantedSides;
   const sp = doc.params.spacing;
-  const width = bounds ? bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
+  const width = sides ? sides.maxX - sides.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
   const advance = Math.max(Math.round(width), 10);
-  const dx = bounds ? sp + g.lsb - bounds.minX : sp + g.lsb;
+  const dx = sides ? sp + g.lsb - sides.minX : sp + g.lsb;
   if (cached?.glyph.advance === advance && cached.glyph.dx === dx) return cached.glyph;
   const glyph: CompiledGlyph = { char, ...outline, advance, dx };
   if (cached) cached.glyph = glyph;
@@ -190,15 +204,19 @@ export interface LaidGlyph {
 
 export const MISSING_ADVANCE = 420;
 
-export function layoutText(doc: FontDoc, text: string): { items: LaidGlyph[]; width: number } {
+/** Lays text out the way the exported font will: advances plus kerning between neighbours. */
+export function layoutText(doc: FontDoc, text: string, kern?: (doc: FontDoc, left: string, right: string) => number): { items: LaidGlyph[]; width: number } {
   const items: LaidGlyph[] = [];
   let x = 0;
+  let previous: string | null = null;
   for (const char of Array.from(text)) {
     const glyph = compileGlyph(doc, char);
     const ok = glyph && (char === " " || glyph.contours.length > 0);
+    if (ok && previous && kern) x += kern(doc, previous, char);
     const advance = ok ? glyph!.advance : MISSING_ADVANCE;
     items.push({ char, x, glyph: ok ? glyph : null, advance });
     x += advance;
+    previous = ok ? char : null;
   }
   return { items, width: x };
 }

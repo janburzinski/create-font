@@ -5,6 +5,7 @@ import type { FontDoc, Glyph, GlyphPath, Metrics, Vec } from "../types/font";
 import type { StageEdit } from "../types/editor";
 import { METRIC_SPECS } from "../constants/defaults";
 import { contoursToD, editablePaths, layoutText, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
+import { pairKern } from "../lib/kerning";
 import { inverseDelta } from "../lib/geometry";
 import { commit, editPaths, mutate, setMetric, setSample } from "../lib/store";
 import { setSelectedChar } from "../lib/ui-state";
@@ -49,7 +50,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
 
   // a memo, so edits that keep the same text don't count as a change
   const text = createMemo(() => props.doc.sample || "Handgloves");
-  const layout = createMemo(() => layoutText(props.doc, text()));
+  const layout = createMemo(() => layoutText(props.doc, text(), pairKern));
   const metrics = createMemo(() => props.doc.metrics);
   const width = createMemo(() => Math.max(layout().width, 200));
   const view = createMemo(() => {

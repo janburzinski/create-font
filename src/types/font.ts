@@ -68,6 +68,8 @@ export interface Params {
   overshoot: number;
   spacing: number;
   wordSpace: number;
+  /** strength of automatic kerning: 0 off, 1 evens out the white between letters */
+  kerning: number;
   cap: Cap;
   join: Join;
 }
@@ -79,6 +81,8 @@ export interface FontDoc {
   params: Params;
   glyphs: Record<string, Glyph>;
   sample: string;
+  /** adjustments by hand between kerning classes (base letters), on top of the automatic kerning */
+  kerning?: Record<string, number>;
 }
 
 export interface FontMetadata {
