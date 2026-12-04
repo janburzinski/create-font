@@ -574,6 +574,12 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .ver-actions { display: flex; gap: 4px; }
 
 /* ---------- toasts ---------- */
+/* an agent connected over MCP is changing this font */
+.agent-chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line); background: var(--panel-2); }
+.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
+@keyframes agent-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .agent-dot { animation: none; } }
+
 /* Sonner places, stacks, animates and swipes them; how they look is ours */
 .toast {
   width: var(--width); font-family: var(--sans); letter-spacing: -0.003em; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; min-height: 42px;

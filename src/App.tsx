@@ -7,6 +7,7 @@ import { accountId, forgetPreAccountData, session } from "./lib/auth";
 import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
 import { installInterfaceSounds } from "./lib/sound";
 import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/toasts";
+import { linkAccount } from "./lib/live-link";
 import { theme } from "./lib/theme";
 import { Icon } from "./components/ui/Icon";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
@@ -90,6 +91,14 @@ export function App() {
   });
   // Signed in: the sign-in page and the device font's address lead to the account's fonts,
   // and a font made on this device before signing in moves into the account.
+  // Agents connected over MCP work in this tab while you're signed in.
+  createEffect(() => linkAccount(readyAccount()));
+  // Signed in on the way to connecting an app: back to its consent page.
+  createEffect(on(readyAccount, (id) => {
+    const next = new URLSearchParams(location.search).get("next");
+    if (id && next && /^\/authorize\?/.test(next)) location.replace(next);
+  }));
+
   createEffect(on(readyAccount, (id) => {
     if (!id) return;
     const r = route();

@@ -1,0 +1,202 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import type { LiveLink } from "./live";
+import { NO_EDITOR } from "./live";
+
+export interface McpProps {
+  userId: string;
+  email: string;
+}
+
+interface OpResult {
+  summary?: string;
+  data?: unknown;
+  images?: { data: string; mimeType: string }[];
+  files?: { name: string; mimeType: string; data: string }[];
+}
+
+const INSTRUCTIONS = `create is a font editor. These tools work live in the user's open create tab: every change appears in their editor as you make it, takes one undo step, and saves to their account like any edit they make. If no tab is open, tools tell you so; ask the user to open create and sign in.
+
+Start with get_basic_info. Then open_font (or create_font) and get_font.
+
+How a font is built
+- Letters are drawn as pen strokes: each glyph is a skeleton of centre-line paths, and the pen (params: weight, contrast, penAngle, cap, join, ...) draws ink along them. Change the pen with update_font and every letter follows. kind:"fill" paths are solid shapes instead (dots, filled forms).
+- Coordinates are font units, 1000 per em, y pointing UP, baseline at y=0. Defaults: x-height 500, cap height 700, ascender 760, descender -230. A stroke's ink extends weight/2 around its centre line, so keep centre lines about weight/2 inside the lines you want ink to reach.
+- Template letters are built-in recipes that follow the params; set_glyphs replaces a letter with your own paths. Accented letters (é, ł, ň, …) are composites of their base letter plus marks and follow it automatically: draw the base letter, not every accented one.
+- Spacing: advance = ink width + 2 × params.spacing + lsb + rsb. Kerning is automatic from the shapes (params.kerning is its strength), and set_kerning adds adjustments per pair of base letters.
+
+Drawing well
+- Read before you write: get_glyphs returns each letter's paths as SVG path data in the same coordinates. Edit those, or write your own (M L H V C S Q T A Z).
+- Look at your work: render_glyphs shows letters with their skeleton, nodes and guide lines; render_text shows words set with real spacing and kerning. Check after every few changes.
+- Change many letters in one set_glyphs call; it's a single undo step. Use undo if a change was wrong.
+- Keep the user oriented: show moves their editor to a view or letter.`;
+
+const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor; pass one to open it there.");
+const charsIn = z.union([z.string(), z.array(z.string())]).describe('Characters, as a string ("abc") or an array (["a","b"]).');
+
+function toResult(result: OpResult): CallToolResult {
+  const content: CallToolResult["content"] = [];
+  if (result.summary) content.push({ type: "text", text: result.summary });
+  if (result.data !== undefined) content.push({ type: "text", text: JSON.stringify(result.data, null, 1) });
+  for (const image of result.images ?? []) content.push({ type: "image", data: image.data, mimeType: image.mimeType });
+  for (const file of result.files ?? []) {
+    content.push({ type: "resource", resource: { uri: `create://exports/${encodeURIComponent(file.name)}`, mimeType: file.mimeType, blob: file.data } });
+  }
+  if (!content.length) content.push({ type: "text", text: "Done." });
+  return { content };
+}
+
+export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin: string) {
+  const server = new McpServer(
+    { name: "create", title: "create: font editor", version: "1.0.0", websiteUrl: origin },
+    { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator(), capabilities: { tools: {} } },
+  );
+
+  const tool = <Shape extends z.ZodRawShape>(
+    name: string,
+    config: { title: string; description: string; input: Shape; readOnly?: boolean; destructive?: boolean },
+  ) => {
+    server.registerTool(
+      name,
+      {
+        title: config.title,
+        description: config.description,
+        inputSchema: config.input,
+        annotations: { readOnlyHint: config.readOnly ?? false, destructiveHint: config.destructive ?? false, openWorldHint: false },
+      },
+      (async (args: Record<string, unknown>): Promise<CallToolResult> => {
+        try {
+          return toResult((await live.call(name, args)) as OpResult);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          const text = message.includes(NO_EDITOR)
+            ? `create isn't open. Ask the user to open ${origin} in a browser and sign in as ${props.email}; you work in that tab and they watch the changes live.`
+            : message;
+          return { isError: true, content: [{ type: "text", text }] };
+        }
+      }) as never,
+    );
+  };
+
+  tool("get_basic_info", {
+    title: "Get basic info",
+    description: "Call this first. Returns the signed-in account, the font open in the editor (id, name, view, selected letter, save state), the user's fonts, the presets and the editor views. The user sees and controls the open editor; it can change between calls.",
+    input: {},
+    readOnly: true,
+  });
+  tool("list_fonts", { title: "List fonts", description: "Lists the user's fonts with id, name, glyph count and last change, newest first. Use an id with open_font or as fontId.", input: {}, readOnly: true });
+  tool("open_font", {
+    title: "Open font",
+    description: "Opens a font in the user's editor (they see it switch) and returns its details like get_font, without the ranges. Optional view: design, glyphs, write or test.",
+    input: { fontId: z.string().describe("Font id from list_fonts."), view: z.enum(["design", "glyphs", "write", "test"]).optional() },
+  });
+  tool("create_font", {
+    title: "Create font",
+    description: 'Creates a font in the user\'s account and opens it. start "template" (default) begins with a complete built-in alphabet that follows the pen settings; "blank" begins empty (accented letters still follow their base letters once drawn). Optional preset: Geometric, Hairline, Black, Broad nib, Squarish, Marker.',
+    input: { name: z.string().max(80).describe("Font name."), start: z.enum(["template", "blank"]).optional(), preset: z.string().optional() },
+  });
+  tool("get_font", {
+    title: "Get font",
+    description: "The font's name, metrics, pen and spacing params with their allowed ranges, the matching preset, kerning strength and hand adjustments, and every character group with which letters are template, composite, edited, handwritten or missing.",
+    input: { fontId },
+    readOnly: true,
+  });
+  tool("update_font", {
+    title: "Update font",
+    description: "Changes font-wide settings in one undo step: name, sample text, a preset, any params (weight 8–240, contrast 0–1, penAngle -90–90, pressure 0–1, width 0.5–1.7, slant -20–30, roundness 0–1, wobble 0–40, spacing -20–200, wordSpace 80–600, overshoot 0–40, kerning 0–1.5, cap round|flat|square, join round|miter|bevel) and metrics (ascender, capHeight, xHeight, descender). Params change every template letter and the pen of every drawn letter. Out-of-range values are clamped and reported.",
+    input: {
+      fontId,
+      name: z.string().max(80).optional(),
+      sample: z.string().max(200).optional().describe("Sample text shown on the Design stage."),
+      preset: z.string().optional().describe("Applied before params."),
+      params: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
+      metrics: z.record(z.string(), z.number()).optional(),
+    },
+  });
+  tool("get_glyphs", {
+    title: "Get glyphs",
+    description: "Reads letters: status, spacing (lsb, rsb, advance), ink bounds, kerning class, and paths as SVG path data (font units, y up, baseline 0) that set_glyphs accepts back. Template letters return their current recipe as paths, so you can start from them. Up to 60 characters; paths:false skips the path data.",
+    input: { fontId, chars: charsIn, paths: z.boolean().optional() },
+    readOnly: true,
+  });
+  tool("set_glyphs", {
+    title: "Set glyphs",
+    description: 'Draws or adjusts up to 60 letters in one undo step. For each: char, and optionally paths (SVG path data in font units, y UP, baseline 0; kind "stroke" (default) is a pen centre line, "fill" a solid shape), lsb/rsb (extra side space, -400–600) and cornerRadius (rounds the letter\'s sharp corners before the pen draws). Passing paths replaces the letter; omitting them keeps its shape and only changes spacing. Returns each letter\'s advance and ink bounds, with warnings for empty or out-of-bounds results. The editor selects the first letter unless show:false.',
+    input: {
+      fontId,
+      glyphs: z.array(z.object({
+        char: z.string().describe("One character."),
+        paths: z.union([z.string(), z.array(z.union([z.string(), z.object({ d: z.string(), kind: z.enum(["stroke", "fill"]).optional() })]))]).optional(),
+        lsb: z.number().optional(),
+        rsb: z.number().optional(),
+        cornerRadius: z.number().optional(),
+      })).min(1).max(60),
+      show: z.boolean().optional(),
+    },
+  });
+  tool("reset_glyphs", {
+    title: "Reset glyphs",
+    description: 'Sets letters back to their built-in template ("template", default), clears them to an empty letter you can draw ("empty"), or removes them from the font ("remove"). One undo step.',
+    input: { fontId, chars: charsIn, to: z.enum(["template", "empty", "remove"]).optional() },
+    destructive: true,
+  });
+  tool("render_text", {
+    title: "Render text",
+    description: "A PNG of text set in the font, with its real spacing and kerning: what the exported font will look like. Use \\n for more lines. size is the em size in pixels (12–400, default 96); background dark (default) or paper; guides:true draws the metric lines.",
+    input: { fontId, text: z.string().max(400).optional().describe("Defaults to the font's sample text."), size: z.number().optional(), background: z.enum(["dark", "paper"]).optional(), guides: z.boolean().optional() },
+    readOnly: true,
+  });
+  tool("render_glyphs", {
+    title: "Render glyphs",
+    description: "A PNG of up to 24 letters, each in its advance box between the metric lines, with the skeleton (blue centre lines) and nodes drawn over the ink, so you can see how paths become letters. skeleton:false shows ink only.",
+    input: { fontId, chars: charsIn, skeleton: z.boolean().optional(), background: z.enum(["dark", "paper"]).optional() },
+    readOnly: true,
+  });
+  tool("get_kerning", {
+    title: "Get kerning",
+    description: 'For pairs like ["AV","To"]: the automatic kerning from the shapes, the hand adjustment and the total, in font units (negative pulls together). Pairs are kerned by base letter, so "Tö" uses the "To" class.',
+    input: { fontId, pairs: z.union([z.array(z.string()), z.string()]) },
+    readOnly: true,
+  });
+  tool("set_kerning", {
+    title: "Set kerning",
+    description: "Sets the automatic kerning strength (0 off, 1 default, up to 1.5) and/or hand adjustments per pair, added on top of the automatic value (-400–400; 0 removes the adjustment). One undo step.",
+    input: { fontId, strength: z.number().optional(), adjustments: z.array(z.object({ pair: z.string(), value: z.number() })).optional() },
+  });
+  tool("check_font", {
+    title: "Check font",
+    description: "A quality report: missing characters, letters with no ink or reaching far outside the metrics, lowercase letters drawn too tall, which languages the font fully covers, and kerning settings. Run it before export_font.",
+    input: { fontId },
+    readOnly: true,
+  });
+  tool("export_font", {
+    title: "Export font",
+    description: "Builds the installable OpenType font (.otf, CFF outlines with kerning) and returns it as an embedded file. The user can also export from the editor.",
+    input: { fontId },
+    readOnly: true,
+  });
+  tool("list_versions", { title: "List versions", description: "Saved versions of the font, newest first: id, label, whether it was taken automatically, and when. Use an id with restore_version.", input: { fontId }, readOnly: true });
+  tool("save_version", { title: "Save version", description: "Saves a named checkpoint of the font that the user can restore from History. Save one before large changes.", input: { fontId, label: z.string().max(80).optional() } });
+  tool("restore_version", { title: "Restore version", description: "Restores a saved version (see list_versions). The font first checkpoints itself, and undo brings back what was there.", input: { fontId, versionId: z.string() }, destructive: true });
+  tool("undo", { title: "Undo", description: "Undoes the last steps in the editor, 1–50. The editor has one history: your changes and the user's are undone in the order they were made.", input: { fontId, steps: z.number().optional() } });
+  tool("redo", { title: "Redo", description: "Redoes steps taken back with undo (1–50), as long as nothing new was changed since.", input: { fontId, steps: z.number().optional() } });
+  tool("show", {
+    title: "Show in editor",
+    description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing.",
+    input: { fontId, view: z.enum(["design", "glyphs", "write", "test"]).optional(), char: z.string().optional() },
+    readOnly: true,
+  });
+
+  return server;
+}
+
+/** One MCP request (stateless Streamable HTTP; JSON responses). */
+export async function handleMcp(request: Request, props: McpProps, live: DurableObjectStub<LiveLink>, origin: string): Promise<Response> {
+  const server = buildServer(props, live, origin);
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await server.connect(transport);
+  return transport.handleRequest(request);
+}

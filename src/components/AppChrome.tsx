@@ -4,6 +4,7 @@ import { setThemePref, themePref, type ThemePref } from "../lib/theme";
 import { userEmail } from "../lib/auth";
 import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
+import { agentActive } from "../lib/live-link";
 
 const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: "system", label: "System", icon: "monitor" },
@@ -69,6 +70,9 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
         {props.name}
       </div>
       <div class="chrome-end">
+        <Show when={agentActive()}>
+          <span class="agent-chip" role="status"><span class="agent-dot" aria-hidden="true" />Agent working</span>
+        </Show>
         {props.actions}
         <AppSettings />
       </div>
