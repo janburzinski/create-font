@@ -104,7 +104,8 @@ Bun.serve({
     }
     if (url.pathname === "/delete") {
       const id = url.searchParams.get("id") ?? "";
-      return new Response(String(await editor.evaluate(async (fid) => (await fetch("/api/fonts/" + fid, { method: "DELETE" })).status, id)));
+      // through the browser context's cookies, so it works whatever page the tab is on
+      return new Response(String((await editor.request.delete(`${origin}/api/fonts/${id}`)).status()));
     }
     // another MCP client with its own grant: /authorize-client?file=/path/auth.json&name=Reviewer
     if (url.pathname === "/authorize-client") {

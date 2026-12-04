@@ -5,7 +5,7 @@ import { userEmail } from "../lib/auth";
 import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
 import { agentActive } from "../lib/live-link";
-import { ConnectedAppsDialog } from "./Dialogs";
+import { route } from "../lib/router";
 
 const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: "system", label: "System", icon: "monitor" },
@@ -92,12 +92,10 @@ export function SignInButton() {
 
 /** Who's signed in, and the way out. */
 export function Account(props: { onSignOut: () => void }) {
-  const [apps, setApps] = createSignal(false);
   return (
     <>
       <span class="account-email" title="Signed in as">{userEmail()}</span>
-      <button class="btn btn-ghost btn-sm" title="AI agents connected to your fonts" aria-haspopup="dialog" onClick={() => setApps(true)}>Apps</button>
-      <ConnectedAppsDialog open={apps()} onClose={() => setApps(false)} />
+      <a class="btn btn-ghost btn-sm" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
       <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
     </>
   );
