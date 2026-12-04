@@ -4,6 +4,8 @@ import { setThemePref, themePref, type ThemePref } from "../lib/theme";
 import { userEmail } from "../lib/auth";
 import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
+import { agentActive } from "../lib/live-link";
+import { ConnectedAppsDialog } from "./Dialogs";
 
 const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: "system", label: "System", icon: "monitor" },
@@ -69,6 +71,9 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
         {props.name}
       </div>
       <div class="chrome-end">
+        <Show when={agentActive()}>
+          <span class="agent-chip" role="status"><span class="agent-dot" aria-hidden="true" />Agent working</span>
+        </Show>
         {props.actions}
         <AppSettings />
       </div>
@@ -87,9 +92,12 @@ export function SignInButton() {
 
 /** Who's signed in, and the way out. */
 export function Account(props: { onSignOut: () => void }) {
+  const [apps, setApps] = createSignal(false);
   return (
     <>
       <span class="account-email" title="Signed in as">{userEmail()}</span>
+      <button class="btn btn-ghost btn-sm" title="AI agents connected to your fonts" aria-haspopup="dialog" onClick={() => setApps(true)}>Apps</button>
+      <ConnectedAppsDialog open={apps()} onClose={() => setApps(false)} />
       <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
     </>
   );

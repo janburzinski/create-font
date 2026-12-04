@@ -6,7 +6,7 @@ declare module "opentype.js" {
     close(): void;
   }
   export class Glyph {
-    constructor(options: { name: string; unicode?: number; advanceWidth: number; path: Path });
+    constructor(options: { name: string; unicode?: number; advanceWidth: number; leftSideBearing?: number; path: Path });
   }
   export class Font {
     constructor(options: {

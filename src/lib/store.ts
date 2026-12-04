@@ -498,21 +498,25 @@ export async function snapshot(label?: string, auto = false): Promise<VersionSum
   }
 }
 
-export async function restoreVersion(version: VersionSummary) {
+/** Restores a version after checkpointing the current state; resolves whether it was restored. */
+export async function restoreVersion(version: VersionSummary): Promise<boolean> {
   const font = opened();
-  if (!font || !isOpen(font)) return;
+  if (!font || !isOpen(font)) return false;
   try {
     const full = await api.getVersion(version.id);
-    if (!isOpen(font)) return;
-    await snapshot(`Before restoring “${version.label}”`, true);
-    if (!isOpen(font)) return;
+    if (!isOpen(font)) return false;
+    const checkpoint = await snapshot(`Before restoring “${version.label}”`, true);
+    if (!checkpoint) throw new Error("Couldn't save a checkpoint first, so nothing was restored");
+    if (!isOpen(font)) return false;
     mutate(() => normalizeDoc(full.doc));
     toast(`Restored “${version.label}”. Undo brings back what you had.`, "info", {
       label: "Undo",
       run: () => { if (isOpen(font)) undo(); },
     });
+    return true;
   } catch (error) {
     if (isOpen(font)) toast(error instanceof Error ? error.message : "Could not restore that version", "error");
+    return false;
   }
 }
 

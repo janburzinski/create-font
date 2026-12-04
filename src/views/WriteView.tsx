@@ -4,7 +4,7 @@ import { CHARSET_GROUPS } from "../constants/charset";
 import { DEFAULT_PARAMS } from "../constants/defaults";
 import { contoursToD, layoutText } from "../lib/compile";
 import { pairKern } from "../lib/kerning";
-import { hasTemplate } from "../lib/template";
+import { TEMPLATES, hasTemplate } from "../lib/template";
 import { clearGlyph, commit, fitGlyphs, resetGlyph, setParam, undo } from "../lib/store";
 import { penOnly, selectedChar, setPenOnly, setSelectedChar } from "../lib/ui-state";
 import { GlyphEditor } from "../components/GlyphEditor";
@@ -15,25 +15,48 @@ import { Icon } from "../components/ui/Icon";
 
 type GroupId = (typeof CHARSET_GROUPS)[number]["id"];
 
+/** What there is to write by hand: accented letters are built from their base letters, so they're left out. */
+const WRITE_GROUPS = CHARSET_GROUPS
+  .map((g) => ({ id: g.id as GroupId, label: g.id === "accents" ? "Extra" : g.label, chars: (g.chars as readonly string[]).filter((c) => !TEMPLATES[c]?.ref) }))
+  .filter((g) => g.chars.length > 0);
+/** Every character to write, in one walk from A to the last symbol. */
+const SEQUENCE = WRITE_GROUPS.flatMap((g) => g.chars);
+const groupOf = (c: string) => WRITE_GROUPS.find((g) => g.chars.includes(c))!;
+
 export function WriteView(props: { doc: FontDoc }) {
-  const [group, setGroup] = createSignal<GroupId>(/[A-Z]/.test(selectedChar()) ? "upper" : /[0-9]/.test(selectedChar()) ? "digits" : "lower");
   const [ghost, setGhost] = createSignal(true);
   const [resize, setResize] = createSignal(false);
   const [side, setSide] = createSignal(false);
-  const chars = createMemo(() => [...(CHARSET_GROUPS.find((g) => g.id === group())?.chars ?? [])] as string[]);
-  const char = () => (chars().includes(selectedChar()) ? selectedChar() : chars()[0]);
+  // an accented letter picked elsewhere opens its base letter, the one you actually write
+  const char = createMemo(() => {
+    const c = selectedChar();
+    const base = TEMPLATES[c]?.ref;
+    return SEQUENCE.includes(c) ? c : base && SEQUENCE.includes(base) ? base : SEQUENCE[0];
+  });
+  // the set follows the letter, so moving on never needs the tabs
+  const group = createMemo(() => groupOf(char()));
+  const chars = () => group().chars;
   const isHand = (c: string) => {
     const g = props.doc.glyphs[c];
     return g?.mode === "custom" && g.source === "hand" && g.paths.length > 0;
   };
-  const done = createMemo(() => chars().filter(isHand).length);
+  const done = createMemo(() => SEQUENCE.filter(isHand).length);
   const g = () => props.doc.glyphs[char()];
+  const position = () => SEQUENCE.indexOf(char());
+  const atEnd = () => position() === SEQUENCE.length - 1;
+  const nextGroup = () => (atEnd() ? null : groupOf(SEQUENCE[position() + 1]));
 
   const step = (dir: 1 | -1) => {
-    const list = chars();
-    const i = list.indexOf(char());
-    const next = list[(i + dir + list.length) % list.length];
-    setSelectedChar(next);
+    const i = position();
+    setSelectedChar(SEQUENCE[(i + dir + SEQUENCE.length) % SEQUENCE.length]);
+  };
+  /** The next letter not written by hand yet, after this one (wrapping round). */
+  const nextUnwritten = () => {
+    for (let k = 1; k <= SEQUENCE.length; k++) {
+      const c = SEQUENCE[(position() + k) % SEQUENCE.length];
+      if (!isHand(c)) return c;
+    }
+    return null;
   };
 
   let strip!: HTMLDivElement;
@@ -63,7 +86,8 @@ export function WriteView(props: { doc: FontDoc }) {
   });
 
   const proofText = () => {
-    const sample = group() === "upper" ? "HAMBURGEFONTSIV" : group() === "digits" ? "0123456789" : group() === "punct" ? "Hi! What? (yes), no; ok." : group() === "symbols" ? "£12 ± 3° × 2 ÷ 4" : group() === "accents" ? "Grüße, Ça va? Łódź, Señor" : "handgloves quickly";
+    const id = group().id;
+    const sample = id === "upper" ? "HAMBURGEFONTSIV" : id === "digits" ? "0123456789" : id === "punct" ? "Hi! What? (yes), no; ok." : id === "symbols" ? "£12 ± 3° × 2 ÷ 4" : id === "accents" ? "Grüße, Ça va? Łódź, Señor" : "handgloves quickly";
     return sample;
   };
   const proof = createMemo(() => {
@@ -79,16 +103,17 @@ export function WriteView(props: { doc: FontDoc }) {
       <div class="write-head">
         <Segmented<GroupId>
           label="Character set"
-          value={group()}
+          value={group().id}
           onChange={(v) => {
-            setGroup(v);
-            setSelectedChar(CHARSET_GROUPS.find((x) => x.id === v)!.chars[0]);
+            // jump to the set, at its first letter still to write
+            const set = WRITE_GROUPS.find((x) => x.id === v)!;
+            setSelectedChar(set.chars.find((c) => !isHand(c)) ?? set.chars[0]);
           }}
-          options={CHARSET_GROUPS.map((x) => ({ value: x.id, label: x.label }))}
+          options={WRITE_GROUPS.map((x) => ({ value: x.id, label: x.label }))}
         />
         <div style={{ flex: 1 }} />
-        <span class="mono faint">{done()}/{chars().length} written</span>
-        <div class="progress" style={{ width: "90px" }}><i style={{ width: `${(done() / chars().length) * 100}%` }} /></div>
+        <span class="mono faint">{done()}/{SEQUENCE.length} written</span>
+        <div class="progress" style={{ width: "90px" }}><i style={{ width: `${(done() / SEQUENCE.length) * 100}%` }} /></div>
       </div>
 
       <div class="write-body" classList={{ "show-side": side() }}>
@@ -106,7 +131,14 @@ export function WriteView(props: { doc: FontDoc }) {
             <button class="btn btn-sm" aria-pressed={resize()} onClick={() => setResize(!resize())} title="Resize and move this letter (or hold ⌘)"><Icon name="fit" /> Resize</button>
             <button class="btn btn-sm hide-sm" aria-pressed={ghost()} onClick={() => setGhost(!ghost())} title="Show a faint letter to trace">Guide</button>
             <button class="btn btn-sm btn-icon side-toggle" aria-pressed={side()} aria-label="Pen and fit settings" onClick={() => setSide(!side())}><Icon name="sliders" /></button>
-            <button class="btn btn-primary btn-sm" onClick={() => step(1)}>Next <Icon name="right" /></button>
+            <Show when={done() < SEQUENCE.length && nextUnwritten() !== SEQUENCE[position() + 1]}>
+              <button class="btn btn-sm hide-sm" onClick={() => { const c = nextUnwritten(); if (c) setSelectedChar(c); }} title="Skip letters you've already written">
+                Next to write
+              </button>
+            </Show>
+            <button class="btn btn-primary btn-sm" onClick={() => step(1)} title={atEnd() ? "Back to the first letter" : `Next: ${SEQUENCE[position() + 1]}`}>
+              {atEnd() ? "Start over" : nextGroup()!.id !== group().id ? `Next: ${nextGroup()!.label}` : "Next"} <Icon name="right" />
+            </button>
           </div>
           <GlyphEditor doc={props.doc} char={char()} tool="draw" mode="write" showGhost={ghost()} transformAll={resize()} />
           <div class="editor-proof">
@@ -148,7 +180,7 @@ export function WriteView(props: { doc: FontDoc }) {
           <div class="help">
             <p>Write between the blue lines: the baseline is where letters sit, x-height is the top of letters like “x”.</p>
             <p>The first stroke on a template letter replaces it. Every stroke becomes editable points in Glyphs.</p>
-            <p><span class="kbd">←</span> <span class="kbd">→</span> move between letters · <span class="kbd">⌘Z</span> undoes a stroke · hold <span class="kbd">⌘</span> and drag to resize.</p>
+            <p><span class="kbd">←</span> <span class="kbd">→</span> walk through every character, set after set · accented letters are made from your base letters · <span class="kbd">⌘Z</span> undoes a stroke · hold <span class="kbd">⌘</span> and drag to resize.</p>
           </div>
         </aside>
       </div>

@@ -90,7 +90,8 @@ async function run() {
     assert.match(first.headers.get("cache-control") ?? "", /private, no-cache/);
     assert.match(first.headers.get("vary") ?? "", /\bcookie\b/i);
     const unchanged = await request(304, "GET", `/fonts//${id}//`, { cookie: a, headers: { "if-none-match": `"other", ${fontTag.replace(/^W\//, "")}` } });
-    assert.equal(unchanged.body, null);
+    // no payload (some runtimes hand back an empty stream instead of null)
+    assert.equal(await unchanged.text(), "");
     assert.equal(unchanged.headers.get("etag"), fontTag);
     assert.equal(unchanged.headers.get("content-type"), null);
     const unsupported = await request(404, "GET", versions + "/extra", { cookie: a });

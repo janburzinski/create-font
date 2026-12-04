@@ -260,7 +260,6 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
 .dock .section:focus-visible { outline-offset: 1px; }
 /* room under the content so the dock never covers the last controls */
 .app.has-dock .workspace { padding-bottom: 58px; }
-.app.has-dock .toasts { bottom: 70px; }
 .main { flex: 1; min-height: 0; position: relative; }
 .workspace { flex: 1; min-height: 0; display: flex; }
 .workspace > .main { min-width: 0; }
@@ -297,6 +296,16 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .modal-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
 .modal-head p { margin: 4px 0 0; color: var(--text-2); }
 .modal-body { padding: 16px 20px; display: grid; gap: 14px; }
+.apps-note { margin: 0; }
+.apps-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+.apps-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.apps-row + .apps-row { border-top: 1px solid var(--line); }
+.apps-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.apps-info b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-info span { font-size: 12px; }
+.apps-connect { display: grid; gap: 8px; color: var(--text-2); }
+.apps-url { display: flex; gap: 8px; }
+.apps-url .input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .modal-foot { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
 .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice { text-align: left; padding: 14px; border-radius: var(--r); cursor: pointer; background: var(--bg-sunk); color: var(--text); border: 1px solid var(--line); display: grid; gap: 4px; transition: border-color 0.12s; }
@@ -575,10 +584,40 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .ver-actions { display: flex; gap: 4px; }
 
 /* ---------- toasts ---------- */
-.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 60; justify-items: center; pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 9px; font-size: 13px; background: var(--panel-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-toast); animation: rise 0.2s var(--ease); }
+/* an agent connected over MCP is changing this font */
+.agent-chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line); background: var(--panel-2); }
+.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
+@keyframes agent-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .agent-dot { animation: none; } }
+
+/* Sonner places, stacks, animates and swipes them; how they look is ours */
+.toast {
+  width: var(--width); font-family: var(--sans); letter-spacing: -0.003em; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; min-height: 42px;
+  border-radius: 9px; font-size: 13px; line-height: 1.4; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-toast), var(--hi);
+}
 .toast.error { border-color: var(--danger-line); }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.toast [data-content] { flex: 1; min-width: 0; padding: 4px 0; }
+.toast [data-icon] { display: none; }
+/* the cards behind the front one show only their edge, like Sonner's own look */
+.toast[data-expanded="false"][data-front="false"] > * { opacity: 0; }
+.toast [data-button] {
+  flex: none; height: 28px; padding: 0 10px; border-radius: 6px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text);
+  background: var(--panel-3); border: 1px solid var(--line-strong); box-shadow: var(--hi);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.toast [data-button]:hover { background: var(--btn-active); border-color: var(--btn-hover-line); }
+/* doubled up to outrank Sonner's dark-theme close-button colours, which apply even when unstyled */
+[data-sonner-toaster][data-sonner-theme] .toast[data-sonner-toast] [data-close-button] {
+  order: 9; flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+[data-sonner-toaster][data-sonner-theme] .toast[data-sonner-toast] [data-close-button]:hover { background: var(--panel-3); border-color: transparent; color: var(--text); }
+.toast [data-close-button] svg { width: 14px; height: 14px; }
+.toast :is([data-button], [data-close-button]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toast:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .center-fill { height: 100%; display: grid; place-items: center; color: var(--text-2); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--panel-3); border-top-color: var(--text-2); animation: spin 0.8s linear infinite; }

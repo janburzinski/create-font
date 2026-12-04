@@ -4,7 +4,7 @@ import { frameUpdate } from "../lib/frame";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Vec } from "../types/font";
 import type { StageEdit } from "../types/editor";
 import { METRIC_SPECS } from "../constants/defaults";
-import { contoursToD, editablePaths, layoutText, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
+import { bearings, contoursToD, editablePaths, layoutText, skeletonToD, MISSING_ADVANCE } from "../lib/compile";
 import { pairKern } from "../lib/kerning";
 import { inverseDelta } from "../lib/geometry";
 import { commit, editPaths, mutate, setMetric, setSample } from "../lib/store";
@@ -407,10 +407,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
                 <rect class="xf-box" x={r().x0} y={r().y0} width={Math.max(1, r().x1 - r().x0)} height={Math.max(1, r().y1 - r().y0)} />
                 <text class="xf-size" x={r().x0} y={r().y1 + 16}>
                   {(() => {
-                    const gl = props.doc.glyphs[layout().items[boxIdx()!].char];
+                    const char = layout().items[boxIdx()!].char;
+                    const gl = props.doc.glyphs[char];
                     const sp = props.doc.params.spacing;
                     const edit = letterEdit();
-                    return edit?.kind === "move" && edit.moved && gl ? `← ${sp + gl.lsb}   ${sp + gl.rsb} →` : `${Math.round(r().w)} × ${Math.round(r().h)}`;
+                    const b = gl ? bearings(props.doc, char) : null;
+                    return edit?.kind === "move" && edit.moved && b ? `← ${sp + b.lsb}   ${sp + b.rsb} →` : `${Math.round(r().w)} × ${Math.round(r().h)}`;
                   })()}
                 </text>
                 <Show when={guides().some((g) => g.axis === "x")}>
