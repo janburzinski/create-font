@@ -83,4 +83,9 @@ export const api = {
   getVersion: (vid: string) => request<VersionSummary & { doc: FontDoc }>(`/versions/${vid}`),
   renameVersion: (vid: string, label: string) => request<{ ok: true }>(`/versions/${vid}`, "PATCH", { label }),
   deleteVersion: (vid: string) => request<{ ok: true }>(`/versions/${vid}`, "DELETE"),
+  listConnections: () => request<Connection[]>("/connections"),
+  disconnect: (id: string) => request<{ ok: true }>(`/connections/${encodeURIComponent(id)}`, "DELETE"),
 };
+
+/** An app (an AI agent's MCP client) the user allowed to work on their fonts. */
+export interface Connection { id: string; name: string; site: string | null; staysConnected: boolean; connectedAt: number }

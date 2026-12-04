@@ -165,6 +165,19 @@ function compileOutline(doc: FontDoc, char: string) {
   return { contours, bounds: boundsOf(contours), skeleton, slantedSides: slantedSides(contours, doc.params.slant) };
 }
 
+/**
+ * Side space a letter really gets. An accented letter that follows its base (é from e) starts from
+ * the base's side space, and its own lsb/rsb adjust that, so spacing e also spaces é.
+ */
+export function bearings(doc: FontDoc, char: string, depth = 0): { lsb: number; rsb: number } {
+  const g = doc.glyphs[char];
+  if (!g) return { lsb: 0, rsb: 0 };
+  const ref = g.mode !== "custom" ? TEMPLATES[char]?.ref : undefined;
+  if (!ref || depth > 2 || !doc.glyphs[ref]) return { lsb: g.lsb, rsb: g.rsb };
+  const base = bearings(doc, ref, depth + 1);
+  return { lsb: base.lsb + g.lsb, rsb: base.rsb + g.rsb };
+}
+
 export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   if (char === " ") {
     return { char, contours: [], bounds: null, skeleton: [], advance: Math.round(doc.params.wordSpace * doc.params.width), dx: 0 };
@@ -177,9 +190,10 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   // Slanted letters are spaced along the slant, as italics are: their box leans with them.
   const sides = outline.slantedSides;
   const sp = doc.params.spacing;
-  const width = sides ? sides.maxX - sides.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
+  const { lsb, rsb } = bearings(doc, char);
+  const width = sides ? sides.maxX - sides.minX + 2 * sp + lsb + rsb : 2 * sp + lsb + rsb + 200;
   const advance = Math.max(Math.round(width), 10);
-  const dx = sides ? sp + g.lsb - sides.minX : sp + g.lsb;
+  const dx = sides ? sp + lsb - sides.minX : sp + lsb;
   if (cached?.glyph.advance === advance && cached.glyph.dx === dx) return cached.glyph;
   const glyph: CompiledGlyph = { char, ...outline, advance, dx };
   if (cached) cached.glyph = glyph;

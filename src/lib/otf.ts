@@ -68,7 +68,9 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
     const g = compileGlyph(doc, ch);
     if (!g || !g.contours.length) continue;
     glyphIds.set(ch, glyphs.length);
-    glyphs.push(new Glyph({ name: glyphName(ch), unicode: ch.codePointAt(0)!, advanceWidth: g.advance, path: outlinePath(g.contours, g.dx) }));
+    // hmtx's left side bearing is where the ink starts (opentype.js would write 0)
+    const leftSideBearing = g.bounds ? Math.round(g.bounds.minX + g.dx) : 0;
+    glyphs.push(new Glyph({ name: glyphName(ch), unicode: ch.codePointAt(0)!, advanceWidth: g.advance, leftSideBearing, path: outlinePath(g.contours, g.dx) }));
   }
   const font = new Font({
     familyName: family,

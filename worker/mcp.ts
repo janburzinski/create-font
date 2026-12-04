@@ -26,15 +26,29 @@ How a font is built
 - Letters are drawn as pen strokes: each glyph is a skeleton of centre-line paths, and the pen (params: weight, contrast, penAngle, cap, join, ...) draws ink along them. Change the pen with update_font and every letter follows. kind:"fill" paths are solid shapes instead (dots, filled forms).
 - Coordinates are font units, 1000 per em, y pointing UP, baseline at y=0. Defaults: x-height 500, cap height 700, ascender 760, descender -230. A stroke's ink extends weight/2 around its centre line, so keep centre lines about weight/2 inside the lines you want ink to reach.
 - Template letters are built-in recipes that follow the params; set_glyphs replaces a letter with your own paths. Accented letters (é, ł, ň, …) are composites of their base letter plus marks and follow it automatically: draw the base letter, not every accented one.
-- Spacing: advance = ink width + 2 × params.spacing + lsb + rsb. Kerning is automatic from the shapes (params.kerning is its strength), and set_kerning adds adjustments per pair of base letters.
+- Spacing: advance = ink width + 2 × params.spacing + lsb + rsb. Accented letters start from their base letter's lsb/rsb, so spacing e also spaces é. Kerning is automatic from the shapes (params.kerning is its strength), and set_kerning adds adjustments per pair of base letters.
 
 Drawing well
-- Read before you write: get_glyphs returns each letter's paths as SVG path data in the same coordinates. Edit those, or write your own (M L H V C S Q T A Z).
+- Read before you write: get_glyphs returns each letter's paths as SVG path data in the same coordinates. Edit those, or write your own (M L H V C S Q T A Z). Handwritten letters carry pen width and pressure per point that SVG can't hold: read them with format:"nodes" and write the nodes back to keep them exactly.
 - Look at your work: render_glyphs shows letters with their skeleton, nodes and guide lines; render_text shows words set with real spacing and kerning. Check after every few changes.
 - Change many letters in one set_glyphs call; it's a single undo step. Use undo if a change was wrong.
-- Keep the user oriented: show moves their editor to a view or letter.`;
+- Keep the user oriented: show moves their editor to a view or letter.
 
-const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor; pass one to open it there.");
+The user's editor
+- Reading a font that isn't open (fontId) doesn't move the user's editor. Changing one opens it there, so they can watch.
+- Every change reports saved:true once it's stored in the account. undo/redo cover the font open in the editor since it was opened.
+- If a call times out, check the font before repeating a change: the tab may have been busy.`;
+
+const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor. Reading another font leaves the editor alone; changing it opens it there.");
+const node = z.object({
+  x: z.number(), y: z.number(),
+  hi: z.tuple([z.number(), z.number()]).optional().describe("Incoming handle, relative to the point."),
+  ho: z.tuple([z.number(), z.number()]).optional().describe("Outgoing handle, relative to the point."),
+  w: z.number().optional().describe("Pen width here, × the font's weight (0.05–4)."),
+  p: z.number().optional().describe("Pen pressure here, 0–1 (handwriting)."),
+  corner: z.boolean().optional(),
+  round: z.number().optional().describe("Rounds this corner, 0–400."),
+});
 const charsIn = z.union([z.string(), z.array(z.string())]).describe('Characters, as a string ("abc") or an array (["a","b"]).');
 
 function toResult(result: OpResult): CallToolResult {
@@ -118,18 +132,22 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   });
   tool("get_glyphs", {
     title: "Get glyphs",
-    description: "Reads letters: status, spacing (lsb, rsb, advance), ink bounds, kerning class, and paths as SVG path data (font units, y up, baseline 0) that set_glyphs accepts back. Template letters return their current recipe as paths, so you can start from them. Up to 60 characters; paths:false skips the path data.",
-    input: { fontId, chars: charsIn, paths: z.boolean().optional() },
+    description: 'Reads letters: status (template, composite, edited, handwritten, space, missing), spacing (lsb, rsb, advance, sideSpace), ink bounds, kerning class, and paths that set_glyphs accepts back unchanged. format "svg" (default) gives SVG path data (font units, y up, baseline 0); "nodes" gives points with handles, pen width and pressure, lossless for handwritten letters. Template letters return their current recipe, so you can start from them. Up to 60 characters; paths:false skips the paths.',
+    input: { fontId, chars: charsIn, paths: z.boolean().optional(), format: z.enum(["svg", "nodes"]).optional() },
     readOnly: true,
   });
   tool("set_glyphs", {
     title: "Set glyphs",
-    description: 'Draws or adjusts up to 60 letters in one undo step. For each: char, and optionally paths (SVG path data in font units, y UP, baseline 0; kind "stroke" (default) is a pen centre line, "fill" a solid shape), lsb/rsb (extra side space, -400–600) and cornerRadius (rounds the letter\'s sharp corners before the pen draws). Passing paths replaces the letter; omitting them keeps its shape and only changes spacing. Returns each letter\'s advance and ink bounds, with warnings for empty or out-of-bounds results. The editor selects the first letter unless show:false.',
+    description: 'Draws or adjusts up to 60 letters in one undo step. For each: char, and optionally paths (SVG path data in font units, y UP, baseline 0, or {nodes} as from get_glyphs format:"nodes"; kind "stroke" (default) is a pen centre line, "fill" a solid shape), lsb/rsb (extra side space, -400–600; for accented letters, added to the base letter\'s) and cornerRadius (rounds the letter\'s sharp corners before the pen draws). Passing paths replaces the letter (an accented letter then stops following its base); omitting them keeps its shape and only changes spacing. Limits per path: 20,000 characters, 2,000 commands, points within ±4000. Returns each letter\'s advance and ink bounds, warnings, and saved. The editor selects the first letter unless show:false.',
     input: {
       fontId,
       glyphs: z.array(z.object({
         char: z.string().describe("One character."),
-        paths: z.union([z.string(), z.array(z.union([z.string(), z.object({ d: z.string(), kind: z.enum(["stroke", "fill"]).optional() })]))]).optional(),
+        paths: z.union([z.string(), z.array(z.union([
+          z.string(),
+          z.object({ d: z.string(), kind: z.enum(["stroke", "fill"]).optional() }),
+          z.object({ nodes: z.array(node).min(1).max(2000), closed: z.boolean().optional(), kind: z.enum(["stroke", "fill"]).optional() }),
+        ])).max(200)]).optional(),
         lsb: z.number().optional(),
         rsb: z.number().optional(),
         cornerRadius: z.number().optional(),
@@ -145,7 +163,7 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   });
   tool("render_text", {
     title: "Render text",
-    description: "A PNG of text set in the font, with its real spacing and kerning: what the exported font will look like. Use \\n for more lines. size is the em size in pixels (12–400, default 96); background dark (default) or paper; guides:true draws the metric lines.",
+    description: "A PNG of text set in the font, with its real spacing and kerning: what the exported font will look like. Text is NFC-normalized (e + combining acute shows é), and lines grow to fit tall accents. Use \\n for more lines. size is the em size in pixels (12–400, default 96); background dark (default) or paper; guides:true draws the metric lines.",
     input: { fontId, text: z.string().max(400).optional().describe("Defaults to the font's sample text."), size: z.number().optional(), background: z.enum(["dark", "paper"]).optional(), guides: z.boolean().optional() },
     readOnly: true,
   });
@@ -168,7 +186,7 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   });
   tool("check_font", {
     title: "Check font",
-    description: "A quality report: missing characters, letters with no ink or reaching far outside the metrics, lowercase letters drawn too tall, which languages the font fully covers, and kerning settings. Run it before export_font.",
+    description: "A quality report over every glyph the export will contain: how many have ink, missing characters, letters defined but empty, letters reaching far outside the metrics, lowercase drawn too tall, languages fully covered and those almost covered (with exactly what they lack), and kerning settings. Run it before export_font.",
     input: { fontId },
     readOnly: true,
   });
@@ -181,13 +199,12 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   tool("list_versions", { title: "List versions", description: "Saved versions of the font, newest first: id, label, whether it was taken automatically, and when. Use an id with restore_version.", input: { fontId }, readOnly: true });
   tool("save_version", { title: "Save version", description: "Saves a named checkpoint of the font that the user can restore from History. Save one before large changes.", input: { fontId, label: z.string().max(80).optional() } });
   tool("restore_version", { title: "Restore version", description: "Restores a saved version (see list_versions). The font first checkpoints itself, and undo brings back what was there.", input: { fontId, versionId: z.string() }, destructive: true });
-  tool("undo", { title: "Undo", description: "Undoes the last steps in the editor, 1–50. The editor has one history: your changes and the user's are undone in the order they were made.", input: { fontId, steps: z.number().optional() } });
+  tool("undo", { title: "Undo", description: "Undoes the last steps in the editor, 1–50. The editor has one history for the open font, since it was opened: your changes and the user's are undone in the order they were made.", input: { fontId, steps: z.number().optional() } });
   tool("redo", { title: "Redo", description: "Redoes steps taken back with undo (1–50), as long as nothing new was changed since.", input: { fontId, steps: z.number().optional() } });
   tool("show", {
     title: "Show in editor",
     description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing.",
     input: { fontId, view: z.enum(["design", "glyphs", "write", "test"]).optional(), char: z.string().optional() },
-    readOnly: true,
   });
 
   return server;

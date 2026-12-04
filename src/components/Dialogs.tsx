@@ -1,4 +1,6 @@
-import { createSignal } from "solid-js";
+import { For, Show, createResource, createSignal } from "solid-js";
+import { api } from "../lib/api";
+import { toast } from "../lib/toasts";
 import { Modal } from "./ui/Modal";
 import { Icon } from "./ui/Icon";
 
@@ -45,6 +47,73 @@ export function NewFontDialog(props: { open: boolean; onClose: () => void; onCre
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/** Apps (agents over MCP) allowed to work on the user's fonts, and how to connect one. */
+export function ConnectedAppsDialog(props: { open: boolean; onClose: () => void }) {
+  const [list, { refetch }] = createResource(() => props.open || undefined, () => api.listConnections());
+  const [busy, setBusy] = createSignal<string | null>(null);
+  const url = `${location.origin}/mcp`;
+  const disconnect = async (id: string, name: string) => {
+    setBusy(id);
+    try {
+      await api.disconnect(id);
+      toast(`Disconnected ${name}`);
+      await refetch();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't disconnect that app", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Copied the MCP address");
+    } catch {
+      toast("Couldn't copy; select the address instead", "error");
+    }
+  };
+  const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return (
+    <Modal open={props.open} onClose={props.onClose} labelledby="apps-title">
+      <div class="modal-head">
+        <h2 id="apps-title">Connected apps</h2>
+        <p>AI agents you allowed to work on your fonts. They work in your open create tab, so you see every change.</p>
+      </div>
+      <div class="modal-body">
+        <Show when={!list.loading || list.latest} fallback={<p class="muted apps-note">Loading…</p>}>
+          <Show when={!list.error} fallback={<p class="muted apps-note">Couldn't load your apps. Try again in a moment.</p>}>
+            <Show when={list.latest?.length} fallback={<p class="muted apps-note">No apps connected yet.</p>}>
+              <ul class="apps-list">
+                <For each={list.latest}>
+                  {(app) => (
+                    <li class="apps-row">
+                      <div class="apps-info">
+                        <b>{app.name}</b>
+                        <span class="muted">{[app.site, `connected ${date(app.connectedAt)}`, app.staysConnected ? "stays connected" : "for an hour"].filter(Boolean).join(" · ")}</span>
+                      </div>
+                      <button class="btn btn-sm" disabled={busy() === app.id} onClick={() => disconnect(app.id, app.name)} aria-label={`Disconnect ${app.name}`}>Disconnect</button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+          </Show>
+        </Show>
+        <div class="apps-connect">
+          <label for="mcp-url">To connect an agent, add this MCP server in Claude, ChatGPT, Cursor or OpenCode:</label>
+          <div class="apps-url">
+            <input id="mcp-url" class="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+            <button class="btn btn-sm" onClick={copy}>Copy</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onClick={props.onClose}>Done</button>
+      </div>
     </Modal>
   );
 }

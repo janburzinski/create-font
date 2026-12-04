@@ -9,7 +9,11 @@ import { uid } from "./id";
 
 const NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y;
 
+/** Limits, so no input can stall the editor: length, commands, and how far any point may sit from the origin. */
+export const PATH_LIMITS = { chars: 20_000, commands: 2_000, coordinate: 4_000 };
+
 function tokenize(d: string): (string | number)[] {
+  if (d.length > PATH_LIMITS.chars) throw new Error(`Path data is too long (${d.length} characters, at most ${PATH_LIMITS.chars})`);
   const out: (string | number)[] = [];
   let i = 0;
   while (i < d.length) {
@@ -19,7 +23,9 @@ function tokenize(d: string): (string | number)[] {
     NUMBER.lastIndex = i;
     const m = NUMBER.exec(d);
     if (!m) throw new Error(`Unexpected "${c}" in path data at ${i}`);
-    out.push(Number(m[0]));
+    const value = Number(m[0]);
+    if (!Number.isFinite(value) || Math.abs(value) > 1e6) throw new Error(`Path data has an out-of-range number "${m[0]}"`);
+    out.push(value);
     i = NUMBER.lastIndex;
   }
   return out;
@@ -92,12 +98,14 @@ export function parsePathData(d: string, kind: GlyphPath["kind"] = "stroke"): Gl
     const prev = nodes[nodes.length - 1] ?? (nodes.push({ x, y }), nodes[0]);
     prev.ho = [c1x - prev.x, c1y - prev.y];
     nodes.push({ x: nx, y: ny, hi: [c2x - nx, c2y - ny] });
-    lastCtrl = [c2x, c2y];
     x = nx; y = ny;
   };
+  let commands = 0;
   while (i < t.length) {
+    if (++commands > PATH_LIMITS.commands) throw new Error(`Path data has too many commands (at most ${PATH_LIMITS.commands})`);
     if (typeof t[i] === "string") cmd = t[i++] as string;
     else if (!cmd) throw new Error("Path data must start with a command such as M");
+    else if (cmd === "Z" || cmd === "z") throw new Error("Path data: a number can't follow Z; start the next part with M");
     const rel = cmd === cmd.toLowerCase() && cmd !== "z" ? true : false;
     const C = cmd.toUpperCase();
     const ox = rel ? x : 0, oy = rel ? y : 0;
@@ -115,11 +123,12 @@ export function parsePathData(d: string, kind: GlyphPath["kind"] = "stroke"): Gl
       case "L": lineTo(num() + ox, num() + oy); break;
       case "H": lineTo(num() + ox, y); break;
       case "V": lineTo(x, num() + oy); break;
-      case "C": { const a = num() + ox, b = num() + oy, c = num() + ox, e = num() + oy; curveTo(a, b, c, e, num() + ox, num() + oy); break; }
+      case "C": { const a = num() + ox, b = num() + oy, c = num() + ox, e = num() + oy; curveTo(a, b, c, e, num() + ox, num() + oy); lastCtrl = [c, e]; break; }
       case "S": {
         const [rx, ry]: [number, number] = lastCtrl ? [2 * x - lastCtrl[0], 2 * y - lastCtrl[1]] : [x, y];
         const c = num() + ox, e = num() + oy;
         curveTo(rx, ry, c, e, num() + ox, num() + oy);
+        lastCtrl = [c, e];
         break;
       }
       case "Q": {
@@ -138,6 +147,7 @@ export function parsePathData(d: string, kind: GlyphPath["kind"] = "stroke"): Gl
       }
       case "A": {
         const rx = num(), ry = num(), rot = num(), large = num() !== 0, sweep = num() !== 0;
+        if (Math.abs(rx) > PATH_LIMITS.coordinate * 2 || Math.abs(ry) > PATH_LIMITS.coordinate * 2) throw new Error("Path data: an arc radius is far too large");
         const nx = num() + ox, ny = num() + oy;
         if (!nodes.length) nodes.push({ x, y });
         for (const [a, b, c, e, f, g] of arcToCubics(x, y, rx, ry, rot, large, sweep, nx, ny)) curveTo(a, b, c, e, f, g);
@@ -153,9 +163,7 @@ export function parsePathData(d: string, kind: GlyphPath["kind"] = "stroke"): Gl
     }
   }
   flush();
-  for (const p of paths) for (const n of p.nodes) {
-    if (![n.x, n.y, ...(n.hi ?? []), ...(n.ho ?? [])].every(Number.isFinite)) throw new Error("Path data has a coordinate that isn't a finite number");
-  }
+  checkNodes(paths);
   return paths;
 }
 
@@ -178,4 +186,18 @@ export function pathToData(path: GlyphPath): string {
     d += (a.ho || b.hi ? seg(a, b) : "") + " Z";
   }
   return d;
+}
+
+/** Every point and handle finite and inside the letter area, so later geometry can't blow up. */
+export function checkNodes(paths: GlyphPath[]) {
+  const lim = PATH_LIMITS.coordinate;
+  for (const p of paths) for (const n of p.nodes) {
+    const points: [number, number][] = [[n.x, n.y]];
+    if (n.hi) points.push([n.x + n.hi[0], n.y + n.hi[1]]);
+    if (n.ho) points.push([n.x + n.ho[0], n.y + n.ho[1]]);
+    for (const [x, y] of points) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Path data has a coordinate that isn't a finite number");
+      if (Math.abs(x) > lim || Math.abs(y) > lim) throw new Error(`A point or handle at (${Math.round(x)}, ${Math.round(y)}) is far outside the letter area; use font units with the baseline at y=0 and y pointing up`);
+    }
+  }
 }

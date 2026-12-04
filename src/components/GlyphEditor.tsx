@@ -3,7 +3,7 @@ import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/point
 import { frameUpdate } from "../lib/frame";
 import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../types/font";
 import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../types/editor";
-import { compileGlyph, contoursToD, editablePaths, skeletonToD } from "../lib/compile";
+import { bearings, compileGlyph, contoursToD, editablePaths, skeletonToD } from "../lib/compile";
 import { distToPolyline, flattenPath, inverseDelta, inversePoint, pointInPolygons, roundTenth } from "../lib/geometry";
 import { strokeFromInk } from "../lib/fit";
 import { commit, editPaths } from "../lib/store";
@@ -573,7 +573,8 @@ export function GlyphEditor(props: GlyphEditorProps) {
     const gl = props.doc.glyphs[props.char];
     if (!g?.bounds || !gl) return null;
     const sp = props.doc.params.spacing;
-    return { l: g.bounds.minX - sp - gl.lsb, r: g.bounds.maxX + sp + gl.rsb };
+    const b = bearings(props.doc, props.char);
+    return { l: g.bounds.minX - sp - b.lsb, r: g.bounds.maxX + sp + b.rsb };
   });
 
   const isDragging = () => {

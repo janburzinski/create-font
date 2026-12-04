@@ -296,6 +296,16 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .modal-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
 .modal-head p { margin: 4px 0 0; color: var(--text-2); }
 .modal-body { padding: 16px 20px; display: grid; gap: 14px; }
+.apps-note { margin: 0; }
+.apps-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+.apps-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.apps-row + .apps-row { border-top: 1px solid var(--line); }
+.apps-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.apps-info b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-info span { font-size: 12px; }
+.apps-connect { display: grid; gap: 8px; color: var(--text-2); }
+.apps-url { display: flex; gap: 8px; }
+.apps-url .input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .modal-foot { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
 .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice { text-align: left; padding: 14px; border-radius: var(--r); cursor: pointer; background: var(--bg-sunk); color: var(--text); border: 1px solid var(--line); display: grid; gap: 4px; transition: border-color 0.12s; }

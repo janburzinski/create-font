@@ -34,22 +34,26 @@ function connect() {
     pingTimer = setInterval(() => send({ type: "ping" }), 25_000);
   };
   ws.onmessage = async (event) => {
-    let message: { type?: string; id?: string; op?: string; args?: Record<string, unknown> };
+    let message: { type?: string; id?: string; op?: string; args?: Record<string, unknown>; startWithin?: number };
     try { message = JSON.parse(String(event.data)); } catch { return; }
     if (message.type !== "call" || !message.id || !message.op) return;
     setAgentActive(true);
     clearTimeout(idleTimer);
+    const deadline = Date.now() + (message.startWithin ?? 30_000);
+    // answer on the connection the call came in on; if it's gone, the server already told the agent
+    const reply = (answer: Record<string, unknown>) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "result", id: message.id, ...answer })); };
     try {
       const { runOp } = await import("./live-ops");
-      const result = await runOp(message.op, message.args ?? {});
-      send({ type: "result", id: message.id, ok: true, result });
+      reply({ ok: true, result: await runOp(message.op, message.args ?? {}, deadline) });
     } catch (error) {
-      send({ type: "result", id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+      reply({ ok: false, error: error instanceof Error ? error.message : String(error) });
     } finally {
       idleTimer = setTimeout(() => setAgentActive(false), 4000);
     }
   };
-  ws.onclose = () => {
+  ws.onclose = (event) => {
+    // 4001: the sign-in behind this link ended; reconnecting needs a new one (the app re-links)
+    if (event.code === 4001) { if (socket === ws) socket = null; clearInterval(pingTimer); return; }
     if (socket === ws) socket = null;
     clearInterval(pingTimer);
     if (!account) return;

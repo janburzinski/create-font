@@ -34,7 +34,7 @@ await editor.locator(".library, .lib-hero, .card").first().waitFor({ timeout: 30
 console.log("signed in as", email);
 
 // 2. connect an MCP client through OAuth; the consent page is answered in the same browser
-async function authorizeClient(file: string, clientName: string) {
+async function authorizeClient(file: string, clientName: string, stay = true) {
 const auth = new FileAuthProvider(file, "http://127.0.0.1:53682/callback", clientName);
 let code: string | null = null;
 auth.onRedirect = async (url) => {
@@ -54,6 +54,7 @@ auth.onRedirect = async (url) => {
   await consent.goto(url.toString());
   await consent.getByRole("button", { name: "Allow" }).waitFor({ timeout: 20000 });
   await consent.screenshot({ path: join(toolsDir, "mcp-consent.png") });
+  if (!stay) await consent.getByRole("checkbox").uncheck();
   await consent.getByRole("button", { name: "Allow" }).click();
   code = await Promise.race([callback, new Promise<string>((_, no) => setTimeout(() => no(new Error("no callback after Allow; page is at " + consent.url())), 15000))]);
   console.log("got authorization code");
@@ -107,9 +108,14 @@ Bun.serve({
     }
     // another MCP client with its own grant: /authorize-client?file=/path/auth.json&name=Reviewer
     if (url.pathname === "/authorize-client") {
-      const c = await authorizeClient(url.searchParams.get("file")!, url.searchParams.get("name") ?? "create reviewer");
+      const c = await authorizeClient(url.searchParams.get("file")!, url.searchParams.get("name") ?? "create reviewer", url.searchParams.get("stay") !== "0");
       await c.close();
       return new Response("authorized");
+    }
+    // run a script in the editor tab (POST body), e.g. to open a dialog before /shot
+    if (url.pathname === "/eval" && request.method === "POST") {
+      const code = await request.text();
+      return Response.json(await editor.evaluate((src) => (0, eval)(src), code));
     }
     if (url.pathname === "/offline") { await editor.goto("about:blank"); return new Response("offline"); }
     if (url.pathname === "/online") { await editor.goto(`${origin}/#/`); await editor.locator(".library, .lib-hero, .card").first().waitFor({ timeout: 30000 }); return new Response("online"); }

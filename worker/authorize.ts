@@ -24,6 +24,10 @@ function page(title: string, body: string, status = 200, headers = new Headers()
   strong { color: var(--text); font-weight: 600; }
   ul { margin: 0; padding-left: 18px; color: var(--text-2); }
   .warn { color: var(--warn); }
+  .form { display: grid; gap: 14px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; color: var(--text-2); cursor: pointer; }
+  .check input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--btn); }
+  .check input:focus-visible { outline: 2px solid #5b7cff; outline-offset: 2px; }
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
   button { font: inherit; font-weight: 500; height: 34px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
   button.primary { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
@@ -34,17 +38,19 @@ function page(title: string, body: string, status = 200, headers = new Headers()
 function consent(details: ConsentDescription, handle: string, email: string) {
   const name = escape(details.clientName || "An app");
   const origin = details.clientDomain ? `Published by <strong>${escape(details.clientDomain)}</strong>.` : "This app registered itself; its name isn't verified.";
-  const offline = details.scope.includes("offline_access");
   return `<h1>Allow ${name} to work on your fonts?</h1>
 <p>${origin} Access goes to <strong>${escape(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? `<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>` : ""}
 <p>Signed in as <strong>${escape(email)}</strong>. ${name} will be able to:</p>
 <ul><li>see and open your fonts</li><li>create fonts, draw and change letters, spacing and kerning</li><li>export your fonts</li></ul>
-<p>It works in your open create tab, so you see every change and can undo it.${offline ? " It stays connected until you disconnect it." : ""}</p>
-<form method="post" class="row">
+<p>It works in your open create tab, so you see every change and can undo it.</p>
+<form method="post" class="form">
+  <label class="check"><input type="checkbox" name="stay" value="1" checked> <span><strong>Stay connected</strong><br>Until you disconnect it from your account menu. Otherwise access ends after an hour.</span></label>
   <input type="hidden" name="handle" value="${escape(handle)}">
+  <div class="row">
   <button name="decision" value="deny">Deny</button>
   <button name="decision" value="approve" class="primary" autofocus>Allow</button>
+  </div>
 </form>`;
 }
 
@@ -67,13 +73,14 @@ export async function authorize(request: Request, env: AuthEnv & { OAUTH_PROVIDE
         const denied = await oauth.denyConsent(request, handle);
         return new Response(null, { status: 302, headers: denied.headers });
       }
-      const pending = await oauth.approveConsent(request, handle, { scope: [FONT_SCOPE, "offline_access"] });
-      const scope = pending.request.scope.filter((s) => s === FONT_SCOPE || s === "offline_access");
+      // exactly what the page showed: font access, plus staying connected only if the box was ticked
+      const scope = form.get("stay") === "1" ? [FONT_SCOPE, "offline_access"] : [FONT_SCOPE];
+      const pending = await oauth.approveConsent(request, handle, { scope });
       const { redirectTo } = await oauth.completeAuthorization({
         request: pending.request,
         userId: session.user.id,
         metadata: { email: session.user.email },
-        scope: scope.includes(FONT_SCOPE) ? scope : [FONT_SCOPE, ...scope],
+        scope,
         props: { userId: session.user.id, email: session.user.email },
       });
       pending.headers.set("Location", redirectTo);

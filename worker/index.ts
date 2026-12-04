@@ -15,7 +15,7 @@ export interface Env extends AuthEnv {
 
 type AppEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
-async function respond(request: Request, env: AuthEnv & Partial<Env>, url: URL): Promise<Response> {
+async function respond(request: Request, env: AuthEnv & Partial<AppEnv>, url: URL): Promise<Response> {
   try {
     const auth = getAuth(env, url.origin);
     if (url.pathname.startsWith("/api/auth/")) return await auth.handler(request);
@@ -27,7 +27,16 @@ async function respond(request: Request, env: AuthEnv & Partial<Env>, url: URL):
     // The editor's live link: agents connected over MCP work in this tab.
     if (url.pathname === "/api/live" && env.LIVE) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "Expected a WebSocket");
-      return env.LIVE.get(env.LIVE.idFromName(session.user.id)).fetch(request);
+      // only create's own pages may open it (a cookie alone doesn't prove that)
+      if (request.headers.get("Origin") !== url.origin) throw new HttpError(403, "Not allowed from this page");
+      const headers = new Headers(request.headers);
+      headers.set("x-session-ends", String(new Date(session.session.expiresAt).getTime()));
+      return env.LIVE.get(env.LIVE.idFromName(session.user.id)).fetch(new Request(request, { headers }));
+    }
+
+    // Apps connected over MCP, so they can be disconnected
+    if (url.pathname.startsWith("/api/connections") && env.OAUTH_PROVIDER) {
+      return await connections(request, env.OAUTH_PROVIDER, session.user.id, url.pathname.split("/")[3]);
     }
 
     // As before, empty path segments are ignored. Only the second segment is an ID.
@@ -41,6 +50,32 @@ async function respond(request: Request, env: AuthEnv & Partial<Env>, url: URL):
     console.error(error);
     return json({ error: "Something went wrong on the server" }, 500);
   }
+}
+
+async function connections(request: Request, oauth: OAuthHelpers, userId: string, grantId?: string): Promise<Response> {
+  if (request.method === "DELETE" && grantId) {
+    await oauth.revokeGrant(grantId, userId);
+    return json({ ok: true });
+  }
+  if (request.method !== "GET" || grantId) throw new HttpError(404, "Not found");
+  const grants: Awaited<ReturnType<OAuthHelpers["listUserGrants"]>>["items"] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(userId, { cursor, limit: 100 });
+    grants.push(...page.items);
+    cursor = page.cursor;
+  } while (cursor && grants.length < 200);
+  const list = await Promise.all(grants.map(async (g) => {
+    const client = await oauth.lookupClient(g.clientId).catch(() => null);
+    return {
+      id: g.id,
+      name: client?.clientName || "Unnamed app",
+      site: client?.clientUri ? new URL(client.clientUri).host : null,
+      staysConnected: g.scope.includes("offline_access"),
+      connectedAt: g.createdAt * 1000,
+    };
+  }));
+  return json(list.sort((a, b) => b.connectedAt - a.connectedAt));
 }
 
 /** Everything that isn't the MCP endpoint or the OAuth machinery: the app's API and the consent page. */
@@ -63,6 +98,11 @@ const app: ExportedHandler<AppEnv> = {
 const mcp = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext & { props: McpProps }) {
     const origin = new URL(request.url).origin;
+    // stateless: no event stream to resume and no session to end
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+    // browsers send Origin; a page on another site must not drive this with a stolen token (MCP transport spec)
+    const from = request.headers.get("Origin");
+    if (from && from !== origin) return json({ error: "Origin not allowed" }, 403);
     const props = ctx.props;
     if (!props?.userId) return json({ error: "Missing grant" }, 401);
     return handleMcp(request, props, env.LIVE.get(env.LIVE.idFromName(props.userId)), origin);
@@ -87,6 +127,8 @@ function providerFor(origin: string) {
       accessTokenTTL: 60 * 60,
       refreshTokenTTL: 60 * 60 * 24 * 60,
       clientIdMetadataDocumentEnabled: true,
+      // only grants where the user chose to stay connected get a refresh token
+      tokenExchangeCallback: (options) => (options.grantType === "authorization_code" && !options.scope.includes("offline_access") ? { refreshTokenTTL: 0 } : undefined),
     });
     if (providers.size < 8) providers.set(origin, provider);
   }

@@ -124,7 +124,7 @@ try {
 
   await step("check_font reports coverage and languages", async () => {
     const r = await call("check_font");
-    assert.match(r.json.glyphs, /of 248/);
+    assert.match(r.json.glyphs, /glyphs have ink/);
     assert.ok(r.json.languages.includes("German"));
   });
 
@@ -148,6 +148,33 @@ try {
     const restored = await call("restore_version", { versionId: saved.json.id });
     assert.equal(restored.error, false, restored.text);
     assert.equal((await (await harness("/state?char=o")).json()).glyph.mode, "custom");
+  });
+
+  await step("nodes format round-trips per-point pen width; bad ids fail fast; reads leave the editor alone", async () => {
+    await call("set_glyphs", { glyphs: [{ char: "v", paths: [{ nodes: [{ x: 0, y: 500, w: 0.4 }, { x: 180, y: 0, w: 1.6 }, { x: 360, y: 500, w: 0.4 }] }] }] });
+    const nodes = (await call("get_glyphs", { chars: "v", format: "nodes" })).json.glyphs[0];
+    assert.equal(nodes.paths[0].nodes[1].w, 1.6);
+    const svg = (await call("get_glyphs", { chars: "v" })).json.glyphs[0];
+    assert.match(svg.paths[0].lossy, /nodes/);
+    const t0 = Date.now();
+    const bad = await call("get_font", { fontId: "zzzzzzzzzzzz" });
+    assert.equal(bad.error, true);
+    assert.match(bad.text, /No font with id/);
+    assert.ok(Date.now() - t0 < 3000, "fails fast");
+    const other = (await call("list_fonts")).json.find((f: { id: string }) => f.id !== fontId);
+    if (other) {
+      await call("get_glyphs", { fontId: other.id, chars: "a", paths: false });
+      assert.equal((await (await harness("/state")).json()).fontId, fontId);
+    }
+    assert.equal((await call("get_font")).error, false);
+  });
+
+  await step("accented letters follow their base's spacing; S after Q reflects nothing", async () => {
+    await call("set_glyphs", { glyphs: [{ char: "e", lsb: 30, rsb: 20 }] });
+    const [e, eAcute] = (await call("get_glyphs", { chars: "eé", paths: false })).json.glyphs;
+    assert.equal(eAcute.advance, e.advance);
+    await call("set_glyphs", { glyphs: [{ char: "→", paths: "M0 300 Q100 500 200 300 S300 300 400 300" }] });
+    assert.match((await call("get_glyphs", { chars: "→" })).json.glyphs[0].paths[0].d, /C200 300 /);
   });
 
   await step("show moves the user's editor", async () => {
