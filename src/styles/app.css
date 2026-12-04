@@ -310,8 +310,18 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .agents-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .btn-ghost[aria-current="page"] { background: var(--panel-2); color: var(--text); }
 .agents-section h2 { margin: 0; font-size: 14px; font-weight: 500; }
-.agents-clients { justify-self: start; flex-wrap: wrap; }
-.agents-steps { padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.agents-clients { justify-self: start; flex-wrap: wrap; position: relative; }
+/* the chosen app's highlight is one element that slides; the buttons themselves stay flat */
+.agents-clients button { position: relative; z-index: 1; }
+.agents-clients button[aria-pressed="true"] { background: transparent; border-color: transparent; box-shadow: none; }
+.agents-pill { position: absolute; top: 0; left: 0; border-radius: 6px; background: var(--panel-3); border: 1px solid var(--line-strong); box-shadow: var(--hi); pointer-events: none; }
+.agents-clients.glide .agents-pill { transition: transform 0.22s var(--ease), width 0.22s var(--ease), height 0.22s var(--ease); }
+.agents-steps { overflow: hidden; }
+.agents-steps.glide { transition: height 0.22s var(--ease); }
+.agents-steps-inner { padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.agents-swap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.agents-swap.glide { animation: agents-swap 0.18s var(--ease) both; }
+@keyframes agents-swap { from { opacity: 0; transform: translateY(3px); } }
 .agents-steps p { margin: 0; color: var(--text-2); }
 .agents-steps p.faint { color: var(--text-3); font-size: 12.5px; }
 .agents-code { display: flex; gap: 8px; align-items: flex-start; }
@@ -613,7 +623,10 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .agent-chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line); background: var(--panel-2); }
 .agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
 @keyframes agent-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .agent-dot, .agents-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-dot, .agents-dot, .agents-swap.glide { animation: none; }
+  .agents-clients.glide .agents-pill, .agents-steps.glide { transition: none; }
+}
 
 /* Sonner places, stacks, animates and swipes them; how they look is ours */
 .toast {

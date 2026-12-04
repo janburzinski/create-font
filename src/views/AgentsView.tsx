@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 import { api } from "../lib/api";
 import { accountId } from "../lib/auth";
 import { agentActive, linkState } from "../lib/live-link";
@@ -45,6 +45,30 @@ async function copy(text: string, what: string) {
 /** What agents can do in create over MCP, how to connect one, and the apps already connected. */
 export function AgentsView() {
   const [client, setClient] = createSignal(CLIENTS[0]);
+  let group!: HTMLDivElement;
+  let box!: HTMLDivElement;
+  let inner!: HTMLDivElement;
+  const buttons = new Map<string, HTMLButtonElement>();
+  // one highlight slides to the chosen app (across rows when the options wrap), and the box
+  // below eases to the height of its new steps
+  const [pill, setPill] = createSignal({ x: 0, y: 0, w: 0, h: 0 });
+  const [boxHeight, setBoxHeight] = createSignal<number>();
+  const [glide, setGlide] = createSignal(false);
+  const measure = () => {
+    const b = buttons.get(client().id);
+    if (b) setPill({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight });
+    setBoxHeight(inner.offsetHeight + box.offsetHeight - box.clientHeight);
+  };
+  createEffect(on(client, () => queueMicrotask(measure), { defer: true }));
+  onMount(() => {
+    measure();
+    // the first position is painted in place, not slid into
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setGlide(true)); });
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    observer.observe(inner);
+    onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); });
+  });
   return (
     <div class="library">
       <div class="agents-inner">
@@ -61,22 +85,33 @@ export function AgentsView() {
             <input class="input mono" readOnly value={url} aria-label="MCP server address" onFocus={(e) => e.currentTarget.select()} />
             <button class="btn" onClick={() => copy(url, "the address")}><Icon name="copy" /> Copy</button>
           </div>
-          <div class="seg agents-clients" role="group" aria-label="Your agent app">
+          <div ref={group} class="seg agents-clients" classList={{ glide: glide() }} role="group" aria-label="Your agent app">
+            <Show when={pill().w}>
+              <span class="agents-pill" aria-hidden="true" style={{ transform: `translate(${pill().x}px, ${pill().y}px)`, width: `${pill().w}px`, height: `${pill().h}px` }} />
+            </Show>
             <For each={CLIENTS}>
-              {(c) => <button aria-pressed={client().id === c.id} onClick={() => setClient(c)}>{c.label}</button>}
+              {(c) => <button ref={(b) => buttons.set(c.id, b)} aria-pressed={client().id === c.id} onClick={() => setClient(c)}>{c.label}</button>}
             </For>
           </div>
-          <div class="panel agents-steps" aria-live="polite">
-            <p>{client().steps}</p>
-            <Show when={client().code}>
-              {(code) => (
-                <div class="agents-code">
-                  <pre class="mono" tabIndex={0} aria-label={`${client().label} setup`}>{code()}</pre>
-                  <button class="btn btn-sm" onClick={() => copy(code(), "the setup")} aria-label={`Copy the ${client().label} setup`}><Icon name="copy" /> Copy</button>
-                </div>
-              )}
-            </Show>
-            <p class="faint">The first time, create asks you to sign in and allow the app. Keep create open in a tab while the agent works.</p>
+          <div ref={box} class="panel agents-steps" classList={{ glide: glide() }} style={{ height: boxHeight() ? `${boxHeight()}px` : undefined }} aria-live="polite">
+            <div ref={inner} class="agents-steps-inner">
+              <Show when={client()} keyed>
+                {(c) => (
+                  <div class="agents-swap" classList={{ glide: glide() }}>
+                    <p>{c.steps}</p>
+                    <Show when={c.code}>
+                      {(code) => (
+                        <div class="agents-code">
+                          <pre class="mono" tabIndex={0} aria-label={`${c.label} setup`}>{code()}</pre>
+                          <button class="btn btn-sm" onClick={() => copy(code(), "the setup")} aria-label={`Copy the ${c.label} setup`}><Icon name="copy" /> Copy</button>
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                )}
+              </Show>
+              <p class="faint">The first time, create asks you to sign in and allow the app. Keep create open in a tab while the agent works.</p>
+            </div>
           </div>
         </section>
 
