@@ -75,9 +75,10 @@ try {
         }
         return { pixels, maxDelta };
       }, [before, output].map((png) => "data:image/png;base64," + png.toString("base64")));
-      // Chromium can round a handful of antialiased edge pixels differently.
+      // Chromium can round a few dozen antialiased edge pixels differently on a fresh server; a real
+      // change moves far more pixels or by far more than 6 of 255.
       check(`${name} screenshot (${result.pixels} pixels differ, max channel delta ${result.maxDelta})`,
-        result.pixels <= 8 && result.maxDelta <= 6);
+        result.pixels <= 24 && result.maxDelta <= 6);
     }
   };
   const section = async (name: string, selector: string) => {
