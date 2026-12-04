@@ -1,4 +1,5 @@
 import { AuthorizationError, type ConsentDescription, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { capture } from "./analytics";
 import { getAuth, type AuthEnv } from "./auth";
 
 /** The scope that lets an agent read and edit the user's fonts. */
@@ -55,7 +56,7 @@ ${details.redirectIsLoopback ? `<p class="warn">This sends access to an app on y
 }
 
 /** GET shows the consent page (after signing in), POST records the answer. */
-export async function authorize(request: Request, env: AuthEnv & { OAUTH_PROVIDER: OAuthHelpers }): Promise<Response> {
+export async function authorize(request: Request, env: AuthEnv & { OAUTH_PROVIDER: OAuthHelpers }, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const auth = getAuth(env, url.origin);
   const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
@@ -71,18 +72,21 @@ export async function authorize(request: Request, env: AuthEnv & { OAUTH_PROVIDE
       const handle = String(form.get("handle") ?? "");
       if (form.get("decision") !== "approve") {
         const denied = await oauth.denyConsent(request, handle);
+        capture(ctx, url.origin, session.user.id, "mcp_app_denied");
         return new Response(null, { status: 302, headers: denied.headers });
       }
       // exactly what the page showed: font access, plus staying connected only if the box was ticked
       const scope = form.get("stay") === "1" ? [FONT_SCOPE, "offline_access"] : [FONT_SCOPE];
       const pending = await oauth.approveConsent(request, handle, { scope });
+      const client = (await oauth.lookupClient(pending.request.clientId).catch(() => null))?.clientName || "unknown";
       const { redirectTo } = await oauth.completeAuthorization({
         request: pending.request,
         userId: session.user.id,
         metadata: { email: session.user.email },
         scope,
-        props: { userId: session.user.id, email: session.user.email },
+        props: { userId: session.user.id, email: session.user.email, client },
       });
+      capture(ctx, url.origin, session.user.id, "mcp_app_connected", { client, stay_connected: scope.includes("offline_access") });
       pending.headers.set("Location", redirectTo);
       return new Response(null, { status: 302, headers: pending.headers });
     }

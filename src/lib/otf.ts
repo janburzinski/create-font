@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { Font, Glyph, Path } from "opentype.js";
 import type { FontDoc, Vec } from "../types/font";
 import { CHARSET } from "../constants/charset";
@@ -95,6 +96,7 @@ export function buildFont(doc: FontDoc, family = familyName(doc)): ArrayBuffer {
 
 export function downloadFont(doc: FontDoc) {
   const buffer = buildFont(doc);
+  track("font_exported", { glyphs: Object.keys(doc.glyphs).length, kb: Math.round(buffer.byteLength / 1024) });
   const blob = new Blob([buffer], { type: "font/otf" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

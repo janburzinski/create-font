@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { batch, createSignal } from "solid-js";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
 import type { MutateOpts, OpenFont, SaveState } from "../types/ui";
@@ -476,6 +477,7 @@ export async function loadVersions() {
 
 /** Saves a version now; without a label it's numbered. Returns it, or null when it couldn't be saved. */
 export async function snapshot(label?: string, auto = false): Promise<VersionSummary | null> {
+  if (!auto) track("version_saved");
   const font = opened();
   const current = doc();
   if (!font || !current || !isOpen(font) || onDevice(font)) return null;
@@ -509,6 +511,7 @@ export async function restoreVersion(version: VersionSummary): Promise<boolean> 
     if (!checkpoint) throw new Error("Couldn't save a checkpoint first, so nothing was restored");
     if (!isOpen(font)) return false;
     mutate(() => normalizeDoc(full.doc));
+    track("version_restored");
     toast(`Restored “${version.label}”. Undo brings back what you had.`, "info", {
       label: "Undo",
       run: () => { if (isOpen(font)) undo(); },
