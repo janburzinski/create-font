@@ -1,3 +1,4 @@
+import { track } from "../lib/analytics";
 import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import type { FontSummary } from "../types/font";
 import { api } from "../lib/api";
@@ -42,6 +43,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
       const [{ newDoc }, { payloadInBackground }] = await Promise.all([import("../lib/doc"), import("../lib/live-font")]);
       if (!mounted) return;
       const f = await api.createFont(await payloadInBackground(newDoc(name, start)));
+      track("font_created", { start });
       if (!mounted) return;
       setNewOpen(false);
       navigate({ name: "font", id: f.id, view: start === "blank" ? "write" : "design" });
@@ -55,6 +57,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
       const [{ payloadInBackground }, rec] = await Promise.all([import("../lib/live-font"), api.getFont(f.id)]);
       if (!mounted) return;
       const copy = await api.createFont(await payloadInBackground({ ...rec.doc, name: rec.doc.name + " copy" }));
+      track("font_duplicated");
       if (!mounted) return;
       setFonts((l) => [copy, ...(l ?? [])]);
       toast(`Duplicated “${f.name}”`);
@@ -68,6 +71,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
     setDeleting(true);
     try {
       await api.deleteFont(f.id);
+      track("font_deleted", { glyphs: f.glyphCount });
       forgetDraft(owner, f.id);
       if (!mounted) return;
       setConfirmDel(null);

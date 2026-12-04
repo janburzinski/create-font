@@ -9,7 +9,11 @@ import { NO_EDITOR } from "./live";
 export interface McpProps {
   userId: string;
   email: string;
+  /** the app's registered name, for analytics (grants from before it was kept lack it) */
+  client?: string;
 }
+
+export type Track = (event: string, properties: Record<string, unknown>) => void;
 
 interface OpResult {
   summary?: string;
@@ -63,7 +67,7 @@ function toResult(result: OpResult): CallToolResult {
   return { content };
 }
 
-export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin: string) {
+export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin: string, track: Track = () => {}) {
   const server = new McpServer(
     { name: "create", title: "create: font editor", version: "1.0.0", websiteUrl: origin },
     { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator(), capabilities: { tools: {} } },
@@ -82,10 +86,14 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
         annotations: { readOnlyHint: config.readOnly ?? false, destructiveHint: config.destructive ?? false, openWorldHint: false },
       },
       (async (args: Record<string, unknown>): Promise<CallToolResult> => {
+        const started = Date.now();
         try {
-          return toResult((await live.call(name, args)) as OpResult);
+          const result = toResult((await live.call(name, args)) as OpResult);
+          track("mcp_tool_called", { tool: name, ok: true, duration_ms: Date.now() - started });
+          return result;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          track("mcp_tool_called", { tool: name, ok: false, duration_ms: Date.now() - started, no_editor: message.includes(NO_EDITOR), error: message.includes(NO_EDITOR) ? undefined : message.slice(0, 200) });
           const text = message.includes(NO_EDITOR)
             ? `create isn't open. Ask the user to open ${origin} in a browser and sign in as ${props.email}; you work in that tab and they watch the changes live.`
             : message;
@@ -211,8 +219,8 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
 }
 
 /** One MCP request (stateless Streamable HTTP; JSON responses). */
-export async function handleMcp(request: Request, props: McpProps, live: DurableObjectStub<LiveLink>, origin: string): Promise<Response> {
-  const server = buildServer(props, live, origin);
+export async function handleMcp(request: Request, props: McpProps, live: DurableObjectStub<LiveLink>, origin: string, track?: Track): Promise<Response> {
+  const server = buildServer(props, live, origin, track);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);
