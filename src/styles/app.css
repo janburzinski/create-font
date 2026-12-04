@@ -296,7 +296,6 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .modal-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
 .modal-head p { margin: 4px 0 0; color: var(--text-2); }
 .modal-body { padding: 16px 20px; display: grid; gap: 14px; }
-.apps-note { margin: 0; }
 .apps-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
 .apps-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .apps-row + .apps-row { border-top: 1px solid var(--line); }

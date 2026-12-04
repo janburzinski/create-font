@@ -166,28 +166,25 @@ function ConnectedApps() {
     }
   };
   const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  // only once there is something to disconnect: no heading, empty state or spinner before that
   return (
-    <section class="agents-section" aria-labelledby="agents-apps">
-      <h2 id="agents-apps">Connected apps</h2>
-      <Show when={!list.loading || list.latest} fallback={<p class="muted apps-note">Loading…</p>}>
-        <Show when={!list.error} fallback={<p class="muted apps-note">Couldn't load your apps. Try again in a moment.</p>}>
-          <Show when={list.latest?.length} fallback={<p class="muted apps-note">No apps connected yet.</p>}>
-            <ul class="apps-list">
-              <For each={list.latest}>
-                {(app) => (
-                  <li class="apps-row">
-                    <div class="apps-info">
-                      <b>{app.name}</b>
-                      <span class="muted">{[app.site, `connected ${date(app.connectedAt)}`, app.staysConnected ? "stays connected" : "for an hour"].filter(Boolean).join(" · ")}</span>
-                    </div>
-                    <button class="btn btn-sm" disabled={busy() === app.id} onClick={() => disconnect(app.id, app.name)} aria-label={`Disconnect ${app.name}`}>Disconnect</button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </Show>
-      </Show>
-    </section>
+    <Show when={list.latest?.length}>
+      <section class="agents-section" aria-labelledby="agents-apps">
+        <h2 id="agents-apps">Connected apps</h2>
+        <ul class="apps-list">
+          <For each={list.latest}>
+            {(app) => (
+              <li class="apps-row">
+                <div class="apps-info">
+                  <b>{app.name}</b>
+                  <span class="muted">{[app.site, `connected ${date(app.connectedAt)}`, app.staysConnected ? "stays connected" : "for an hour"].filter(Boolean).join(" · ")}</span>
+                </div>
+                <button class="btn btn-sm" disabled={busy() === app.id} onClick={() => disconnect(app.id, app.name)} aria-label={`Disconnect ${app.name}`}>Disconnect</button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </Show>
   );
 }
