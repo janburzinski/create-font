@@ -326,12 +326,6 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .agents-steps p.faint { color: var(--text-3); font-size: 12.5px; }
 .agents-code { display: flex; gap: 8px; align-items: flex-start; }
 .agents-code pre { flex: 1; min-width: 0; margin: 0; padding: 10px 12px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-x: auto; white-space: pre; }
-.agents-status { padding: 12px 16px; display: flex; align-items: center; gap: 10px; color: var(--text-2); min-height: 52px; }
-.agents-status .btn { margin-left: auto; }
-.agents-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); }
-.agents-dot[data-state="ready"] { background: var(--ok); }
-.agents-dot[data-state="connecting"] { background: var(--text-3); animation: agent-pulse 1.2s var(--ease) infinite; }
-.agents-dot[data-state="busy"] { background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
 .agents-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .agents-card { padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
 .agents-card svg { width: 16px; height: 16px; color: var(--text-2); margin-bottom: 6px; }
@@ -624,7 +618,7 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
 @keyframes agent-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
-  .agent-dot, .agents-dot, .agents-swap.glide { animation: none; }
+  .agent-dot, .agents-swap.glide { animation: none; }
   .agents-clients.glide .agents-pill, .agents-steps.glide { transition: none; }
 }
 

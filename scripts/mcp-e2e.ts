@@ -182,15 +182,14 @@ try {
     assert.match((await (await harness("/state")).json()).hash, /\/glyphs$/);
   });
 
-  await step("the Agents page shows this tab as ready and lists the app; tools work while it's open", async () => {
+  await step("the Agents page lists the connected app; tools work while it's open", async () => {
     await harness("/eval", "location.hash = '#/agents'");
-    let page = { status: "", apps: 0 };
-    for (let i = 0; i < 30 && !/Ready/.test(page.status); i++) {
+    let apps = 0;
+    for (let i = 0; i < 30 && !apps; i++) {
       await Bun.sleep(300);
-      page = await (await harness("/eval", "({ status: document.querySelector('.agents-status')?.textContent ?? '', apps: document.querySelectorAll('.apps-row').length })")).json();
+      apps = await (await harness("/eval", "document.querySelectorAll('.apps-row').length")).json();
     }
-    assert.match(page.status, /Ready/);
-    assert.ok(page.apps >= 1, "connected apps listed");
+    assert.ok(apps >= 1, "connected apps listed");
     const r = await call("get_basic_info");
     assert.equal(r.error, false, r.text);
     await harness("/eval", "location.hash = '#/'");

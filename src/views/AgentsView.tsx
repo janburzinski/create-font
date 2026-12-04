@@ -1,7 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 import { api } from "../lib/api";
 import { accountId } from "../lib/auth";
-import { agentActive, linkState } from "../lib/live-link";
 import { toast } from "../lib/toasts";
 import { Icon } from "../components/ui/Icon";
 
@@ -112,16 +111,6 @@ export function AgentsView() {
               </Show>
               <p class="faint">The first time, create asks you to sign in and allow the app. Keep create open in a tab while the agent works.</p>
             </div>
-          </div>
-        </section>
-
-        <section class="agents-section" aria-labelledby="agents-tab">
-          <h2 id="agents-tab">This tab</h2>
-          <div class="panel agents-status" role="status">
-            <Show when={accountId()} fallback={<><span class="agents-dot" data-state="off" aria-hidden="true" /><span>Sign in so agents can work on your fonts.</span><a class="btn btn-sm" href="#/sign-in">Sign in</a></>}>
-              <span class="agents-dot" data-state={agentActive() ? "busy" : linkState()} aria-hidden="true" />
-              <span>{agentActive() ? "An agent is working in this tab." : linkState() === "ready" ? "Ready. Agents you connect work in this tab." : "Connecting this tab…"}</span>
-            </Show>
           </div>
         </section>
 
