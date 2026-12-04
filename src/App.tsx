@@ -21,6 +21,7 @@ const GlyphsView = lazy(() => import("./views/GlyphsView").then(({ GlyphsView })
 const WriteView = lazy(() => import("./views/WriteView").then(({ WriteView }) => ({ default: WriteView })));
 const TestView = lazy(() => import("./views/TestView").then(({ TestView }) => ({ default: TestView })));
 const Preview = lazy(() => import("./components/Preview").then(({ Preview }) => ({ default: Preview })));
+const AgentsView = lazy(() => import("./views/AgentsView").then(({ AgentsView }) => ({ default: AgentsView })));
 const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(({ HistoryPanel }) => ({ default: HistoryPanel })));
 
 const fontViews = { design: DesignView, glyphs: GlyphsView, write: WriteView, test: TestView };
@@ -65,7 +66,9 @@ export function App() {
   /** Signed out: the editor still works, on one font kept in this browser. */
   const guest = createMemo(() => !session().isPending && !user());
   const signingIn = () => guest() && route().name === "sign-in";
-  const targetFont = createMemo(() => readyAccount() ? routeFontId() : guest() && !signingIn() ? DEVICE_FONT_ID : undefined);
+  /** The Agents page: open to everyone, and nothing opens behind it. */
+  const onAgents = () => route().name === "agents";
+  const targetFont = createMemo(() => readyAccount() ? routeFontId() : guest() && !signingIn() && !onAgents() ? DEVICE_FONT_ID : undefined);
   const workspace = createMemo(() => readyAccount() ?? (guest() && !signingIn() ? DEVICE_FONT_ID : null));
   const [editor] = createResource<Awaited<ReturnType<typeof loadEditor>>, boolean>(
     () => !!targetFont(),
@@ -84,7 +87,7 @@ export function App() {
 
   // Without an account every address leads to the device font (or the sign-in page).
   createEffect(() => {
-    if (!guest() || signingIn()) return;
+    if (!guest() || signingIn() || onAgents()) return;
     const current = fontRoute();
     if (current?.id === DEVICE_FONT_ID) return;
     if (current) rememberReturn(current);
@@ -238,6 +241,13 @@ export function App() {
         }}
       </Show>
       <div class="surface">
+        <Show when={!onAgents()} fallback={
+          <main class="main">
+            <ErrorBoundary fallback={<UnavailableView />}>
+              <Suspense fallback={<LoadingView />}><AgentsView /></Suspense>
+            </ErrorBoundary>
+          </main>
+        }>
         <Show
           when={workspace()}
           keyed
@@ -287,6 +297,7 @@ export function App() {
               </Show>
             </div>
           )}
+        </Show>
         </Show>
       </div>
       <Show when={previewOpen() && font()}>

@@ -11,7 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { FileAuthProvider } from "./mcp-auth";
 
 const [origin = "http://localhost:5199", dir = "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode", harnessPort = "5300"] = process.argv.slice(2);
-const harness = (path: string) => fetch(`http://localhost:${harnessPort}${path}`);
+const harness = (path: string, script?: string) => fetch(`http://localhost:${harnessPort}${path}`, script ? { method: "POST", body: script } : undefined);
 const client = new Client({ name: "create-e2e", version: "1.0.0" });
 await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { authProvider: new FileAuthProvider(join(dir, "mcp-auth.json"), "http://127.0.0.1:53682/callback") }));
 
@@ -180,6 +180,20 @@ try {
   await step("show moves the user's editor", async () => {
     await call("show", { view: "glyphs", char: "o" });
     assert.match((await (await harness("/state")).json()).hash, /\/glyphs$/);
+  });
+
+  await step("the Agents page shows this tab as ready and lists the app; tools work while it's open", async () => {
+    await harness("/eval", "location.hash = '#/agents'");
+    let page = { status: "", apps: 0 };
+    for (let i = 0; i < 30 && !/Ready/.test(page.status); i++) {
+      await Bun.sleep(300);
+      page = await (await harness("/eval", "({ status: document.querySelector('.agents-status')?.textContent ?? '', apps: document.querySelectorAll('.apps-row').length })")).json();
+    }
+    assert.match(page.status, /Ready/);
+    assert.ok(page.apps >= 1, "connected apps listed");
+    const r = await call("get_basic_info");
+    assert.equal(r.error, false, r.text);
+    await harness("/eval", "location.hash = '#/'");
   });
 
   await step("without an open create tab, tools say so; they work again once it's back", async () => {

@@ -3,12 +3,22 @@ import { DurableObject } from "cloudflare:workers";
 /** Marks the error an MCP client gets when no create tab is open, so the server can explain it. */
 export const NO_EDITOR = "NO_EDITOR";
 
+/** A tab must confirm a call this fast, or it's treated as gone (a sleeping laptop, a dropped network). */
+const ACK_MS = 4000;
+/** Tabs ping every 25 s; one silent for longer than this is gone. */
+const SILENT_MS = 70_000;
+const PING = '{"type":"ping"}';
+
+type Attempt = { answered: true; value: unknown } | { answered: false };
+
 interface Pending {
-  resolve: (value: unknown) => void;
+  settle: (attempt: Attempt) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  ackTimer: ReturnType<typeof setTimeout>;
   /** the tab the call went to: only its answer counts */
   socket: WebSocket;
+  acked: boolean;
 }
 
 interface Tab {
@@ -16,9 +26,10 @@ interface Tab {
   focusAt: number;
   /** when the sign-in behind this connection ends */
   sessionEnds: number;
+  connectedAt: number;
 }
 
-const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { focusAt: 0, sessionEnds: 0 };
+const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { focusAt: 0, sessionEnds: 0, connectedAt: 0 };
 
 /**
  * One per account: the open create tabs connect here over WebSocket (hibernating while idle), and
@@ -28,13 +39,19 @@ const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { f
 export class LiveLink extends DurableObject {
   private pending = new Map<string, Pending>();
 
+  constructor(ctx: DurableObjectState, env: unknown) {
+    super(ctx, env as never);
+    // pings are answered without waking the object; their time tells which tabs are still there
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, '{"type":"pong"}'));
+  }
+
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const sessionEnds = Number(request.headers.get("x-session-ends")) || Date.now() + 60 * 60 * 1000;
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     // a new connection only becomes the target once the user actually focuses that tab
-    server.serializeAttachment({ focusAt: 0, sessionEnds } satisfies Tab);
+    server.serializeAttachment({ focusAt: 0, sessionEnds, connectedAt: Date.now() } satisfies Tab);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -47,12 +64,15 @@ export class LiveLink extends DurableObject {
     }
     if (data.type === "focus") ws.serializeAttachment({ ...tab(ws), focusAt: Date.now() } satisfies Tab);
     else if (data.type === "ping") ws.send('{"type":"pong"}');
-    else if (data.type === "result" && typeof data.id === "string") {
-      const waiting = this.pending.get(data.id);
-      if (!waiting || waiting.socket !== ws) return;
-      this.pending.delete(data.id);
-      clearTimeout(waiting.timer);
-      if (data.ok) waiting.resolve(data.result);
+    else if (typeof data.id !== "string") return;
+    const waiting = this.pending.get(data.id!);
+    if (!waiting || waiting.socket !== ws) return;
+    if (data.type === "ack") {
+      waiting.acked = true;
+      clearTimeout(waiting.ackTimer);
+    } else if (data.type === "result") {
+      this.finish(data.id!, waiting);
+      if (data.ok) waiting.settle({ answered: true, value: data.result });
       else waiting.reject(new Error(String(data.error ?? "The editor couldn't do that")));
     }
   }
@@ -70,21 +90,33 @@ export class LiveLink extends DurableObject {
     this.dropCalls(ws, "The connection to the create tab broke before it finished. Check the font before trying again.");
   }
 
+  private finish(id: string, waiting: Pending) {
+    this.pending.delete(id);
+    clearTimeout(waiting.timer);
+    clearTimeout(waiting.ackTimer);
+  }
+
+  /** Calls on a tab that went away: unconfirmed ones move on to another tab, started ones fail. */
   private dropCalls(ws: WebSocket, reason: string) {
     for (const [id, waiting] of this.pending) {
       if (waiting.socket !== ws) continue;
-      this.pending.delete(id);
-      clearTimeout(waiting.timer);
-      waiting.reject(new Error(reason));
+      this.finish(id, waiting);
+      if (waiting.acked) waiting.reject(new Error(reason));
+      else waiting.settle({ answered: false });
     }
   }
 
-  /** The connected tabs whose sign-in is still valid; the rest are closed. */
+  private lastSeen(ws: WebSocket) {
+    const t = tab(ws);
+    return Math.max(t.connectedAt, t.focusAt, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
+  }
+
+  /** The connected tabs whose sign-in is still valid and that still ping; the rest are closed. */
   private liveTabs(): WebSocket[] {
     const now = Date.now();
     return this.ctx.getWebSockets().filter((ws) => {
-      if (tab(ws).sessionEnds > now) return true;
-      try { ws.close(4001, "signed out"); } catch { /* gone */ }
+      if (tab(ws).sessionEnds > now && now - this.lastSeen(ws) < SILENT_MS) return true;
+      try { ws.close(4001, tab(ws).sessionEnds > now ? "silent" : "signed out"); } catch { /* gone */ }
       return false;
     });
   }
@@ -95,27 +127,43 @@ export class LiveLink extends DurableObject {
   }
 
   /**
-   * Runs a tool in the most recently focused tab and returns its result. The tab gets the time left,
-   * so a call it can't start before the agent stops waiting is skipped instead of running late.
+   * Runs a tool in the most recently focused tab and returns its result. A tab that doesn't confirm
+   * the call quickly is dropped and the next one is tried. The tab gets the time left, so a call it
+   * can't start before the agent stops waiting is skipped instead of running late.
    */
   async call(op: string, args: unknown, timeoutMs = 45_000): Promise<unknown> {
-    const sockets = this.liveTabs();
-    if (!sockets.length) throw new Error(NO_EDITOR);
-    const target = sockets.reduce((best, ws) => (tab(ws).focusAt > tab(best).focusAt ? ws : best));
+    const deadline = Date.now() + timeoutMs;
+    const tabs = this.liveTabs().sort((a, b) => tab(b).focusAt - tab(a).focusAt || this.lastSeen(b) - this.lastSeen(a));
+    for (const ws of tabs) {
+      const attempt = await this.attempt(ws, op, args, deadline);
+      if (attempt.answered) return attempt.value;
+    }
+    throw new Error(NO_EDITOR);
+  }
+
+  private attempt(ws: WebSocket, op: string, args: unknown, deadline: number): Promise<Attempt> {
     const id = crypto.randomUUID();
-    return new Promise((resolve, reject) => {
+    return new Promise<Attempt>((settle, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
+        const waiting = this.pending.get(id);
+        if (waiting) this.finish(id, waiting);
         reject(new Error("The create tab didn't answer in time. It may still be busy; check the font (get_font) before repeating a change."));
-      }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer, socket: target });
+      }, Math.max(1000, deadline - Date.now()));
+      const ackTimer = setTimeout(() => {
+        const waiting = this.pending.get(id);
+        if (!waiting || waiting.acked) return;
+        this.finish(id, waiting);
+        try { ws.close(4000, "no answer"); } catch { /* gone */ }
+        settle({ answered: false });
+      }, ACK_MS);
+      this.pending.set(id, { settle, reject, timer, ackTimer, socket: ws, acked: false });
       try {
         // the tab must start the call well before the deadline, so its answer still arrives in time
-        target.send(JSON.stringify({ type: "call", id, op, args, startWithin: timeoutMs - 15_000 }));
+        ws.send(JSON.stringify({ type: "call", id, op, args, startWithin: Math.max(1000, deadline - Date.now() - 15_000) }));
       } catch {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        reject(new Error(NO_EDITOR));
+        const waiting = this.pending.get(id);
+        if (waiting) this.finish(id, waiting);
+        settle({ answered: false });
       }
     });
   }
