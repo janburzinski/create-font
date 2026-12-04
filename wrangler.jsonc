@@ -18,7 +18,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveLink"] }],
   // OAuth clients, grants and tokens for MCP (stored hashed by workers-oauth-provider)
-  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "1608be4c4df3498986d58e57b0759cc5" }],
   "d1_databases": [
     {
       "binding": "DB",
