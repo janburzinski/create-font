@@ -109,7 +109,6 @@ export function AgentsView() {
                   </div>
                 )}
               </Show>
-              <p class="faint">The first time, create asks you to sign in and allow the app. Keep create open in a tab while the agent works.</p>
             </div>
           </div>
         </section>
