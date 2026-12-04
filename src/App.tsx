@@ -179,7 +179,9 @@ export function App() {
         return;
       }
       if (key !== "z" && key !== "y") return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      // text fields keep their own undo; sliders and buttons undo the font
+      const target = event.target;
+      if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !["range", "checkbox", "radio", "button"].includes(target.type))) return;
       event.preventDefault();
       if (key === "y" || event.shiftKey) state.redo();
       else state.undo();

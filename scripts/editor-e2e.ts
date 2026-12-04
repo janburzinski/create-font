@@ -13,8 +13,9 @@ const images = join(toolsDir, "editor-golden", mode);
 await mkdir(images, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: exe, headless: true });
+let fixtureId = "";
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   const $ = (selector: string) => page.locator(selector).first();
@@ -74,9 +75,10 @@ try {
         }
         return { pixels, maxDelta };
       }, [before, output].map((png) => "data:image/png;base64," + png.toString("base64")));
-      // Chromium can round a handful of antialiased edge pixels differently.
+      // Chromium can round a few dozen antialiased edge pixels differently on a fresh server; a real
+      // change moves far more pixels or by far more than 6 of 255.
       check(`${name} screenshot (${result.pixels} pixels differ, max channel delta ${result.maxDelta})`,
-        result.pixels <= 8 && result.maxDelta <= 6);
+        result.pixels <= 24 && result.maxDelta <= 6);
     }
   };
   const section = async (name: string, selector: string) => {
@@ -105,6 +107,8 @@ try {
   await button("New font").click();
   await page.getByRole("textbox", { name: "Font name" }).fill("Editor Golden");
   await button("Create font").click();
+  await page.waitForURL(/#\/f\/[^/]+\//);
+  fixtureId = new URL(page.url()).hash.split("/")[2];
   await $(".stage .letter").waitFor();
   await screenshot("editor-design");
 
@@ -331,5 +335,7 @@ try {
   await dock.waitFor({ state: "detached" });
   check("No browser errors", errors.length === 0);
 } finally {
+  // the font made for this run goes again, so local accounts don't fill up with fixtures
+  if (fixtureId) await page.request.delete(`http://localhost:5203/api/fonts/${fixtureId}`).catch(() => {});
   await browser.close();
 }

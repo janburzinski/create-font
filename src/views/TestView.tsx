@@ -8,6 +8,7 @@ import { downloadFont, familyName } from "../lib/otf";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Icon } from "../components/ui/Icon";
 import { play } from "../lib/sound";
+import { KerningPanel } from "../components/KerningPanel";
 
 export function TestView(props: { doc: FontDoc }) {
   const [text, setText] = createSignal(PANGRAMS[1] + "\n" + PANGRAMS[2]);
@@ -74,6 +75,7 @@ export function TestView(props: { doc: FontDoc }) {
             )}
           </For>
         </div>
+        <KerningPanel doc={props.doc} />
         <div style={{ display: "grid", gap: "10px" }}>
           <div class="label">Character set</div>
           <div class="charmap">

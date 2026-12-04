@@ -1,9 +1,10 @@
 import * as ClipperNS from "clipper-lib";
 import type { CompiledGlyph, FontDoc, Glyph, GlyphPath, Params, Vec } from "../types/font";
-import { TEMPLATES, evalSpec, appendArc } from "./template";
+import { TEMPLATES, evalSpec } from "./template";
 import { boundsOf, flattenPath, nodeBounds, transformSkeleton } from "./geometry";
 import { strokePath } from "./stroke";
 import { roundCorners } from "./rounding";
+import { markPaths } from "./marks";
 import { uid } from "./id";
 
 const ClipperLib: typeof ClipperNS = (ClipperNS as unknown as { default?: typeof ClipperNS }).default ?? ClipperNS;
@@ -50,20 +51,11 @@ function structuralKey(value: object): string {
 
 // ---- skeletons --------------------------------------------------------------
 
-function dieresis(base: GlyphPath[], doc: FontDoc, upper: boolean): GlyphPath[] {
-  const b = nodeBounds(base);
-  const h = doc.params.weight / 2;
-  const cx = b ? (b.minX + b.maxX) / 2 : 0;
-  const metric = upper ? doc.metrics.capHeight + 90 + h : doc.metrics.xHeight + 100 + h;
-  const top = b ? b.maxY + h + 80 + h : metric;
-  const y = Math.max(metric, top);
-  const gap = Math.max(80, h * 1.8 + 30);
-  return [-1, 1].map((s) => {
-    const nodes: GlyphPath["nodes"] = [];
-    appendArc(nodes, cx + s * gap, y, h * 1.15, h * 1.15, 90, 450, 1);
-    const last = nodes.pop()!;
-    nodes[0].hi = last.hi;
-    return { id: "mark" + s, kind: "fill" as const, closed: true, nodes };
+/** The base letter without its dot: paths that sit wholly above the x-height and are small. */
+function withoutDot(base: GlyphPath[], doc: FontDoc): GlyphPath[] {
+  return base.filter((path) => {
+    const b = nodeBounds([path]);
+    return !b || b.minY < doc.metrics.xHeight * 0.85 || b.maxY - b.minY > doc.metrics.xHeight * 1.2;
   });
 }
 
@@ -79,7 +71,9 @@ export function resolveSkeleton(doc: FontDoc, char: string, depth = 0): GlyphPat
     const base = resolveSkeleton(doc, spec.ref, depth + 1);
     // no marks floating on their own while the base letter is missing
     if (!base || !base.length) return null;
-    return [...base, ...dieresis(base, doc, spec.marks === "dieresis-uc")];
+    const body = spec.dotless ? withoutDot(base, doc) : base;
+    const upper = char !== char.toLowerCase();
+    return [...body, ...(spec.marks ?? []).flatMap((mark) => markPaths(mark, body, doc, upper))];
   }
   return evalSpec(spec, { metrics: doc.metrics, params: doc.params });
 }
@@ -115,7 +109,7 @@ const outlineParams = new WeakMap<Params, string>();
 function outlineParamsKey(p: Params) {
   let key = outlineParams.get(p);
   if (key === undefined) {
-    const { spacing: _spacing, wordSpace: _wordSpace, ...geometry } = p;
+    const { spacing: _spacing, wordSpace: _wordSpace, kerning: _kerning, ...geometry } = p;
     key = JSON.stringify(geometry);
     outlineParams.set(p, key);
   }
@@ -139,6 +133,19 @@ function letterRadius(doc: FontDoc, char: string, depth = 0): number {
   return ref && depth <= 2 ? letterRadius(doc, ref, depth + 1) : 0;
 }
 
+/** Left and right extremes measured along the slant (x - y·tan slant): the same as the bounds when upright. */
+function slantedSides(contours: Vec[][], slant: number): { minX: number; maxX: number } | null {
+  if (!contours.length) return null;
+  const k = Math.tan((slant * Math.PI) / 180);
+  let minX = Infinity, maxX = -Infinity;
+  for (const c of contours) for (const [x, y] of c) {
+    const along = x - y * k;
+    if (along < minX) minX = along;
+    if (along > maxX) maxX = along;
+  }
+  return { minX, maxX };
+}
+
 function compileOutline(doc: FontDoc, char: string) {
   const sk = resolveSkeleton(doc, char) ?? [];
   // the editor shows the skeleton as drawn; the pen follows it with any rounded corners applied
@@ -155,7 +162,7 @@ function compileOutline(doc: FontDoc, char: string) {
     } else strokes.push(...strokePath(path, doc.params));
   }
   const contours = unionOutline(strokes, fills);
-  return { contours, bounds: boundsOf(contours), skeleton };
+  return { contours, bounds: boundsOf(contours), skeleton, slantedSides: slantedSides(contours, doc.params.slant) };
 }
 
 export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
@@ -167,11 +174,12 @@ export function compileGlyph(doc: FontDoc, char: string): CompiledGlyph | null {
   const key = char.length + ":" + char + "|" + skeletonKey(doc, char, g) + "|" + outlineParamsKey(doc.params) + "|" + structuralKey(doc.metrics);
   const cached = cache.get(key);
   const outline = cached?.outline ?? compileOutline(doc, char);
-  const { bounds } = outline;
+  // Slanted letters are spaced along the slant, as italics are: their box leans with them.
+  const sides = outline.slantedSides;
   const sp = doc.params.spacing;
-  const width = bounds ? bounds.maxX - bounds.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
+  const width = sides ? sides.maxX - sides.minX + 2 * sp + g.lsb + g.rsb : 2 * sp + g.lsb + g.rsb + 200;
   const advance = Math.max(Math.round(width), 10);
-  const dx = bounds ? sp + g.lsb - bounds.minX : sp + g.lsb;
+  const dx = sides ? sp + g.lsb - sides.minX : sp + g.lsb;
   if (cached?.glyph.advance === advance && cached.glyph.dx === dx) return cached.glyph;
   const glyph: CompiledGlyph = { char, ...outline, advance, dx };
   if (cached) cached.glyph = glyph;
@@ -196,15 +204,19 @@ export interface LaidGlyph {
 
 export const MISSING_ADVANCE = 420;
 
-export function layoutText(doc: FontDoc, text: string): { items: LaidGlyph[]; width: number } {
+/** Lays text out the way the exported font will: advances plus kerning between neighbours. */
+export function layoutText(doc: FontDoc, text: string, kern?: (doc: FontDoc, left: string, right: string) => number): { items: LaidGlyph[]; width: number } {
   const items: LaidGlyph[] = [];
   let x = 0;
+  let previous: string | null = null;
   for (const char of Array.from(text)) {
     const glyph = compileGlyph(doc, char);
     const ok = glyph && (char === " " || glyph.contours.length > 0);
+    if (ok && previous && kern) x += kern(doc, previous, char);
     const advance = ok ? glyph!.advance : MISSING_ADVANCE;
     items.push({ char, x, glyph: ok ? glyph : null, advance });
     x += advance;
+    previous = ok ? char : null;
   }
   return { items, width: x };
 }
@@ -255,8 +267,8 @@ export function skeletonToD(paths: GlyphPath[], map: (x: number, y: number) => V
 }
 
 /** A small SVG path for previews of a line of text. */
-export function textPreview(doc: FontDoc, text: string): { d: string; width: number } {
-  const { items, width } = layoutText(doc, text);
+export function textPreview(doc: FontDoc, text: string, kern?: (doc: FontDoc, left: string, right: string) => number): { d: string; width: number } {
+  const { items, width } = layoutText(doc, text, kern);
   let d = "";
   for (const { glyph, x } of items) {
     if (!glyph) continue;

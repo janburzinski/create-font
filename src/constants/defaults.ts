@@ -20,6 +20,7 @@ export const DEFAULT_PARAMS: Params = {
   overshoot: 10,
   spacing: 46,
   wordSpace: 260,
+  kerning: 1,
   cap: "round",
   join: "round",
 };
@@ -52,6 +53,7 @@ export const SPACING_SPECS: ParamSpec[] = [
   { key: "spacing", label: "Spacing", min: -20, max: 200, step: 1 },
   { key: "wordSpace", label: "Word space", min: 80, max: 600, step: 1 },
   { key: "overshoot", label: "Overshoot", min: 0, max: 40, step: 1 },
+  { key: "kerning", label: "Kerning", min: 0, max: 1.5, step: 0.05, unit: "×", hint: "How strongly pairs like AV and To move together to even out the space" },
 ];
 
 export interface MetricSpec {

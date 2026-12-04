@@ -1,6 +1,7 @@
 import { roundnessFactor } from "./rounding";
 import type { GlyphPath, Metrics, Params, PathNode } from "../types/font";
 import { uid } from "./id";
+import type { Mark } from "./marks";
 
 /**
  * Skeleton templates. Every glyph is drawn as centre lines that the stroker
@@ -19,7 +20,9 @@ export interface GlyphSpec {
   p: string[];
   /** composite: base glyph plus marks */
   ref?: string;
-  marks?: "dieresis-lc" | "dieresis-uc";
+  marks?: Mark[];
+  /** composite of i or j without the dot (ı), for accents to sit on */
+  dotless?: boolean;
 }
 
 const R = "(x/2-h+o)/2";
@@ -119,14 +122,76 @@ export const TEMPLATES: Record<string, GlyphSpec> = {
   $: { w: 480, v: { R: "(c/2-h+o)/2" }, p: ["A w/2 c/2+R w*0.46 R 32 270 A w/2 c/2-R w/2 R 90 -148", "M w/2 c+70 L w/2 -70"] },
   "€": { w: 560, p: ["A w*0.56 c/2 w*0.48 c/2-h+o 46 314", "M 0 c*0.58 L w*0.66 c*0.58", "M 0 c*0.4 L w*0.6 c*0.4"] },
 
-  ä: { w: 0, p: [], ref: "a", marks: "dieresis-lc" },
-  ö: { w: 0, p: [], ref: "o", marks: "dieresis-lc" },
-  ü: { w: 0, p: [], ref: "u", marks: "dieresis-lc" },
-  Ä: { w: 0, p: [], ref: "A", marks: "dieresis-uc" },
-  Ö: { w: 0, p: [], ref: "O", marks: "dieresis-uc" },
-  Ü: { w: 0, p: [], ref: "U", marks: "dieresis-uc" },
+  ...composites(),
+
+  // quotes: the comma, raised or turned
+  "‘": { w: 0, p: ["D 0 c-h*2.2-130 h*1.2", "M -h*0.3 c-h*2.2-130 L h*0.7 c-h"] },
+  "’": { w: 0, p: ["D 0 c-h*1.2 h*1.2", "M h*0.3 c-h*1.2 L -h*0.7 c-h*2.4-130"] },
+  "‚": { w: 0, p: ["D 0 h*1.2 h*1.2", "M h*0.3 h*1.2 L -h*0.7 -130"] },
+  "“": { w: 150, p: ["D 0 c-h*2.2-130 h*1.2", "M -h*0.3 c-h*2.2-130 L h*0.7 c-h", "D w c-h*2.2-130 h*1.2", "M w-h*0.3 c-h*2.2-130 L w+h*0.7 c-h"] },
+  "”": { w: 150, p: ["D 0 c-h*1.2 h*1.2", "M h*0.3 c-h*1.2 L -h*0.7 c-h*2.4-130", "D w c-h*1.2 h*1.2", "M w+h*0.3 c-h*1.2 L w-h*0.7 c-h*2.4-130"] },
+  "„": { w: 150, p: ["D 0 h*1.2 h*1.2", "M h*0.3 h*1.2 L -h*0.7 -130", "D w h*1.2 h*1.2", "M w+h*0.3 h*1.2 L w-h*0.7 -130"] },
+  "«": { w: 380, v: { m: "x*0.5" }, p: ["M w*0.42 m+150 L 0 m L w*0.42 m-150", "M w m+150 L w*0.58 m L w m-150"] },
+  "»": { w: 380, v: { m: "x*0.5" }, p: ["M 0 m+150 L w*0.42 m L 0 m-150", "M w*0.58 m+150 L w m L w*0.58 m-150"] },
+  "‹": { w: 170, v: { m: "x*0.5" }, p: ["M w m+150 L 0 m L w m-150"] },
+  "›": { w: 170, v: { m: "x*0.5" }, p: ["M 0 m+150 L w m L 0 m-150"] },
+  "—": { w: 880, p: ["M 0 x*0.5 L w x*0.5"] },
+  "…": { w: 560, p: ["D 0 h*1.2 h*1.2", "D w/2 h*1.2 h*1.2", "D w h*1.2 h*1.2"] },
+  "•": { w: 0, p: ["D 0 x*0.5 Math.max(h*2,70)"] },
+  "·": { w: 0, p: ["D 0 x*0.5 h*1.2"] },
+  "¡": { w: 0, p: ["D 0 x-h*1.2 h*1.2", "M 0 x*0.62-h L 0 d*0.55+t"] },
+  "¿": { w: 380, v: { r: "c*0.21" }, p: ["A w/2 x-c+h+r w/2 r+o 340 90 L w/2 x-c*0.28", "D w/2 x-h*1.2 h*1.2"] },
+  "{": { w: 180, v: { m: "(a+d)/2" }, p: ["M w a-h C w*0.2 a-h w*0.55 m+40 0 m C w*0.55 m-40 w*0.2 d+h w d+h"] },
+  "}": { w: 180, v: { m: "(a+d)/2" }, p: ["M 0 a-h C w*0.8 a-h w*0.45 m+40 w m C w*0.45 m-40 w*0.8 d+h 0 d+h"] },
+  "|": { w: 0, p: ["M 0 a-t L 0 d+t"] },
+  "~": { w: 420, v: { m: "x*0.5" }, p: ["M 0 m-35 C w*0.3 m+90 w*0.7 m-90 w m+35"] },
+  "^": { w: 380, p: ["M 0 c*0.55 L w/2 c-h L w c*0.55"] },
+  "`": { w: 80, p: ["M 0 c-h L w c-150"] },
+  "°": { w: 0, v: { r: "Math.max(60,h*1.5)" }, p: ["E 0 c-r-h r r"] },
+  "×": { w: 300, v: { m: "c*0.38" }, p: ["M 0 m+w/2 L w m-w/2", "M 0 m-w/2 L w m+w/2"] },
+  "÷": { w: 420, v: { m: "c*0.38" }, p: ["M 0 m L w m", "D w/2 m+h*2.2+70 h*1.15", "D w/2 m-h*2.2-70 h*1.15"] },
+  "±": { w: 420, v: { m: "c*0.5" }, p: ["M 0 m L w m", "M w/2 m-w*0.4 L w/2 m+w*0.4", "M 0 h L w h"] },
+  "£": { w: 460, v: { r: "w*0.3" }, p: ["A w*0.6 c-h-r r r+o 15 180 L w*0.3 c*0.3 C w*0.3 h*2.5 w*0.15 h 0 h L w h", "M 0 c*0.46 L w*0.7 c*0.46"] },
+  "¥": { w: 540, p: ["M 0 c-t L w/2 c*0.45 L w c-t", "M w/2 c*0.45 L w/2 t", "M w*0.2 c*0.36 L w*0.8 c*0.36", "M w*0.2 c*0.2 L w*0.8 c*0.2"] },
+  "¢": { w: 360, p: ["A w/2 x/2 w/2 x/2-h+o 48 312", "M w*0.56 x+70 L w*0.44 -70"] },
+  "©": { w: 760, p: ["E w/2 c/2 w/2 c/2", "A w/2 c/2 w*0.2 c*0.22 50 310"] },
+  "®": { w: 760, p: ["E w/2 c/2 w/2 c/2", "M w*0.38 c*0.25 L w*0.38 c*0.75 L w*0.5 c*0.75 A w*0.5 c*0.63 c*0.12 c*0.12 90 -90 L w*0.38 c*0.51", "M w*0.5 c*0.51 L w*0.64 c*0.25"] },
+
+  æ: { w: 640, p: ["E w*0.25 x/2 w*0.25 x/2-h+o", "M w/2 x-t L w/2 t", "M w/2 x/2 L w x/2 A w*0.75 x/2 w*0.25 x/2-h+o 0 318"] },
+  œ: { w: 680, p: ["E w*0.25 x/2 w*0.25 x/2-h+o", "M w/2 x/2 L w x/2 A w*0.75 x/2 w*0.25 x/2-h+o 0 318"] },
+  Æ: { w: 760, p: ["M 0 t L w*0.45 c-h L w c-h", "M w*0.45 c-h L w*0.45 h L w h", "M w*0.45 c*0.51 L w*0.9 c*0.51", "M w*0.14 c*0.3 L w*0.45 c*0.3"] },
+  Œ: { w: 900, p: ["A w*0.33 c/2 w*0.33 c/2-h+o 70 290", "M w c-h L w*0.5 c-h L w*0.5 h L w h", "M w*0.5 c*0.51 L w*0.9 c*0.51"] },
   ß: { w: 420, v: { r: "(c-h)*0.25" }, p: ["M 0 t L 0 c-r A w*0.42 c-r w*0.42 r+o 180 -90 A w*0.47 h+r w*0.47 r+o 90 -150"] },
 };
+
+/** Accented letters: each one is its base letter plus marks, so it follows every change to the base. */
+function composites(): Record<string, GlyphSpec> {
+  const table: [string, string, Mark[]][] = [
+    ["àèìòù", "aeıou", ["grave"]], ["ÀÈÌÒÙ", "AEIOU", ["grave"]],
+    ["áćéíńóśúýź", "aceınosuyz", ["acute"]], ["ÁĆÉÍŃÓŚÚÝŹ", "ACEINOSUYZ", ["acute"]],
+    ["âêîôû", "aeıou", ["circumflex"]], ["ÂÊÎÔÛ", "AEIOU", ["circumflex"]],
+    ["ãñõ", "ano", ["tilde"]], ["ÃÑÕ", "ANO", ["tilde"]],
+    ["äëïöüÿ", "aeıouy", ["dieresis"]], ["ÄËÏÖÜŸ", "AEIOUY", ["dieresis"]],
+    ["åů", "au", ["ring"]], ["ÅŮ", "AU", ["ring"]],
+    ["čěňřšž", "cenrsz", ["caron"]], ["ČĎĚŇŘŠŤŽ", "CDENRSTZ", ["caron"]],
+    ["ďľť", "dlt", ["caronright"]], ["Ľ", "L", ["caronright"]],
+    ["āēīū", "aeıu", ["macron"]], ["ĀĒĪŪ", "AEIU", ["macron"]],
+    ["ăğ", "ag", ["breve"]], ["ĂĞ", "AG", ["breve"]],
+    ["ż", "z", ["dot"]], ["ŻİĖ", "ZIE", ["dot"]], ["ė", "e", ["dot"]],
+    ["őű", "ou", ["doubleacute"]], ["ŐŰ", "OU", ["doubleacute"]],
+    ["çş", "cs", ["cedilla"]], ["ÇŞ", "CS", ["cedilla"]],
+    ["șț", "st", ["commabelow"]], ["ȘȚ", "ST", ["commabelow"]],
+    ["ąęį", "aei", ["ogonek"]], ["ĄĘĮ", "AEI", ["ogonek"]],
+    ["ø", "o", ["slash"]], ["Ø", "O", ["slash"]],
+    ["ł", "l", ["stroke"]], ["Ł", "L", ["stroke"]],
+    ["đ", "d", ["bar"]], ["Đ", "D", ["bar"]],
+  ];
+  const out: Record<string, GlyphSpec> = { ı: { w: 0, p: [], ref: "i", dotless: true } };
+  for (const [chars, bases, marks] of table) {
+    [...chars].forEach((ch, i) => { out[ch] = { w: 0, p: [], ref: [...bases][i], marks }; });
+  }
+  return out;
+}
 
 const VAR_NAMES = ["w", "x", "c", "a", "d", "o", "h", "t"] as const;
 const exprCache = new Map<string, (...args: number[]) => number>();

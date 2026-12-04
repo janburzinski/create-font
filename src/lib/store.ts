@@ -105,6 +105,18 @@ export function setSample(sample: string) {
   commit();
 }
 
+/** A hand adjustment between two kerning classes; 0 removes it. */
+export function setKernAdjustment(key: string, value: number, opts?: MutateOpts) {
+  mutate((d) => {
+    const current = d.kerning?.[key] ?? 0;
+    if (current === value) return d;
+    const kerning = { ...(d.kerning ?? {}) };
+    if (value) kerning[key] = value;
+    else delete kerning[key];
+    return { ...d, kerning };
+  }, opts);
+}
+
 export function setGlyph(char: string, g: Glyph | undefined, opts?: MutateOpts) {
   mutate((d) => {
     const glyphs = { ...d.glyphs };
