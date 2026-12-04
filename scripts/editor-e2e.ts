@@ -106,8 +106,9 @@ try {
   await button("New font").click();
   await page.getByRole("textbox", { name: "Font name" }).fill("Editor Golden");
   await button("Create font").click();
-  await $(".stage .letter").waitFor();
+  await page.waitForURL(/#\/f\/[^/]+\//);
   fixtureId = new URL(page.url()).hash.split("/")[2];
+  await $(".stage .letter").waitFor();
   await screenshot("editor-design");
 
   await run(`

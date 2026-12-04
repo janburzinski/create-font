@@ -10,7 +10,9 @@ import { PRESETS } from "../src/constants/defaults";
 import { CHARSET } from "../src/constants/charset";
 import type { Vec } from "../src/types/font";
 
-const MAX_DISTANCE = 1.0; // font units, including rounding to whole units
+// font units, as exported: fit tolerance (0.4) + rounding to whole units (up to 0.71 diagonally)
+// + the polygon's own chords; a thousandth of the em, far below anything visible
+const MAX_DISTANCE = 1.25;
 // The outline's points lie on the pen's true shape; the straight edges between them cut inside it.
 // So the fit is judged by how close it passes to those points, not by the polygon's area.
 const MAX_POINT_DISTANCE = 0.5; // from any outline point to the fitted curves, before rounding
@@ -70,9 +72,11 @@ for (const preset of PRESETS) {
   for (const ch of CHARSET) {
     const g = compileGlyph(doc, ch);
     if (!g) continue;
-    for (const poly of g.contours) {
+    for (let poly of g.contours) {
       contours++;
       const f0 = performance.now();
+      // measured where the exporter puts it: moved by the glyph's offset, then rounded
+      poly = poly.map(([x, y]) => [x + g.dx, y] as Vec);
       const exactFit = fitContour(poly);
       const fitted = exactFit && inWholeUnits(exactFit);
       fitMs += performance.now() - f0;

@@ -55,7 +55,7 @@ function structuralKey(value: object): string {
 function withoutDot(base: GlyphPath[], doc: FontDoc): GlyphPath[] {
   return base.filter((path) => {
     const b = nodeBounds([path]);
-    return !b || b.minY < doc.metrics.xHeight * 0.85 || b.maxY - b.minY > doc.metrics.xHeight * 0.6;
+    return !b || b.minY < doc.metrics.xHeight * 0.85 || b.maxY - b.minY > doc.metrics.xHeight * 1.2;
   });
 }
 
@@ -267,8 +267,8 @@ export function skeletonToD(paths: GlyphPath[], map: (x: number, y: number) => V
 }
 
 /** A small SVG path for previews of a line of text. */
-export function textPreview(doc: FontDoc, text: string): { d: string; width: number } {
-  const { items, width } = layoutText(doc, text);
+export function textPreview(doc: FontDoc, text: string, kern?: (doc: FontDoc, left: string, right: string) => number): { d: string; width: number } {
+  const { items, width } = layoutText(doc, text, kern);
   let d = "";
   for (const { glyph, x } of items) {
     if (!glyph) continue;

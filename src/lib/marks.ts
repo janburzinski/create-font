@@ -1,5 +1,5 @@
 import type { FontDoc, GlyphPath, PathNode } from "../types/font";
-import { nodeBounds } from "./geometry";
+import { boundsOf, flattenPath } from "./geometry";
 import { appendArc } from "./template";
 
 /** Accents and the other small marks that composite letters add to their base letter. */
@@ -30,7 +30,8 @@ function above(b: Box | null, doc: FontDoc, upper: boolean, h: number) {
 
 /** The base letter's ink bottom, centre and edges, from its skeleton. */
 function frame(base: GlyphPath[]): Box | null {
-  return nodeBounds(base);
+  // the curves themselves, not just their points: a hand-drawn bowl can bulge past its nodes
+  return boundsOf(base.map((p) => flattenPath(p)));
 }
 
 /** The paths a mark adds to the base letter's skeleton. */

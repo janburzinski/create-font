@@ -193,7 +193,7 @@ function closestAllowed(a: Profile, b: Profile, step: number, gap: number): numb
 
 function reference(doc: FontDoc, char: string): Profile | null {
   const upper = /[\p{Lu}\p{Nd}]/u.test(char);
-  for (const ref of upper ? ["H", "n"] : ["n", "H"]) {
+  for (const ref of upper ? ["H", "n", "I", "l", "N"] : ["n", "H", "l", "I", "m"]) {
     const g = compileGlyph(doc, ref);
     const p = g && profileOf(doc, g);
     if (p) return p;

@@ -3,6 +3,7 @@ import { DEFAULT_METRICS, DEFAULT_PARAMS } from "../constants/defaults";
 import type { FontDoc, FontMetadata, Glyph, GlyphPath } from "../types/font";
 import type { SavePayload } from "./api";
 import { compileGlyph, textPreview } from "./compile";
+import { pairKern } from "./kerning";
 import { TEMPLATES, hasTemplate } from "./template";
 
 export function templateGlyph(): Glyph {
@@ -58,7 +59,8 @@ const ADDED_IN_V2 = new Set(CHARSET.filter((ch) => !"ABCDEFGHIJKLMNOPQRSTUVWXYZa
  * Anything removed afterwards stays removed, because the document is then version 2.
  */
 function withVersion2Characters(glyphs: Record<string, Glyph>): Record<string, Glyph> {
-  const fromTemplate = Object.entries(glyphs).some(([ch, g]) => g.mode === "template" && TEMPLATES[ch] && !TEMPLATES[ch].ref);
+  const own = Object.entries(glyphs).filter(([ch]) => TEMPLATES[ch] && !TEMPLATES[ch].ref);
+  const fromTemplate = own.length > 0 && own.filter(([, g]) => g.mode === "template").length * 2 > own.length;
   const added: Record<string, Glyph> = {};
   for (const ch of ADDED_IN_V2) {
     if (glyphs[ch] || !TEMPLATES[ch]) continue;
@@ -79,7 +81,7 @@ export function glyphCount(d: FontDoc) {
 function previewOf(d: FontDoc) {
   const text = Array.from(d.name).filter((c) => c === " " || compileGlyph(d, c)?.contours.length).join("").trim();
   const sample = text.length >= 2 ? text.slice(0, 18) : "Aa Gg";
-  const { d: path, width } = textPreview(d, sample);
+  const { d: path, width } = textPreview(d, sample, pairKern);
   if (!path) return null;
   return JSON.stringify({ d: path, w: Math.round(width), t: d.metrics.ascender, b: d.metrics.descender });
 }

@@ -105,7 +105,8 @@ export function makeKernGpos(
   const def1 = classDef(class1), def2 = classDef(class2);
   const header = 16, records = matrix.length * 2;
   const covOffset = header + records, def1Offset = covOffset + cov.length, def2Offset = def1Offset + def1.length;
-  if (def2Offset + def2.length > 0xffff) return null;
+  // only the offsets are 16-bit; the last class definition may run past them
+  if (def2Offset > 0xffff) return null;
   const sub = new Writer().u16(2).u16(covOffset).u16(0x0004).u16(0).u16(def1Offset).u16(def2Offset).u16(class1Count).u16(class2Count);
   for (const v of matrix) sub.i16(v);
   sub.append(cov).append(def1).append(def2);

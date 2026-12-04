@@ -22,7 +22,10 @@ const toSegment = (px: number, py: number, ax: number, ay: number, bx: number, b
   const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 };
-function closest(a: CompiledGlyph, ax: number, b: CompiledGlyph, bx: number) {
+function closest(a: CompiledGlyph, ax: number, b: CompiledGlyph, bx: number): number {
+  return Math.min(oneWay(a, ax, b, bx), oneWay(b, bx, a, ax));
+}
+function oneWay(a: CompiledGlyph, ax: number, b: CompiledGlyph, bx: number) {
   let best = Infinity;
   for (const ca of a.contours) for (const [x, y] of ca) {
     for (const cb of b.contours) for (let i = 0; i < cb.length; i++) {
