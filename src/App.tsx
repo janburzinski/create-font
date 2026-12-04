@@ -1,4 +1,4 @@
-import { ErrorBoundary, For, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
+import { ErrorBoundary, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { Account, ChromeBar, SignInButton } from "./components/AppChrome";
 import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
@@ -6,10 +6,13 @@ import { signOut } from "./lib/account";
 import { accountId, forgetPreAccountData, session } from "./lib/auth";
 import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
 import { installInterfaceSounds } from "./lib/sound";
-import { dismissToast, toast, toasts } from "./lib/toasts";
+import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/toasts";
+import { theme } from "./lib/theme";
+import { Icon } from "./components/ui/Icon";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { SignIn } from "./views/SignIn";
 
+const Toaster = lazy(() => loadSonner().then(({ Toaster }) => ({ default: Toaster })));
 const Library = lazy(() => import("./views/Library").then(({ Library }) => ({ default: Library })));
 const DesignView = lazy(() => import("./views/DesignView").then(({ DesignView }) => ({ default: DesignView })));
 const GlyphsView = lazy(() => import("./views/GlyphsView").then(({ GlyphsView }) => ({ default: GlyphsView })));
@@ -161,6 +164,11 @@ export function App() {
   }
 
   onMount(() => onCleanup(installInterfaceSounds()));
+  // the toaster arrives once the page is idle, so the first toast doesn't wait for it
+  onMount(() => {
+    const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1500));
+    idle(wantToaster);
+  });
 
   onMount(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -276,19 +284,28 @@ export function App() {
           <Suspense><HistoryPanel /></Suspense>
         </ErrorBoundary>
       </Show>
-      <div class="toasts" role="status" aria-live="polite">
-        <For each={toasts()}>
-          {(t) => (
-            <div class="toast" classList={{ error: t.tone === "error" }}>
-              <span>{t.text}</span>
-              <Show when={t.action}>
-                {(action) => <button class="btn btn-sm" onClick={() => { action().run(); dismissToast(t.id); }}>{action().label}</button>}
-              </Show>
-              <button class="btn btn-ghost btn-icon btn-sm" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>×</button>
-            </div>
-          )}
-        </For>
-      </div>
+      {/* Sonner handles stacking, motion, swipe and ⌥T; the toasts themselves wear our styles (app.css) */}
+      <Show when={toasterWanted()}>
+        <Suspense>
+          <Toaster
+        position="bottom-center"
+        theme={theme()}
+        offset={{ bottom: font() ? 70 : 20 }}
+        mobileOffset={{ bottom: font() ? 70 : 16, left: 12, right: 12 }}
+        gap={8}
+        style={{ "--width": "min(400px, calc(100vw - 24px))" }}
+        visibleToasts={3}
+        closeButton
+        containerAriaLabel="Notifications"
+        icons={{ close: <Icon name="x" /> }}
+        toastOptions={{
+          unstyled: true,
+          closeButtonAriaLabel: "Dismiss",
+          classes: { toast: "toast" },
+        }}
+          />
+        </Suspense>
+      </Show>
     </div>
   );
 }

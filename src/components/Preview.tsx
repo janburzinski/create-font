@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { liveFamily } from "../lib/store";
 import { canDock, dockWidth, setDockWidth, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
@@ -86,6 +86,9 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
     liveFamily();
     scheduleFit();
   });
+  // The box is as tall as its text: measure again once a new size, line height or font is on screen,
+  // so a measurement taken a frame too early (the "g" clipped at the bottom) corrects itself.
+  createEffect(on([size, family], () => updates.schedule(), { defer: true }));
   onMount(() => {
     if (!props.docked) {
       dialog.showModal();
@@ -106,9 +109,13 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
     });
     ro.observe(root);
     ro.observe(area);
+    // any font finishing later (the live font, Inter for the fallback) changes how tall the lines are
+    const loaded = () => scheduleFit();
+    document.fonts.addEventListener("loadingdone", loaded);
     onCleanup(() => {
       disposed = true;
       ro.disconnect();
+      document.fonts.removeEventListener("loadingdone", loaded);
     });
   });
 

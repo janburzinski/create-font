@@ -18,7 +18,8 @@
     "better-auth": "^1.7.29",
     "clipper-lib": "^6.4.2",
     "opentype.js": "^2.0.0",
-    "solid-js": "^1.9"
+    "solid-js": "^1.9",
+    "solid-sonner": "^0.3.3"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
