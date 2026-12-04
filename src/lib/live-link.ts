@@ -7,9 +7,7 @@ import { createSignal } from "solid-js";
  */
 
 const [agentActive, setAgentActive] = createSignal(false);
-/** Whether this tab can take agent calls: off (signed out), connecting, or ready. */
-const [linkState, setLinkState] = createSignal<"off" | "connecting" | "ready">("off");
-export { agentActive, linkState };
+export { agentActive };
 
 let socket: WebSocket | null = null;
 let account: string | null = null;
@@ -29,10 +27,8 @@ function connect() {
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live`;
   const ws = new WebSocket(url);
   socket = ws;
-  setLinkState("connecting");
   ws.onopen = () => {
     retry = 0;
-    setLinkState("ready");
     focused();
     clearInterval(pingTimer);
     pingTimer = setInterval(() => send({ type: "ping" }), 25_000);
@@ -59,8 +55,7 @@ function connect() {
   };
   ws.onclose = (event) => {
     // 4001: the sign-in behind this link ended; reconnecting needs a new one (the app re-links)
-    if (event.code === 4001) { if (socket === ws) socket = null; clearInterval(pingTimer); setLinkState("off"); return; }
-    if (socket === ws || !socket) setLinkState(account ? "connecting" : "off");
+    if (event.code === 4001) { if (socket === ws) socket = null; clearInterval(pingTimer); return; }
     if (socket === ws) socket = null;
     clearInterval(pingTimer);
     if (!account) return;
@@ -83,6 +78,5 @@ export function linkAccount(id: string | null) {
   socket?.close();
   socket = null;
   retry = 0;
-  setLinkState("off");
   if (id) connect();
 }
