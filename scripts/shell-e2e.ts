@@ -29,7 +29,8 @@ const fixtureIds = new Set<string>();
 const library = page.locator(".library");
 const design = page.locator(".design");
 const field = page.getByRole("textbox", { name: "Font name" });
-const appearance = page.getByRole("button", { name: /^Appearance:/ });
+const settings = page.getByRole("button", { name: /^Account and settings/ });
+const settingsMenu = page.getByRole("menu", { name: "Account and settings" });
 const history = page.locator(".drawer");
 const preview = page.getByRole("button", { name: "Preview", exact: true });
 const previewMenu = page.getByRole("menu", { name: "Preview" });
@@ -39,12 +40,20 @@ const dock = page.getByRole("navigation", { name: "Sections" });
 const card = (title: string) => library.getByRole("link").filter({ has: page.getByText(title, { exact: true }) });
 const mark = (what: string) => console.log(`PASS ${what}`);
 
+async function signOutFromMenu() {
+  await settings.click();
+  await settingsMenu.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
 async function appearanceIs(theme: "System" | "Dark" | "Light") {
-  await appearance.click();
-  const choice = page.getByRole("menuitemradio", { name: theme });
+  await settings.click();
+  const choice = settingsMenu.getByRole("menuitemradio", { name: theme });
   await choice.click();
-  await previewMenu.waitFor({ state: "hidden" });
-  assert.equal(await appearance.getAttribute("aria-label"), `Appearance: ${theme}`);
+  await settingsMenu.waitFor({ state: "hidden" });
+  await settings.click();
+  assert.equal(await settingsMenu.getByRole("menuitemradio", { name: theme }).getAttribute("aria-checked"), "true");
+  await page.keyboard.press("Escape");
+  await settingsMenu.waitFor({ state: "hidden" });
   assert.equal(await page.locator("html").getAttribute("data-theme"), theme === "Light" ? "light" : "dark");
 }
 
@@ -80,7 +89,7 @@ try {
   const registration = await signUp;
   if (registration.ok()) {
     await library.waitFor();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromMenu();
     await page.goto(`${origin}/#/sign-in`);
   } else {
     assert.match((await registration.json()).code, /^USER_ALREADY_EXISTS/);
@@ -92,19 +101,31 @@ try {
   await library.waitFor();
   mark("sign-up form and sign-in");
 
-  const sound = page.getByRole("button", { name: "Turn interface sounds off" });
+  const sound = settingsMenu.getByRole("menuitemcheckbox", { name: "Interface sounds" });
+  await settings.click();
+  assert.equal(await sound.getAttribute("aria-checked"), "true");
   await sound.click();
   assert.equal(await page.evaluate(() => localStorage.getItem("create:sounds")), "off");
-  await page.getByRole("button", { name: "Turn interface sounds on" }).click();
-  assert.equal(await sound.getAttribute("aria-pressed"), "true");
+  await settings.click();
+  assert.equal(await sound.getAttribute("aria-checked"), "false");
+  await sound.click();
+  await settings.click();
+  assert.equal(await sound.getAttribute("aria-checked"), "true");
+  await page.keyboard.press("Escape");
+  // the menu hands focus back to its button
+  assert.equal(await settings.evaluate((el) => document.activeElement === el), true);
   await appearanceIs("Light");
   await appearanceIs("Dark");
   await appearanceIs("System");
-  await appearance.click();
+  await settings.click();
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Agents");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Light");
+  await page.keyboard.press("End");
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Sign out");
   await page.keyboard.press("Escape");
-  assert.equal(await appearance.evaluate((el) => document.activeElement === el), true);
+  assert.equal(await settings.evaluate((el) => document.activeElement === el), true);
   mark("theme choices, menu keyboard behavior and sound toggle");
 
   await page.getByRole("button", { name: "New font", exact: true }).click();
@@ -155,7 +176,7 @@ try {
     observer.observe(document.querySelector(".workspace")!, { subtree: true, childList: true });
   });
   const firstSection = dock.getByRole("link", { name: "Design" });
-  await page.getByRole("button", { name: "Turn interface sounds off" }).focus();
+  await settings.focus();
   await page.keyboard.press("Tab");
   assert.equal(await firstSection.evaluate((el) => document.activeElement === el), true);
   assert.notEqual(await firstSection.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
@@ -394,7 +415,7 @@ try {
   await library.waitFor();
   for (const id of fixtureIds) await page.request.delete(`/api/fonts/${id}`);
   fixtureIds.clear();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu();
   // Signed out, the app goes straight back to the editor with the font kept in this browser.
   await page.locator(".stage .letter").first().waitFor();
   assert.match(page.url(), /#\/f\/device\//);

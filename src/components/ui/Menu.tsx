@@ -9,14 +9,21 @@ export interface MenuItem {
   disabled?: boolean;
   /** makes the item one of a set of choices, ticked when chosen */
   checked?: boolean;
+  /** with checked: an on/off setting of its own rather than one of a set */
+  checkbox?: boolean;
+  /** plays no interface sound of its own */
+  silent?: boolean;
   onSelect: () => void;
 }
+
+/** A line between groups, or a quiet title over the group below it. */
+export type MenuEntry = MenuItem | { separator: true } | { heading: string };
 
 /** A small menu that drops down from a button, right-aligned to it. */
 export function Menu(props: {
   anchor: HTMLElement;
   label: string;
-  items: MenuItem[];
+  items: MenuEntry[];
   onClose: () => void;
   /** the anchor's own click opens and closes the menu, so a press on it isn't a press "away" */
   anchorToggles?: boolean;
@@ -61,7 +68,7 @@ export function Menu(props: {
         class="menu"
         role="menu"
         aria-label={props.label}
-        style={{ top: `${r.bottom + 6}px`, right: `${Math.max(8, window.innerWidth - r.right)}px` }}
+        style={{ top: `${r.bottom + 6}px`, right: `${Math.max(8, window.innerWidth - r.right)}px`, "max-height": `calc(100dvh - ${r.bottom + 14}px)` }}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), move(1));
@@ -73,10 +80,15 @@ export function Menu(props: {
         }}
       >
         <For each={props.items}>
-          {(it) => (
+          {(entry) => {
+            if ("separator" in entry) return <div class="menu-sep" role="separator" />;
+            if ("heading" in entry) return <div class="menu-heading" role="presentation">{entry.heading}</div>;
+            const it = entry;
+            return (
             <button
               type="button"
-              role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+              role={it.checked === undefined ? "menuitem" : it.checkbox ? "menuitemcheckbox" : "menuitemradio"}
+              data-silent={it.silent ? "" : undefined}
               aria-checked={it.checked === undefined ? undefined : it.checked}
               class="menu-item"
               disabled={it.disabled}
@@ -96,7 +108,8 @@ export function Menu(props: {
                 <span class="menu-check"><Icon name="check" /></span>
               </Show>
             </button>
-          )}
+            );
+          }}
         </For>
       </div>
     </Portal>

@@ -1,6 +1,6 @@
 import { ErrorBoundary, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { Account, ChromeBar, SignInButton } from "./components/AppChrome";
+import { ChromeBar } from "./components/AppChrome";
 import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
 import { signOut } from "./lib/account";
 import { accountId, forgetPreAccountData, session, userEmail } from "./lib/auth";
@@ -230,14 +230,13 @@ export function App() {
         name={<Show when={font()?.bar} keyed>{(Bar) => <Bar.FontName />}</Show>}
         actions={
           <Show when={workspace()}>
-            <Show when={font()?.bar} keyed fallback={<Show when={readyAccount()}><Account onSignOut={signOutFromLibrary} /></Show>}>
+            <Show when={font()?.bar} keyed>
               {(Bar) => <><Bar.FontActions /><Bar.FontOutputs /></>}
-            </Show>
-            <Show when={!readyAccount()}>
-              <SignInButton />
             </Show>
           </Show>
         }
+        account={readyAccount() ? "signed-in" : guest() ? "guest" : "pending"}
+        onSignOut={() => void signOutFromLibrary()}
       />
       {/* The keyboard reaches the sections before the canvas. */}
       <Show when={font()}>

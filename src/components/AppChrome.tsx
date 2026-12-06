@@ -1,7 +1,7 @@
 import { Show, createSignal, type JSX } from "solid-js";
-import { Menu } from "./ui/Menu";
+import { Menu, type MenuEntry } from "./ui/Menu";
 import { setThemePref, themePref, type ThemePref } from "../lib/theme";
-import { accountId, userEmail } from "../lib/auth";
+import { userEmail } from "../lib/auth";
 import { deviceFontExists } from "../lib/device-font";
 import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
@@ -14,61 +14,61 @@ const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: "dark", label: "Dark", icon: "moon" },
 ];
 
-/** Light, dark, or whatever the device is set to. */
-function ThemeButton() {
+export type AccountState = "guest" | "signed-in" | "pending";
+
+/** Account, agents, appearance and sound, behind one button at the end of the bar. */
+function AppMenu(props: { account: AccountState; onSignOut: () => void }) {
   let btn!: HTMLButtonElement;
   const [open, setOpen] = createSignal(false);
-  const current = () => THEMES.find((t) => t.value === themePref())!;
+  const go = (hash: string) => () => { location.hash = hash; };
+  const items = (): MenuEntry[] => {
+    const account: MenuEntry[] =
+      props.account === "signed-in"
+        ? [{ heading: userEmail() }]
+        : props.account === "guest" && route().name !== "sign-in"
+          ? [deviceFontExists()
+            ? { label: "Save to account", icon: "logIn", onSelect: go("#/sign-in") }
+            : { label: "Sign in", icon: "logIn", onSelect: go("#/sign-in") }]
+          : [];
+    return [
+      ...account,
+      { label: "Agents", icon: "bot", onSelect: go("#/agents") },
+      { separator: true },
+      { heading: "Appearance" },
+      ...THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) })),
+      { separator: true },
+      { label: "Interface sounds", icon: soundOn() ? "volume" : "volumeOff", checked: soundOn(), checkbox: true, silent: true, onSelect: toggleSound },
+      ...(props.account === "signed-in" ? [{ separator: true } as const, { label: "Sign out", icon: "logOut", onSelect: props.onSignOut }] : []),
+    ];
+  };
+  const initial = () => userEmail().trim().charAt(0).toUpperCase();
   return (
     <>
       <button
         ref={btn}
-        class="btn btn-ghost btn-icon btn-sm"
-        aria-label={`Appearance: ${current().label}`}
-        title="Appearance"
+        class="btn btn-ghost btn-icon btn-sm app-menu-btn"
+        aria-label={props.account === "signed-in" ? `Account and settings, signed in as ${userEmail()}` : "Account and settings"}
+        title="Account and settings"
         aria-haspopup="menu"
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
-        <Icon name={current().icon} />
+        <Show when={props.account === "signed-in" && initial()} fallback={<Icon name="user" size={22} />}>
+          <span class="avatar" aria-hidden="true">{initial()}</span>
+        </Show>
       </button>
       <Show when={open()}>
-        <Menu
-          anchor={btn}
-          label="Appearance"
-          anchorToggles
-          onClose={() => setOpen(false)}
-          items={THEMES.map((t) => ({ label: t.label, icon: t.icon, checked: themePref() === t.value, onSelect: () => setThemePref(t.value) }))}
-        />
+        <Menu anchor={btn} label="Account and settings" anchorToggles onClose={() => setOpen(false)} items={items()} />
       </Show>
     </>
   );
 }
 
-/** Appearance and sound: the device-level settings. */
-export function AppSettings() {
-  return (
-    <>
-      <ThemeButton />
-      <button
-        class="btn btn-ghost btn-icon btn-sm"
-        data-silent
-        aria-pressed={soundOn()}
-        aria-label={soundOn() ? "Turn interface sounds off" : "Turn interface sounds on"}
-        title={soundOn() ? "Sounds on" : "Sounds off"}
-        onClick={toggleSound}
-      >
-        <Icon name={soundOn() ? "volume" : "volumeOff"} />
-      </button>
-    </>
-  );
-}
-
-export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) {
+export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element; account: AccountState; onSignOut: () => void }) {
   return (
     <header class="chrome">
       <div class="chrome-start">
-        <a class="wordmark" href="#/" aria-label={accountId() ? "create, all fonts" : "create, your font"}>create</a>
+        <a class="wordmark" href="#/" aria-label={props.account === "signed-in" ? "create, all fonts" : "create, your font"}>create</a>
         {props.name}
       </div>
       <div class="chrome-end">
@@ -79,32 +79,9 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
           {props.actions}
         </div>
         <div class="chrome-settings">
-          <AppSettings />
+          <AppMenu account={props.account} onSignOut={props.onSignOut} />
         </div>
       </div>
     </header>
-  );
-}
-
-/** For people working without an account: their font stays in this browser until they sign in. */
-export function SignInButton() {
-  return (
-    <>
-      <a class="btn btn-ghost btn-sm chrome-agents" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
-      <a class="btn btn-sm" href="#/sign-in" title={deviceFontExists() ? "Move the font from this browser into your account, with version history" : "Keep your fonts in an account, on every device"}>
-        {deviceFontExists() ? "Save to account" : "Sign in"}
-      </a>
-    </>
-  );
-}
-
-/** Who's signed in, and the way out. */
-export function Account(props: { onSignOut: () => void }) {
-  return (
-    <>
-      <span class="account-email" title="Signed in as">{userEmail()}</span>
-      <a class="btn btn-ghost btn-sm" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
-      <button class="btn btn-sm" onClick={props.onSignOut}>Sign out</button>
-    </>
   );
 }
