@@ -303,7 +303,12 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .apps-info b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apps-info span { font-size: 12px; }
 .apps-url { display: flex; gap: 8px; }
-.apps-url .input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.agents-url { flex: 1; min-width: 0; display: flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; user-select: all; -webkit-user-select: all; cursor: text; }
+.agents-url::-webkit-scrollbar { display: none; }
+.agents-url:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.agents-url-scheme { color: var(--text-3); }
+.agents-url-host { color: var(--text); font-weight: 500; }
+.agents-url-path { color: var(--accent); }
 .agents-inner { max-width: 760px; margin: 0 auto; padding: 56px 32px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
 .agents-inner .lib-hero { margin-bottom: 0; }
 .agents-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -317,13 +322,16 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .agents-clients.glide .agents-pill { transition: transform 0.22s var(--ease), width 0.22s var(--ease), height 0.22s var(--ease); }
 .agents-steps { overflow: hidden; }
 .agents-steps.glide { transition: height 0.22s var(--ease); }
-.agents-steps-inner { padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.agents-swap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.agents-swap.glide { animation: agents-swap 0.18s var(--ease) both; }
-@keyframes agents-swap { from { opacity: 0; transform: translateY(3px); } }
+/* every app's steps share one cell and only the chosen one shows: the text swaps in one frame
+   (a fade would leave an empty or doubled frame), while the box eases to the new height */
+.agents-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+.agents-pane { grid-area: 1 / 1; align-self: start; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; visibility: hidden; }
+.agents-pane[data-active="true"] { visibility: visible; }
 .agents-steps p { margin: 0; color: var(--text-2); }
-.agents-code { display: flex; gap: 8px; align-items: flex-start; }
-.agents-code pre { flex: 1; min-width: 0; margin: 0; padding: 10px 12px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-x: auto; white-space: pre; }
+/* the copy button sits in the code box's bottom-right corner; the code keeps clear of it */
+.agents-code { position: relative; }
+.agents-code .btn { position: absolute; right: 6px; bottom: 6px; }
+.agents-code pre { margin: 0; padding: 10px 96px 10px 12px; min-height: 40px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-x: auto; white-space: pre; }
 .agents-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .agents-card { padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
 .agents-card svg { width: 16px; height: 16px; color: var(--text-2); margin-bottom: 6px; }
@@ -616,7 +624,7 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: agent-pulse 1.2s var(--ease) infinite; }
 @keyframes agent-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
-  .agent-dot, .agents-swap.glide { animation: none; }
+  .agent-dot { animation: none; }
   .agents-clients.glide .agents-pill, .agents-steps.glide { transition: none; }
 }
 
