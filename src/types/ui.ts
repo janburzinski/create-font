@@ -4,6 +4,7 @@ export type Route =
   | { name: "library" }
   | { name: "sign-in" }
   | { name: "agents" }
+  | { name: "sounds" }
   | { name: "font"; id: string; view: View };
 
 export type SaveState = "idle" | "dirty" | "saving" | "saved" | "offline" | "error" | "conflict";

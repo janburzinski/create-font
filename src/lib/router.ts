@@ -7,6 +7,7 @@ function parse(hash: string): Route {
   const [section, id, requestedView] = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (section === "sign-in") return { name: "sign-in" };
   if (section === "agents") return { name: "agents" };
+  if (section === "sounds") return { name: "sounds" };
   if (section !== "f" || !id) return { name: "library" };
   return { name: "font", id, view: VIEWS.find((view) => view === requestedView) ?? "design" };
 }
@@ -38,6 +39,7 @@ export function hrefFor(route: Route) {
   if (route.name === "library") return "#/";
   if (route.name === "sign-in") return "#/sign-in";
   if (route.name === "agents") return "#/agents";
+  if (route.name === "sounds") return "#/sounds";
   return `#/f/${route.id}/${route.view}`;
 }
 

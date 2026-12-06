@@ -34,6 +34,10 @@ Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an 
 - Everything snaps to the baseline, x-height, cap height, ascender and descender, and to the edges and centres of the rest of the letter. Single points snap to the lines and to other points.
 - **Fit to lines** (Write sidebar, Glyphs inspector, Design → Metrics) scales handwritten letters evenly so each sits on the baseline and reaches its line: x-height, ascender, descender or cap height.
 
+## Sounds
+
+Interface sounds are short cuts of real CC0 recordings (`public/sounds`, credits in [docs/sound-credits.md](docs/sound-credits.md)), loaded after the page and played through Web Audio. The speaker button in the top bar turns them off. **#/sounds** is the Sound lab: audition every candidate, shape it (pitch, level, filters, trim, variation), compare with the old synthesised sounds, and keep a choice on this device or copy the setup as JSON to make it the default in `src/constants/sound-defaults.ts`. `bun scripts/sounds/fetch.ts && bun scripts/sounds/build.ts` rebuilds the files from the sources.
+
 ## Accounts
 
 Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on. Each font belongs to exactly one account: the database enforces it (deleting an account deletes its fonts and their history), every query is scoped to the signed-in account, and unsynced drafts on a device are filed per account.
