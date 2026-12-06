@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development (it is gitignored).
+# Any long random string: openssl rand -base64 32
+BETTER_AUTH_SECRET=change-me
+# Lets anyone with this code create an account
+INVITE_CODE=change-me
+# Comma-separated emails that may create an account without the code
+ALLOWED_EMAILS=you@example.com
