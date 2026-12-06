@@ -16,6 +16,21 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let pingTimer: ReturnType<typeof setInterval> | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
+const UPDATED = "create was just updated and this tab is reloading to the new version. Try again in a few seconds.";
+let opsModule: Promise<typeof import("./live-ops") | undefined> | undefined;
+/**
+ * The code that runs agent calls. It's fetched soon after the link opens, so a deploy later on can't
+ * remove the file before the first call needs it. If it's gone anyway, the app reloads the tab
+ * (see index.tsx) and the import resolves empty.
+ */
+function loadOps() {
+  opsModule ??= import("./live-ops").catch(() => undefined);
+  return opsModule.then((ops) => {
+    if (!ops) opsModule = undefined;
+    return ops;
+  });
+}
+
 const send = (message: unknown) => {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 };
@@ -32,6 +47,8 @@ function connect() {
     focused();
     clearInterval(pingTimer);
     pingTimer = setInterval(() => send({ type: "ping" }), 25_000);
+    const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1500));
+    idle(() => void loadOps());
   };
   ws.onmessage = async (event) => {
     let message: { type?: string; id?: string; op?: string; args?: Record<string, unknown>; startWithin?: number };
@@ -45,8 +62,9 @@ function connect() {
     // answer on the connection the call came in on; if it's gone, the server already told the agent
     const reply = (answer: Record<string, unknown>) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "result", id: message.id, ...answer })); };
     try {
-      const { runOp } = await import("./live-ops");
-      reply({ ok: true, result: await runOp(message.op, message.args ?? {}, deadline) });
+      const ops = await loadOps();
+      if (!ops) throw new Error(UPDATED);
+      reply({ ok: true, result: await ops.runOp(message.op, message.args ?? {}, deadline) });
     } catch (error) {
       reply({ ok: false, error: error instanceof Error ? error.message : String(error) });
     } finally {
