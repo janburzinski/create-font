@@ -83,6 +83,12 @@ export function AgentsView() {
 
         <section class="agents-section" aria-labelledby="agents-connect">
           <h2 id="agents-connect">Connect an agent</h2>
+          <Show when={!accountId()}>
+            <div class="panel agents-signin">
+              <span>Agents work on fonts in your account, not on the one kept in this browser. Sign in first, then connect one.</span>
+              <a class="btn btn-sm" href="#/sign-in">Sign in</a>
+            </div>
+          </Show>
           <div class="apps-url">
             <div class="agents-url mono" role="textbox" aria-readonly="true" aria-label="MCP server address" tabIndex={0}>
               <span class="agents-url-scheme">{address.protocol}//</span>
