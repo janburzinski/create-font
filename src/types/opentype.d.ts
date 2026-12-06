@@ -4,6 +4,7 @@ declare module "opentype.js" {
     lineTo(x: number, y: number): void;
     curveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): void;
     close(): void;
+    getBoundingBox(): { x1: number; y1: number; x2: number; y2: number };
   }
   export class Glyph {
     constructor(options: { name: string; unicode?: number; advanceWidth: number; leftSideBearing?: number; path: Path });

@@ -128,7 +128,7 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   });
   tool("update_font", {
     title: "Update font",
-    description: "Changes font-wide settings in one undo step: name, sample text, a preset, any params (weight 8–240, contrast 0–1, penAngle -90–90, pressure 0–1, width 0.5–1.7, slant -20–30, roundness 0–1, wobble 0–40, spacing -20–200, wordSpace 80–600, overshoot 0–40, kerning 0–1.5, cap round|flat|square, join round|miter|bevel) and metrics (ascender, capHeight, xHeight, descender). Params change every template letter and the pen of every drawn letter. Out-of-range values are clamped and reported.",
+    description: "Changes font-wide settings in one undo step: name, sample text, a preset, any params (weight 8–240, contrast 0–1, penAngle -90–90, pressure 0–1, width 0.5–1.7, slant -20–30, roundness 0–1, wobble 0–40, spacing -20–200, wordSpace 80–600, overshoot 0–40, kerning 0–1.5, cap round|flat|square, join round|miter|bevel) and metrics (ascender, capHeight, xHeight, descender). Params change every template letter and the pen of every drawn letter. Out-of-range values are clamped and reported. info sets what the exported font says about itself (family, style, weight class, italic, version, designer, copyright, license); the result shows how it will be listed (exportsAs).",
     input: {
       fontId,
       name: z.string().max(80).optional(),
@@ -136,6 +136,24 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
       preset: z.string().optional().describe("Applied before params."),
       params: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
       metrics: z.record(z.string(), z.number()).optional(),
+      info: z.object({
+        family: z.string().max(63).nullable().optional(),
+        style: z.string().max(63).nullable().optional().describe("Custom style name; default is the weight's name plus Italic."),
+        weight: z.number().nullable().optional().describe("Weight class 100–900 in steps of 100; null for automatic (from the pen weight)."),
+        italic: z.boolean().nullable().optional().describe("null for automatic (slant above 0.5°)."),
+        version: z.string().nullable().optional().describe('"1.000"'),
+        designer: z.string().nullable().optional(),
+        designerUrl: z.string().nullable().optional(),
+        manufacturer: z.string().nullable().optional(),
+        vendorUrl: z.string().nullable().optional(),
+        vendorId: z.string().nullable().optional(),
+        copyright: z.string().nullable().optional(),
+        trademark: z.string().nullable().optional(),
+        license: z.string().nullable().optional().describe('License text, or "OFL" for the SIL Open Font License 1.1.'),
+        licenseUrl: z.string().nullable().optional(),
+        embedding: z.enum(["installable", "editable", "preview", "restricted"]).nullable().optional(),
+        description: z.string().nullable().optional(),
+      }).optional().describe("Font info written into the exported font: names, style linking, credits, license. null resets a field."),
     },
   });
   tool("get_glyphs", {

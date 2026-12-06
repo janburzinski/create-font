@@ -75,6 +75,7 @@ export function makeKernGpos(
   glyphClass: Map<number, string>,
   pairs: Map<string, number>,
   split: (key: string) => [string, string],
+  join: (left: string, right: string) => string = (l, r) => l + r,
 ): Uint8Array | null {
   const lefts = new Set<string>(), rights = new Set<string>();
   for (const key of pairs.keys()) {
@@ -84,7 +85,7 @@ export function makeKernGpos(
   }
   if (!lefts.size) return null;
   // classes that kern identically share one row (left) or column (right) of the table
-  const value = (l: string, r: string) => pairs.get(l + r) ?? 0;
+  const value = (l: string, r: string) => pairs.get(join(l, r)) ?? 0;
   const leftIndex = merge([...lefts], (l) => [...rights].map((r) => value(l, r)).join(","));
   const rightIndex = merge([...rights], (r) => [...lefts].map((l) => value(l, r)).join(","));
   const class1Count = Math.max(0, ...leftIndex.values()) + 1, class2Count = Math.max(0, ...rightIndex.values()) + 1;

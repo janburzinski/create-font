@@ -83,6 +83,35 @@ export interface FontDoc {
   sample: string;
   /** adjustments by hand between kerning classes (base letters), on top of the automatic kerning */
   kerning?: Record<string, number>;
+  /** what the font file says about itself; everything has a default */
+  info?: FontInfo;
+}
+
+/** Font info: names, style, version and legal text written into the exported font. */
+export interface FontInfo {
+  /** family name in font menus; defaults to the font's name */
+  family?: string;
+  /** custom style name ("Light Condensed"); defaults to the weight's name, plus Italic */
+  style?: string;
+  /** weight class, 100–900; defaults to what the pen weight looks like */
+  weight?: number;
+  /** defaults to slanted (more than 0.5°) */
+  italic?: boolean;
+  /** "1.000" */
+  version?: string;
+  designer?: string;
+  designerUrl?: string;
+  manufacturer?: string;
+  vendorUrl?: string;
+  /** four letters registered with Microsoft, if you have one */
+  vendorId?: string;
+  copyright?: string;
+  trademark?: string;
+  license?: string;
+  licenseUrl?: string;
+  /** what apps may do with the font when it's embedded in a document */
+  embedding?: "installable" | "editable" | "preview" | "restricted";
+  description?: string;
 }
 
 export interface FontMetadata {

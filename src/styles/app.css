@@ -520,6 +520,21 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .charmap div { aspect-ratio: 1; display: grid; place-items: center; font-size: 32px; background: var(--panel); border-radius: 7px; border: 1px solid var(--line); }
 .charmap div.miss { color: var(--text-3); font-family: var(--sans) !important; font-size: 13px; }
 .export-card { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 20px; flex-wrap: wrap; }
+.export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+dialog.modal:has(.info-body) { width: min(680px, calc(100vw - 32px)); }
+.info-body { gap: 18px; max-height: min(64vh, 640px); overflow-y: auto; }
+.info-group { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+.info-group legend, .info-more summary { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 500; color: var(--text); }
+.info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.info-field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.info-license { min-height: 84px; resize: vertical; padding: 8px 10px; height: auto; line-height: 1.45; }
+.info-more summary { cursor: pointer; color: var(--text-2); }
+.info-more[open] summary { margin-bottom: 12px; }
+.info-more { display: grid; gap: 12px; }
+.info-more > .info-field { margin-top: 12px; }
+.info-foot { justify-content: space-between; align-items: center; }
+.info-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.info-summary b { font-weight: 500; color: var(--text); }
 
 /* ---------- preview ---------- */
 .preview-sheet {

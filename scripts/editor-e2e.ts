@@ -296,7 +296,7 @@ try {
   await screenshot("editor-test");
   const download = page.waitForEvent("download");
   await button("Download .otf").click();
-  check("Test downloads an OpenType font", (await download).suggestedFilename() === "Editor-Golden.otf");
+  check("Test downloads an OpenType font", (await download).suggestedFilename() === "EditorGolden-Regular.otf");
 
   await button("Preview").click();
   const dialog = page.locator("dialog.preview-sheet[open]");

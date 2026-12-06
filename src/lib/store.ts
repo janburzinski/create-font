@@ -1,11 +1,11 @@
 import { track } from "./analytics";
 import { batch, createSignal } from "solid-js";
-import type { FontDoc, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
+import type { FontDoc, FontInfo, Glyph, GlyphPath, Metrics, Params, VersionSummary } from "../types/font";
 import type { MutateOpts, OpenFont, SaveState } from "../types/ui";
 import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
-import { customGlyph, newDoc, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
+import { cleanInfo, customGlyph, newDoc, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
 import { DEVICE_FONT_ID, DEVICE_OWNER, forgetDeviceFont, hasDeviceFont, onDeviceFontChange, readDeviceFont, writeDeviceFont } from "./device-font";
 import { payloadInBackground, prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
@@ -95,6 +95,16 @@ export function setParams(patch: Partial<Params>, opts?: MutateOpts) {
 
 export function setMetric<K extends keyof Metrics>(key: K, value: Metrics[K], opts?: MutateOpts) {
   mutate((d) => (d.metrics[key] === value ? d : { ...d, metrics: { ...d.metrics, [key]: value } }), opts);
+}
+
+/** Changes font info fields (one undo step); empty values go back to their defaults. */
+export function setInfo(patch: Partial<FontInfo>) {
+  mutate((d) => {
+    const next = cleanInfo({ ...(d.info ?? {}), ...patch });
+    if (JSON.stringify(next) === JSON.stringify(d.info ?? null)) return d;
+    const { info: _old, ...rest } = d;
+    return next ? { ...rest, info: next } : rest;
+  });
 }
 
 export function setName(name: string) {
