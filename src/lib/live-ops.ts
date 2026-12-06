@@ -672,10 +672,35 @@ const ops: Record<string, (args: Args) => Promise<OpResult>> = {
 
   async export_font(args) {
     const f = await font(args);
+    const format = args.format === undefined || args.format === null ? "otf" : args.format;
+    if (format !== "otf" && format !== "woff2") fail('format must be "otf" or "woff2"');
+    const kb = (n: number) => `${Math.round(n / 1024)} KB`;
+    if (args.family !== undefined && args.family !== null) {
+      if (typeof args.family !== "object" || Array.isArray(args.family)) fail("family must be an object like { weights: [400, 700], italic: true }");
+      const fam = args.family as Record<string, unknown>;
+      const weights = Array.isArray(fam.weights) ? fam.weights : fail("family.weights must be a list of weight classes, e.g. [400, 700]");
+      if (!weights.length || weights.length > 9) fail("family.weights needs 1 to 9 weights");
+      for (const w of weights) if (!(typeof w === "number" && w >= 100 && w <= 900 && w % 100 === 0)) fail("family.weights must be 100, 200, … 900");
+      const slant = fam.slant === undefined || fam.slant === null ? undefined : Number(fam.slant);
+      if (slant !== undefined && !(Number.isFinite(slant) && slant >= 1 && slant <= 30)) fail("family.slant must be 1–30 degrees");
+      const { buildFamilyZip } = await import("./webfont-export");
+      const out = await buildFamilyZip(f.doc(), { weights: weights as number[], italic: fam.italic === true, slant, formats: format === "woff2" ? ["woff2"] : ["otf"], css: true });
+      return {
+        summary: `Built ${out.name} (${kb(out.data.length)}): ${out.fonts.length} styles of “${out.fonts[0].names.family}” as .${format}, with a stylesheet.`,
+        data: { styles: out.fonts.map((x) => ({ file: `${x.base}.${format}`, style: x.names.style, weight: x.names.weight, italic: x.names.italic, kb: Math.round((format === "woff2" ? x.woff2! : x.otf!).length / 1024) })) },
+        files: [{ name: out.name, mimeType: "application/zip", data: base64(out.data) }],
+      };
+    }
+    if (format === "woff2") {
+      const { buildWebFont } = await import("./webfont-export");
+      const w = await buildWebFont(f.doc());
+      const name = `${w.base}.woff2`;
+      return { summary: `Built ${name} (${kb(w.woff2!.length)}, ${Math.round(100 - (w.woff2!.length / w.otf!.length) * 100)}% smaller than the .otf). The @font-face rule for it:\n\n${w.css}`, files: [{ name, mimeType: "font/woff2", data: base64(w.woff2!) }] };
+    }
     const { buildFont, fileName } = await import("./otf");
     const bytes = new Uint8Array(buildFont(f.doc()));
     const name = fileName(f.doc());
-    return { summary: `Built ${name} (${Math.round(bytes.length / 1024)} KB, OpenType CFF with kerning).`, files: [{ name, mimeType: "font/otf", data: base64(bytes) }] };
+    return { summary: `Built ${name} (${kb(bytes.length)}, OpenType CFF with kerning).`, files: [{ name, mimeType: "font/otf", data: base64(bytes) }] };
   },
 
   async list_versions(args) {

@@ -537,6 +537,28 @@ dialog.modal:has(.info-body) { width: min(680px, calc(100vw - 32px)); }
 .info-foot { justify-content: space-between; align-items: center; }
 .info-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .info-summary b { font-weight: 500; color: var(--text); }
+/* web font and family export */
+dialog.modal:has(.webfont-body) { width: min(600px, calc(100vw - 32px)); }
+.webfont-body { grid-template-columns: minmax(0, 1fr); }
+.webfont-file { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; min-height: 20px; }
+.webfont-file .mono { font-size: 12.5px; }
+.webfont-css pre { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.modal:has(.family-body) { width: min(600px, calc(100vw - 32px)); }
+.family-body { gap: 18px; max-height: min(64vh, 640px); overflow-y: auto; }
+.family-weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
+.family-formats { display: grid; gap: 8px; }
+.family-italic { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
+.family-slant { display: flex; align-items: center; gap: 8px; }
+.family-slant .num-input { width: 64px; }
+.family-summary { margin: 0; }
+.family-summary b { font-weight: 500; color: var(--text); }
+.family-status { display: grid; gap: 6px; flex: 1; min-width: 0; min-height: 32px; align-content: center; }
+.family-status .progress { max-width: 220px; }
+.family-actions { display: flex; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; min-height: 24px; }
+.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); flex: none; cursor: pointer; }
+fieldset:disabled .check, .check:has(input:disabled) { cursor: default; opacity: 0.6; }
+.check .faint { margin-left: 2px; }
 
 /* ---------- preview ---------- */
 .preview-sheet {

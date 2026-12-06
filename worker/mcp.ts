@@ -218,8 +218,20 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   });
   tool("export_font", {
     title: "Export font",
-    description: "Builds the installable OpenType font (.otf, CFF outlines with kerning) and returns it as an embedded file. The user can also export from the editor.",
-    input: { fontId },
+    description:
+      'Builds the font and returns it as an embedded file. format "otf" (default) is the installable OpenType font (CFF outlines with kerning); "woff2" is the same font compressed for the web, returned with its @font-face rule. family builds several styles from the same drawings in one .zip with a stylesheet: each weight scales the pen width (relative to the font\'s own weight class), italics slant the letters, and names are style-linked (Regular/Italic/Bold/Bold Italic as one group, other weights as typographic family members). The user can also export from the editor.',
+    input: {
+      fontId,
+      format: z.enum(["otf", "woff2"]).optional().describe('"otf" (default) or "woff2".'),
+      family: z
+        .object({
+          weights: z.array(z.number().int()).describe("Weight classes to build: 100, 200, … 900 (400 Regular, 700 Bold)."),
+          italic: z.boolean().optional().describe("Also build an italic of every weight."),
+          slant: z.number().optional().describe("The italics' slant in degrees, 1–30. Defaults to the font's own slant if it leans, else 10."),
+        })
+        .optional()
+        .describe("Build a family .zip instead of one font, in the chosen format."),
+    },
     readOnly: true,
   });
   tool("list_versions", { title: "List versions", description: "Saved versions of the font, newest first: id, label, whether it was taken automatically, and when. Use an id with restore_version.", input: { fontId }, readOnly: true });
