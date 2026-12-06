@@ -1,12 +1,12 @@
 import type { PostHog } from "posthog-js";
-import { ANALYTICS_HOST, POSTHOG_KEY, POSTHOG_UI } from "../constants/analytics";
+import { ANALYTICS_HOSTS, POSTHOG_KEY, POSTHOG_UI } from "../constants/analytics";
 
 /**
  * Product analytics (PostHog). The SDK loads in its own chunk once the page is idle, or with the
  * first event; events sent before then wait for it. Events go through /ingest on our own domain.
  */
 // also imported by the font worker and by scripts, where there is no page
-const enabled = typeof window !== "undefined" && location.hostname === ANALYTICS_HOST;
+const enabled = typeof window !== "undefined" && ANALYTICS_HOSTS.includes(location.hostname);
 let client: Promise<PostHog> | undefined;
 
 function load() {

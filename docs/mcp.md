@@ -4,14 +4,14 @@ Agents (Claude, ChatGPT, Cursor, OpenCode, …) can design fonts in create throu
 
 ## Connect
 
-URL: `https://create.janburzinski.workers.dev/mcp` (Streamable HTTP, OAuth 2.1).
+URL: `https://font-create.janburzinski.de/mcp` (Streamable HTTP, OAuth 2.1).
 
 Add it as a remote MCP server in your client. The first time, a create page asks you to sign in and allow the app; leave **Stay connected** ticked unless you only want an hour. Keep create open in a browser tab while the agent works. **Apps** in the top bar lists connected apps, with Disconnect, and shows this address.
 
-- **Claude Code**: `claude mcp add --transport http create https://create.janburzinski.workers.dev/mcp`
-- **OpenCode** (`opencode.json`): `"mcp": { "create": { "type": "remote", "url": "https://create.janburzinski.workers.dev/mcp" } }`, then `opencode mcp auth create`
+- **Claude Code**: `claude mcp add --transport http create https://font-create.janburzinski.de/mcp`
+- **OpenCode** (`opencode.json`): `"mcp": { "create": { "type": "remote", "url": "https://font-create.janburzinski.de/mcp" } }`, then `opencode mcp auth create`
 - **Claude Desktop / claude.ai / ChatGPT**: add a custom connector with the URL above.
-- **Cursor** (`mcp.json`): `{ "mcpServers": { "create": { "url": "https://create.janburzinski.workers.dev/mcp" } } }`
+- **Cursor** (`mcp.json`): `{ "mcpServers": { "create": { "url": "https://font-create.janburzinski.de/mcp" } } }`
 
 ## Tools
 

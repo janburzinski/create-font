@@ -1,8 +1,8 @@
-import { ANALYTICS_HOST, POSTHOG_ASSETS, POSTHOG_INGEST, POSTHOG_KEY } from "../src/constants/analytics";
+import { ANALYTICS_HOSTS, POSTHOG_ASSETS, POSTHOG_INGEST, POSTHOG_KEY } from "../src/constants/analytics";
 
 /** Sends one event to PostHog after the response, without slowing it. Only from the live site. */
 export function capture(ctx: ExecutionContext, origin: string, distinctId: string, event: string, properties: Record<string, unknown> = {}) {
-  if (new URL(origin).hostname !== ANALYTICS_HOST) return;
+  if (!ANALYTICS_HOSTS.includes(new URL(origin).hostname)) return;
   ctx.waitUntil(
     fetch(`${POSTHOG_INGEST}/i/v0/e/`, {
       method: "POST",

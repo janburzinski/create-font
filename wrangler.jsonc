@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_als", "global_fetch_strictly_public"],
   "observability": { "enabled": true },
+  // the app's address; create.janburzinski.workers.dev keeps working for existing MCP connections
+  "routes": [{ "pattern": "font-create.janburzinski.de", "custom_domain": true }],
+  "workers_dev": true,
   "vars": {
     "ALLOWED_EMAILS": "janburzinski1@gmail.com,jan@bejanic.de,benoit.jaenisch@gmail.com"
   },
