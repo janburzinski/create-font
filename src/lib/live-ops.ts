@@ -1,16 +1,17 @@
 import { createEffect, createRoot } from "solid-js";
-import type { FontDoc, Glyph, GlyphPath, Metrics, Params, PathNode, Vec } from "../types/font";
+import type { FontDoc, Glyph, GlyphPath, Metrics, Params, PathNode, Vec, FontInfo } from "../types/font";
 import type { View } from "../types/ui";
 import { ACCENTED_LOWER, ACCENTED_UPPER, CHARSET, CHARSET_GROUPS } from "../constants/charset";
 import { METRIC_SPECS, PRESETS, SHAPE_SPECS, SPACING_SPECS, STROKE_SPECS } from "../constants/defaults";
 import { api } from "./api";
 import { userEmail } from "./auth";
 import { compileGlyph, editablePaths, layoutText } from "./compile";
-import { customGlyph, newDoc, normalizeDoc, templateGlyph } from "./doc";
+import { customGlyph, newDoc, normalizeDoc, templateGlyph, cleanInfo } from "./doc";
 import { kernClass, pairKern, pairKey } from "./kerning";
 import { payloadInBackground } from "./live-font";
 import { navigate, route } from "./router";
 import { checkNodes, parsePathData, pathToData } from "./svg-path";
+import { fontNames, LICENSES } from "./font-info";
 import { TEMPLATES } from "./template";
 import * as store from "./store";
 import { setSelectedChar, selectedChar } from "./ui-state";
@@ -155,6 +156,8 @@ function fontInfo(id: string, d: FontDoc) {
     params: d.params,
     sample: d.sample,
     kerning: { strength: d.params.kerning, adjustments: d.kerning ?? {} },
+    info: d.info ?? {},
+    exportsAs: (({ family, style, weight, italic, postScript, version }) => ({ family, style, weight, italic, file: postScript + ".otf", version }))(fontNames(d)),
     glyphs: glyphSummary(d),
     saveState: store.saveState(),
   };
@@ -507,16 +510,33 @@ const ops: Record<string, (args: Args) => Promise<OpResult>> = {
     }
     const name = str(args.name, "name")?.trim().slice(0, 80);
     const sample = str(args.sample, "sample")?.slice(0, 200);
-    store.mutate((d) => ({
-      ...d,
-      ...(name ? { name } : {}),
-      ...(sample !== undefined ? { sample } : {}),
-      params: { ...d.params, ...params },
-      metrics: { ...d.metrics, ...metrics },
-    }));
+    let info: FontInfo | null | undefined;
+    if (args.info !== undefined) {
+      if (!args.info || typeof args.info !== "object" || Array.isArray(args.info)) fail("info must be an object");
+      const raw = args.info as Record<string, unknown>;
+      const known = ["family", "style", "weight", "italic", "version", "designer", "designerUrl", "manufacturer", "vendorUrl", "vendorId", "copyright", "trademark", "license", "licenseUrl", "embedding", "description"];
+      for (const k of Object.keys(raw)) if (!known.includes(k)) fail(`Unknown info field "${k}". Fields: ${known.join(", ")}`);
+      if (raw.weight !== undefined && raw.weight !== null && !(typeof raw.weight === "number" && raw.weight >= 100 && raw.weight <= 900 && raw.weight % 100 === 0)) fail("info.weight must be 100, 200, … 900 (or null for automatic)");
+      if (raw.license === "OFL") raw.license = LICENSES.ofl.text, raw.licenseUrl ??= LICENSES.ofl.url;
+      // null clears a field back to its default
+      const merged = { ...(store.doc()?.info ?? {}), ...Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === null ? undefined : v])) };
+      info = cleanInfo(merged);
+    }
+    store.mutate((d) => {
+      const next: FontDoc = {
+        ...d,
+        ...(name ? { name } : {}),
+        ...(sample !== undefined ? { sample } : {}),
+        params: { ...d.params, ...params },
+        metrics: { ...d.metrics, ...metrics },
+      };
+      if (info !== undefined) { delete next.info; if (info) next.info = info; }
+      return next;
+    });
     const d = store.doc()!;
     const save = await saved();
-    return { summary: "Updated the font." + (notes.length ? " " + notes.join("; ") + "." : "") + (save.note ? " " + save.note : ""), data: { name: d.name, preset: fontInfo(store.fontId()!, d).preset, params: d.params, metrics: d.metrics, saved: save.saved } };
+    const exportsAs = fontInfo(store.fontId()!, d).exportsAs;
+    return { summary: "Updated the font." + (notes.length ? " " + notes.join("; ") + "." : "") + (save.note ? " " + save.note : ""), data: { name: d.name, preset: fontInfo(store.fontId()!, d).preset, params: d.params, metrics: d.metrics, info: d.info ?? {}, exportsAs, saved: save.saved } };
   },
 
   async get_glyphs(args) {
@@ -651,9 +671,9 @@ const ops: Record<string, (args: Args) => Promise<OpResult>> = {
 
   async export_font(args) {
     const f = await font(args);
-    const { buildFont, familyName } = await import("./otf");
+    const { buildFont, fileName } = await import("./otf");
     const bytes = new Uint8Array(buildFont(f.doc()));
-    const name = `${familyName(f.doc()).replace(/\s+/g, "-")}.otf`;
+    const name = fileName(f.doc());
     return { summary: `Built ${name} (${Math.round(bytes.length / 1024)} KB, OpenType CFF with kerning).`, files: [{ name, mimeType: "font/otf", data: base64(bytes) }] };
   },
 

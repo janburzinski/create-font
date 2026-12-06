@@ -1,6 +1,6 @@
 import { CHARSET } from "../constants/charset";
 import { DEFAULT_METRICS, DEFAULT_PARAMS } from "../constants/defaults";
-import type { FontDoc, FontMetadata, Glyph, GlyphPath } from "../types/font";
+import type { FontDoc, FontMetadata, Glyph, GlyphPath, FontInfo } from "../types/font";
 import type { SavePayload } from "./api";
 import { compileGlyph, textPreview } from "./compile";
 import { pairKern } from "./kerning";
@@ -43,7 +43,23 @@ export function normalizeDoc(raw: unknown): FontDoc {
     glyphs: (d.v ?? 1) < 2 ? withVersion2Characters(glyphs) : glyphs,
     sample: typeof d.sample === "string" ? d.sample : "Handgloves",
     ...(validKerning(d.kerning) ? { kerning: d.kerning } : {}),
+    ...(cleanInfo(d.info) ? { info: cleanInfo(d.info)! } : {}),
   };
+}
+
+const INFO_TEXT = ["family", "style", "version", "designer", "designerUrl", "manufacturer", "vendorUrl", "vendorId", "copyright", "trademark", "license", "licenseUrl", "description"] as const;
+const EMBEDDINGS = ["installable", "editable", "preview", "restricted"];
+
+/** Only the known fields, with the right types: font info comes from storage and from agents. */
+export function cleanInfo(raw: unknown): FontInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const info: FontInfo = {};
+  for (const key of INFO_TEXT) if (typeof r[key] === "string" && r[key]) info[key] = (r[key] as string).slice(0, key === "license" ? 4000 : 400);
+  if (typeof r.weight === "number" && r.weight >= 100 && r.weight <= 900 && r.weight % 100 === 0) info.weight = r.weight;
+  if (typeof r.italic === "boolean") info.italic = r.italic;
+  if (typeof r.embedding === "string" && EMBEDDINGS.includes(r.embedding)) info.embedding = r.embedding as FontInfo["embedding"];
+  return Object.keys(info).length ? info : null;
 }
 
 function validKerning(value: unknown): value is Record<string, number> {

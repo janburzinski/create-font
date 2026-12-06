@@ -113,13 +113,15 @@ try {
     }
   });
 
-  await step("kerning: classes by base letter, adjustments add up, undo works", async () => {
+  await step("kerning: hand adjustments by base letter, accents never collide, undo works", async () => {
     const before = (await call("get_kerning", { pairs: ["To", "Tö"] })).json.pairs;
-    assert.equal(before[0].total, before[1].total);
     assert.ok(before[0].automatic < 0);
+    // accented letters kern in their own group so marks stay clear: never tighter than the base pair
+    assert.ok(before[1].automatic >= before[0].automatic);
     await call("set_kerning", { adjustments: [{ pair: "To", value: -20 }] });
-    const after = (await call("get_kerning", { pairs: ["Tö"] })).json.pairs[0];
-    assert.equal(after.total, before[1].total - 20);
+    const after = (await call("get_kerning", { pairs: ["To", "Tö"] })).json.pairs;
+    assert.equal(after[0].total, before[0].total - 20);
+    assert.equal(after[1].total, before[1].total - 20);
   });
 
   await step("check_font reports coverage and languages", async () => {
