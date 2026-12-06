@@ -49,6 +49,21 @@ Secrets (`.dev.vars` locally, copied from `.dev.vars.example`; `wrangler secret 
 
 Edits are also kept in localStorage until the server confirms them, so nothing is lost offline.
 
+## Rate limits
+
+Requests per minute, counted at Cloudflare's edge with [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) (`ratelimits` in `wrangler.jsonc`, checks in `worker/utils/rate-limit.ts`). Over a limit, the Worker answers 429 with `Retry-After: 60`; the editor keeps the change on the device and retries the save.
+
+| What | Per | Limit |
+| --- | --- | --- |
+| Any request to the Worker (API, MCP, OAuth, analytics proxy) | IP | 300 |
+| Sign-in, sign-up, OAuth token and consent | IP | 30 (Better Auth also allows 10 sign-ins) |
+| Registering an MCP app | IP | 10 |
+| Font API and live link | account | 240 |
+| Saving, creating, deleting | account | 90 |
+| MCP tool calls | account | 120 |
+
+Local development on `localhost` isn't limited; send `x-test-rate-limits: 1` to try the limits there.
+
 ## Develop
 
 ```sh

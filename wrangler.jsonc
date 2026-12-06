@@ -17,6 +17,15 @@
     "bindings": [{ "name": "LIVE", "class_name": "LiveLink" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveLink"] }],
+  // requests per minute, counted at Cloudflare's edge (worker/utils/rate-limit.ts)
+  "ratelimits": [
+    { "name": "RL_IP", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_AUTH", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_REGISTER", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_USER", "namespace_id": "1004", "simple": { "limit": 240, "period": 60 } },
+    { "name": "RL_WRITE", "namespace_id": "1005", "simple": { "limit": 90, "period": 60 } },
+    { "name": "RL_MCP", "namespace_id": "1006", "simple": { "limit": 120, "period": 60 } }
+  ],
   // OAuth clients, grants and tokens for MCP (stored hashed by workers-oauth-provider)
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "1608be4c4df3498986d58e57b0759cc5" }],
   "d1_databases": [

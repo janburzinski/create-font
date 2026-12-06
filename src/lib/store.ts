@@ -292,8 +292,9 @@ async function saveChanges(font: OpenFont): Promise<boolean> {
       persistDraft(font);
       setSaveState(status === 409 ? "conflict" : status === 0 ? "offline" : "error");
       if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
-      // Offline and server hiccups retry; a deleted font or rejected request doesn't.
+      // Offline, server hiccups and rate limits retry; a deleted font or rejected request doesn't.
       if (status === 0 || status >= 500) scheduleSave(font, 6000);
+      else if (status === 429) scheduleSave(font, 30_000);
       return false;
     }
 
