@@ -31,8 +31,12 @@ export function TextImageButton(props: {
     if (!text.trim()) return toast("Type something first, then download it as an image.", "info");
     try {
       const { downloadTextImage } = await import("../lib/text-image");
-      await downloadTextImage(props.doc, text, choice.format, { ...props.layout(), ink: choice.ink, background: choice.background });
+      const missing = await downloadTextImage(props.doc, text, choice.format, { ...props.layout(), ink: choice.ink, background: choice.background });
       play("success");
+      if (missing.length) {
+        const list = missing.slice(0, 8).join(" ") + (missing.length > 8 ? " …" : "");
+        toast(`Left out ${missing.length === 1 ? "a character" : `${missing.length} characters`} your font doesn't have: ${list}`, "info");
+      }
       track("text_image_downloaded", { format: choice.format, background: !!choice.background });
     } catch {
       toast("Could not make the image.", "error");

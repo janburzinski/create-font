@@ -21,6 +21,8 @@ export interface TextImage {
   svg: string;
   width: number;
   height: number;
+  /** characters the font doesn't have, left out of the image (the text box shows them in a fallback font) */
+  missing: string[];
 }
 
 const f = (v: number) => String(Math.round(v * 100) / 100);
@@ -71,11 +73,15 @@ export function textImage(doc: FontDoc, text: string, o: TextImageOptions): Text
   const lines = text.replace(/\r/g, "").split("\n").flatMap((p) => wrap(doc, p, o.maxWidth, scale, track));
   let d = "";
   let widest = 0;
+  const missing = new Set<string>();
   lines.forEach((line, row) => {
     const top = pad + row * lineHeight + baseline;
     const { items } = layoutText(doc, line, pairKern);
-    items.forEach(({ glyph, x }, i) => {
-      if (!glyph) return;
+    items.forEach(({ glyph, x, char }, i) => {
+      if (!glyph) {
+        if (char.trim()) missing.add(char);
+        return;
+      }
       const left = pad + (x + glyph.dx) * scale + i * track;
       for (const contour of glyph.contours) {
         if (!contour.length) continue;
@@ -90,7 +96,7 @@ export function textImage(doc: FontDoc, text: string, o: TextImageOptions): Text
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>${title}</title>`
     + (o.background ? `<rect width="100%" height="100%" fill="${o.background}"/>` : "")
     + `<path fill="${o.ink}" d="${d}"/></svg>`;
-  return { svg, width, height };
+  return { svg, width, height, missing: [...missing] };
 }
 
 /** A PNG of the image at twice its size, or less if it would be too big for a canvas. */
@@ -127,8 +133,10 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-export async function downloadTextImage(doc: FontDoc, text: string, format: "svg" | "png", o: TextImageOptions) {
+/** Saves the image; returns the characters it had to leave out. */
+export async function downloadTextImage(doc: FontDoc, text: string, format: "svg" | "png", o: TextImageOptions): Promise<string[]> {
   const image = textImage(doc, text, o);
-  if (format === "svg") return save(new Blob([image.svg], { type: "image/svg+xml" }), imageName(doc, text, "svg"));
-  save(await textPng(image), imageName(doc, text, "png"));
+  if (format === "svg") save(new Blob([image.svg], { type: "image/svg+xml" }), imageName(doc, text, "svg"));
+  else save(await textPng(image), imageName(doc, text, "png"));
+  return image.missing;
 }
