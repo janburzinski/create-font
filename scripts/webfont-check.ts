@@ -14,8 +14,9 @@ import { PRESETS } from "../src/constants/defaults";
 import { brotliCompress } from "../src/lib/brotli";
 import { woff2 } from "../src/lib/woff2";
 import { crc32, zip } from "../src/lib/zip";
-import { buildFiles, familyMembers, fontFaceCss, penWeightFor } from "../src/lib/webfont";
+import { buildFiles, familyMember, familyMembers, fontFaceCss, penPlans, FAMILY_WEIGHTS } from "../src/lib/webfont";
 import { fontNames } from "../src/lib/font-info";
+import { counters, middleGaps, rasterize, stemAt } from "./lib/glyph-raster";
 
 const OUT = (process.argv[2] ?? "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode/webfont-check").replace(/\/$/, "") + "/";
 mkdirSync(OUT, { recursive: true });
@@ -166,7 +167,7 @@ const doc = newDoc("Family Check", "template");
 doc.info = { designer: "Check" };
 const members = familyMembers(doc, { weights: [100, 300, 400, 700, 900], italic: true });
 check(members.length === 10, "five weights with italics are ten styles");
-check(penWeightFor(doc, 400) === doc.params.weight, "the base weight keeps its pen");
+check(familyMember(doc, 400, false).params.weight === doc.params.weight, "the base weight keeps its pen");
 check(members.every((m, i) => i === 0 || m.params.weight >= members[i - 1].params.weight), "heavier styles get a wider pen");
 const built = members.map((m) => buildFiles(m, ["otf", "woff2"]));
 const css = fontFaceCss(built, ["otf", "woff2"]);
@@ -216,6 +217,62 @@ for (const f of built) {
 check((css.match(/@font-face/g) ?? []).length === 10 && (css.match(/font-style: italic/g) ?? []).length === 5 && css.includes("font-weight: 900;") && css.includes("font-display: swap;"), "one @font-face per style");
 check(fontNames(members[0]).family === "Family Check", "family name kept");
 
+// a custom style name joins the family name, and the weights link inside it
+const condensed = newDoc("Family Check", "template");
+condensed.info = { style: "Light Condensed" };
+const cNames = [700, 300].map((w) => fontNames(familyMember(condensed, w, false)));
+check(cNames[0].family === "Family Check Condensed" && cNames[0].legacyFamily === "Family Check Condensed" && cNames[0].legacyStyle === "Bold" && !cNames[0].typographic, "Condensed Bold is style-linked inside Family Check Condensed");
+check(cNames[1].family === "Family Check Condensed" && cNames[1].legacyFamily === "Family Check Condensed Light" && cNames[1].postScript === "FamilyCheckCondensed-Light", "Condensed Light is a typographic member");
+
+// ---- every weight keeps its counters open ------------------------------------------------------
+// Each counter (background enclosed by ink at 200 px to the em) is compared with the same counter in the
+// family's Regular; open shapes like s are measured by the white between their strokes down the middle.
+const COUNTER_CHARS = [..."esag8B0R"];
+const LEAST: Record<number, number> = { 500: 0.75, 600: 0.65, 700: 0.55, 800: 0.45, 900: 0.35 };
+const counterReport: string[] = [];
+for (const preset of ["Geometric", "Broad nib", "Black", "Squarish"]) {
+  const base = newDoc("Counter " + preset, "template");
+  Object.assign(base.params, PRESETS.find((p) => p.name === preset)!.params);
+  const plans = penPlans(base);
+  const baseWeight = fontNames(base).weight;
+  const available = FAMILY_WEIGHTS.filter((w) => plans[w].available);
+  check(available.includes(400) && available.includes(baseWeight), `${preset}: Regular and its own weight are offered`);
+  const row: string[] = [];
+  for (const italic of [false, true]) {
+    const regular = familyMember(base, 400, italic, 10, plans);
+    const shapes = (d: typeof base) => Object.fromEntries(COUNTER_CHARS.map((ch) => {
+      const r = rasterize(d, ch)!;
+      return [ch, { holes: counters(r), gaps: middleGaps(r) }];
+    }));
+    const ref = shapes(regular);
+    let lastStem = 0, lastStemI = 0;
+    for (const w of available) {
+      const member = familyMember(base, w, italic, 10, plans);
+      const got = shapes(member);
+      let least = Infinity, where = "";
+      for (const ch of COUNTER_CHARS) {
+        const a = ref[ch], b = got[ch];
+        // the font's own weight is the user's drawing: measured, but not held to the thresholds
+        if (w !== baseWeight) {
+          check(b.holes.length === a.holes.length, `${preset} ${w}${italic ? " italic" : ""}: ${ch} keeps its ${a.holes.length} counter(s), has ${b.holes.length}`);
+          if (!a.holes.length) check(b.gaps.length === a.gaps.length, `${preset} ${w}${italic ? " italic" : ""}: ${ch} keeps its openings`);
+        }
+        if (a.holes.length !== b.holes.length) { least = 0; where = `${ch} has ${b.holes.length} counters, Regular ${a.holes.length}`; continue; }
+        const ratios = a.holes.length ? b.holes.map((h, i) => h.area / (a.holes[i]?.area ?? Infinity)) : b.gaps.map((g, i) => g / (a.gaps[i] ?? Infinity));
+        for (const r of ratios) if (r < least) { least = r; where = ch; }
+      }
+      if (w !== baseWeight && LEAST[w]) check(least >= LEAST[w], `${preset} ${w}${italic ? " italic" : ""}: smallest counter ${Math.round(least * 100)}% of Regular's (${where}), needs ${LEAST[w] * 100}%`);
+      if (!italic) row.push(`${w}${w === baseWeight ? "*" : ""} ${least ? Math.round(least * 100) + "%" : `(${where})`}`);
+      const stem = stemAt(member, "l", member.metrics.xHeight / 2), stemI = stemAt(member, "i", member.metrics.xHeight * 0.4);
+      check(stem > lastStem + 2 && stemI > lastStemI + 2, `${preset} ${w}${italic ? " italic" : ""}: stems of l and i grow with the weight (${stem.toFixed(0)}, ${stemI.toFixed(0)})`);
+      lastStem = stem;
+      lastStemI = stemI;
+    }
+  }
+  counterReport.push(`${preset} (own weight ${baseWeight}*; offers ${available[0]}–${available.at(-1)}): ${row.join(", ")}`);
+}
+
 console.log(sizes.join("\n"));
+console.log("smallest counter vs Regular, upright:\n  " + counterReport.join("\n  "));
 console.log(`family: ${built.map((f) => f.base).join(", ")} · zip ${archive.length} bytes`);
 console.log(`webfont-check: ${checks} checks passed; files in ${OUT}`);

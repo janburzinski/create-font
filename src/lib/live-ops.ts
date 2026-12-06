@@ -683,10 +683,14 @@ const ops: Record<string, (args: Args) => Promise<OpResult>> = {
       for (const w of weights) if (!(typeof w === "number" && w >= 100 && w <= 900 && w % 100 === 0)) fail("family.weights must be 100, 200, … 900");
       const slant = fam.slant === undefined || fam.slant === null ? undefined : Number(fam.slant);
       if (slant !== undefined && !(Number.isFinite(slant) && slant >= 1 && slant <= 30)) fail("family.slant must be 1–30 degrees");
-      const { buildFamilyZip } = await import("./webfont-export");
+      const [{ buildFamilyZip }, { penPlans }] = await Promise.all([import("./webfont-export"), import("./webfont")]);
+      const plans = penPlans(f.doc());
+      const skipped = (weights as number[]).filter((w) => !plans[w].available);
+      const possible = Object.keys(plans).map(Number).filter((w) => plans[w].available);
+      if (skipped.length === weights.length) fail(`None of those weights fit this font: heavier ones would close its counters. It can make ${possible.join(", ")}.`);
       const out = await buildFamilyZip(f.doc(), { weights: weights as number[], italic: fam.italic === true, slant, formats: format === "woff2" ? ["woff2"] : ["otf"], css: true });
       return {
-        summary: `Built ${out.name} (${kb(out.data.length)}): ${out.fonts.length} styles of “${out.fonts[0].names.family}” as .${format}, with a stylesheet.`,
+        summary: `Built ${out.name} (${kb(out.data.length)}): ${out.fonts.length} styles of “${out.fonts[0].names.family}” as .${format}, with a stylesheet.` + (skipped.length ? ` Left out ${skipped.join(", ")}: heavier than ${Math.max(...possible)} this font's counters would close.` : ""),
         data: { styles: out.fonts.map((x) => ({ file: `${x.base}.${format}`, style: x.names.style, weight: x.names.weight, italic: x.names.italic, kb: Math.round((format === "woff2" ? x.woff2! : x.otf!).length / 1024) })) },
         files: [{ name: out.name, mimeType: "application/zip", data: base64(out.data) }],
       };

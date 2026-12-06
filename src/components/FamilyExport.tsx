@@ -5,7 +5,7 @@ import { Icon } from "./ui/Icon";
 import { play } from "../lib/sound";
 import { toast } from "../lib/toasts";
 import { fontNames, WEIGHT_NAMES } from "../lib/font-info";
-import { FAMILY_WEIGHTS, familyMembers, italicSlantOf, type FontFormat } from "../lib/webfont";
+import { FAMILY_WEIGHTS, familyMembers, italicSlantOf, memberFamily, penPlans, styleSuffix, type FontFormat } from "../lib/webfont";
 import { downloadFamily, type FamilyProgress } from "../lib/webfont-export";
 import { kb } from "./WebFont";
 
@@ -21,7 +21,10 @@ const listed = (styles: string[]) => (styles.length < 2 ? styles.join("") : `${s
 export function FamilyDialog(props: { doc: FontDoc; open: boolean; onClose: () => void }) {
   const id = createUniqueId();
   const base = createMemo(() => fontNames(props.doc));
-  const [weights, setWeights] = createSignal(new Set([400, 700]));
+  const plans = createMemo(() => penPlans(props.doc));
+  const family = createMemo(() => memberFamily(props.doc));
+  const heaviest = createMemo(() => Math.max(...FAMILY_WEIGHTS.filter((w) => plans()[w].available)));
+  const [weights, setWeights] = createSignal(new Set([400, 700].filter((w) => penPlans(props.doc)[w].available)));
   const [italic, setItalic] = createSignal(false);
   const [slant, setSlant] = createSignal(italicSlantOf(props.doc));
   const [formats, setFormats] = createSignal(new Set<FontFormat | "css">(["otf", "woff2", "css"]));
@@ -31,11 +34,11 @@ export function FamilyDialog(props: { doc: FontDoc; open: boolean; onClose: () =
   onCleanup(() => controller?.abort());
 
   const fontFormats = () => (["otf", "woff2"] as const).filter((f) => formats().has(f));
-  const options = () => ({ weights: [...weights()], italic: italic(), slant: slant(), formats: [...fontFormats()], css: formats().has("css") });
+  const options = () => ({ weights: [...weights()].filter((w) => plans()[w].available), italic: italic(), slant: slant(), formats: [...fontFormats()], css: formats().has("css") });
   const styles = createMemo(() => familyMembers(props.doc, options()).map((d) => fontNames(d).style));
   const files = () => styles().length * fontFormats().length + (formats().has("css") ? 1 : 0);
   const busy = () => !!progress();
-  const problem = () => (!weights().size ? "Choose at least one weight." : !fontFormats().length ? "Choose .otf or WOFF2 as well." : null);
+  const problem = () => (!options().weights.length ? "Choose at least one weight." : !fontFormats().length ? "Choose .otf or WOFF2 as well." : null);
   const toggle = <T,>(set: Set<T>, value: T, on: boolean) => { const next = new Set(set); if (on) next.add(value); else next.delete(value); return next; };
 
   const run = async () => {
@@ -68,13 +71,28 @@ export function FamilyDialog(props: { doc: FontDoc; open: boolean; onClose: () =
             <For each={FAMILY_WEIGHTS}>
               {(w) => (
                 <label class="check">
-                  <input type="checkbox" checked={weights().has(w)} onChange={(e) => setWeights(toggle(weights(), w, e.currentTarget.checked))} />
+                  <input
+                    type="checkbox"
+                    checked={plans()[w].available && weights().has(w)}
+                    disabled={!plans()[w].available}
+                    aria-describedby={plans()[w].available ? undefined : `${id}-heaviest`}
+                    onChange={(e) => setWeights(toggle(weights(), w, e.currentTarget.checked))}
+                  />
                   <span>{WEIGHT_NAMES[w]} <span class="faint mono">{w}</span></span>
                 </label>
               )}
             </For>
           </div>
-          <span class="help" id={`${id}-base`}>This font is {WEIGHT_NAMES[base().weight]} ({base().weight}); other weights scale its pen width.</span>
+          <span class="help" id={`${id}-base`}>
+            This font is {WEIGHT_NAMES[base().weight]} ({base().weight}). Other weights change the pen: stems grow and shrink, bars stay thin enough to keep e, a and s open.
+          </span>
+          <Show when={heaviest() < 900}>
+            <span class="help" id={`${id}-heaviest`}>
+              {heaviest() === base().weight
+                ? "Its horizontal strokes already fill the x-height, so nothing heavier fits without closing the counters."
+                : `Heavier than ${WEIGHT_NAMES[heaviest()]}, the counters would close.`}
+            </span>
+          </Show>
         </fieldset>
         <fieldset class="info-group" disabled={busy()}>
           <legend>Italics</legend>
@@ -122,7 +140,8 @@ export function FamilyDialog(props: { doc: FontDoc; open: boolean; onClose: () =
         </fieldset>
         <p class="help family-summary">
           <Show when={styles().length} fallback="No styles chosen yet.">
-            <b>{base().family}</b> in {listed(styles())}.
+            <b>{family()}</b> in {listed(styles())}.
+            <Show when={styleSuffix(props.doc)}>{(suffix) => <> “{suffix()}” from the style name joins the family name, the way Roboto Condensed works.</>}</Show>
           </Show>
         </p>
       </div>

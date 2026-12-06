@@ -219,7 +219,7 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
   tool("export_font", {
     title: "Export font",
     description:
-      'Builds the font and returns it as an embedded file. format "otf" (default) is the installable OpenType font (CFF outlines with kerning); "woff2" is the same font compressed for the web, returned with its @font-face rule. family builds several styles from the same drawings in one .zip with a stylesheet: each weight scales the pen width (relative to the font\'s own weight class), italics slant the letters, and names are style-linked (Regular/Italic/Bold/Bold Italic as one group, other weights as typographic family members). The user can also export from the editor.',
+      'Builds the font and returns it as an embedded file. format "otf" (default) is the installable OpenType font (CFF outlines with kerning); "woff2" is the same font compressed for the web, returned with its @font-face rule. family builds several styles from the same drawings in one .zip with a stylesheet: each weight changes the pen relative to the font\'s own weight class (stems follow real-family ratios, horizontal strokes stay thin enough to keep counters open; weights too heavy for the x-height are left out), italics slant the letters, a custom style name such as "Condensed" joins the family name, and names are style-linked (Regular/Italic/Bold/Bold Italic as one group, other weights as typographic family members). The user can also export from the editor.',
     input: {
       fontId,
       format: z.enum(["otf", "woff2"]).optional().describe('"otf" (default) or "woff2".'),
