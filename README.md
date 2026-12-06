@@ -2,7 +2,7 @@
 
 A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf), as WOFF2 for the web, or as a whole family of weights and italics.
 
-Live: https://create.janburzinski.workers.dev
+Live: https://font-create.janburzinski.de
 
 ## How it works
 
@@ -37,15 +37,15 @@ Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an 
 
 ## Sounds
 
-Interface sounds are short cuts of real CC0 recordings (`public/sounds`, credits in [docs/sound-credits.md](docs/sound-credits.md)), loaded after the page and played through Web Audio. The speaker button in the top bar turns them off. **#/sounds** is the Sound lab: audition every candidate, shape it (pitch, level, filters, trim, variation), compare with the old synthesised sounds, and keep a choice on this device or copy the setup as JSON to make it the default in `src/constants/sound-defaults.ts`. `bun scripts/sounds/fetch.ts && bun scripts/sounds/build.ts` rebuilds the files from the sources.
+Interface sounds are short cuts of real CC0 recordings (`public/sounds`, credits in [docs/sound-credits.md](docs/sound-credits.md)), loaded after the page and played through Web Audio. "Interface sounds" in the account menu (top right) turns them off. **#/sounds** is the Sound lab: audition every candidate, shape it (pitch, level, filters, trim, variation), compare with the old synthesised sounds, and keep a choice on this device or copy the setup as JSON to make it the default in `src/constants/sound-defaults.ts`. `bun scripts/sounds/fetch.ts && bun scripts/sounds/build.ts` rebuilds the files from the sources.
 
 ## Accounts
 
 Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on. Each font belongs to exactly one account: the database enforces it (deleting an account deletes its fonts and their history), every query is scoped to the signed-in account, and unsynced drafts on a device are filed per account.
 
-Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` (`wrangler.jsonc`) can make an account directly; anyone else needs the `INVITE_CODE` secret.
+Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` can make an account directly; anyone else needs `INVITE_CODE`. Without either, nobody can sign up (signed-out use still works).
 
-Secrets (`.dev.vars` locally, `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `INVITE_CODE`.
+Secrets (`.dev.vars` locally, copied from `.dev.vars.example`; `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ALLOWED_EMAILS`.
 
 Edits are also kept in localStorage until the server confirms them, so nothing is lost offline.
 
@@ -53,6 +53,7 @@ Edits are also kept in localStorage until the server confirms them, so nothing i
 
 ```sh
 bun install
+cp .dev.vars.example .dev.vars   # then fill in the values
 bunx wrangler d1 migrations apply create --local
 bun run dev                # vite + the worker in workerd, http://localhost:5173
 bun scripts/smoke.ts       # compile every glyph for every preset
@@ -60,7 +61,13 @@ bun scripts/smoke.ts       # compile every glyph for every preset
 
 ## Deploy
 
+To run your own copy on Cloudflare, create the D1 database and the KV namespace (`wrangler d1 create create`, `wrangler kv namespace create OAUTH_KV`), put their ids into `wrangler.jsonc`, replace the custom domain under `routes` with yours (or remove it to use workers.dev), and set the three secrets with `wrangler secret put`. Analytics only report from the hosts in `src/constants/analytics.ts`.
+
 ```sh
 bun run db:migrate:remote
 bun run deploy             # vite build && wrangler deploy
 ```
+
+## License
+
+[MIT](LICENSE). The interface sounds are CC0 recordings; see [docs/sound-credits.md](docs/sound-credits.md).
