@@ -23,7 +23,7 @@ Add it as a remote MCP server in your client. The first time, a create page asks
 | get_glyphs, set_glyphs, reset_glyphs | Read and draw letters as SVG path data (font units, y up), or as nodes with pen width and pressure (lossless) |
 | render_text, render_glyphs | PNG previews: set text, or letters with skeleton and nodes |
 | get_kerning, set_kerning | Automatic kerning values and hand adjustments |
-| check_font, export_font | Quality report; the installable .otf |
+| check_font, export_font | Quality report; the installable .otf, a WOFF2 with its `@font-face` rule, or a family .zip (weights, italics, CSS) |
 | list_versions, save_version, restore_version | History |
 | undo, redo, show | Undo/redo in the editor; move your editor to a view or letter |
 

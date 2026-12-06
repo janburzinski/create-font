@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, Suspense, createMemo, createSignal, lazy } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { CHARSET } from "../constants/charset";
 import { PANGRAMS } from "../constants/charset";
@@ -12,6 +12,9 @@ import { Icon } from "../components/ui/Icon";
 import { play } from "../lib/sound";
 import { KerningPanel } from "../components/KerningPanel";
 
+const WebFontDialog = lazy(() => import("../components/WebFont").then(({ WebFontDialog }) => ({ default: WebFontDialog })));
+const FamilyDialog = lazy(() => import("../components/FamilyExport").then(({ FamilyDialog }) => ({ default: FamilyDialog })));
+
 export function TestView(props: { doc: FontDoc }) {
   const [text, setText] = createSignal(PANGRAMS[1] + "\n" + PANGRAMS[2]);
   const [size, setSize] = createSignal(64);
@@ -21,6 +24,8 @@ export function TestView(props: { doc: FontDoc }) {
   const missing = createMemo(() => CHARSET.filter((c) => !compileGlyph(props.doc, c)?.contours.length));
   const names = createMemo(() => fontNames(props.doc));
   const [infoOpen, setInfoOpen] = createSignal(false);
+  const [webOpen, setWebOpen] = createSignal(false);
+  const [familyOpen, setFamilyOpen] = createSignal(false);
 
   return (
     <div class="test">
@@ -28,14 +33,20 @@ export function TestView(props: { doc: FontDoc }) {
         <div class="panel export-card">
           <div>
             <div style={{ "font-weight": 500 }}>{names().family} <span class="muted">{names().style}</span></div>
-            <div class="help">{CHARSET.length - missing().length} of {CHARSET.length} glyphs · <span class="mono">{fileName(props.doc)}</span> · OpenType, works in Figma, Word, Keynote and on the web</div>
+            <div class="help">{CHARSET.length - missing().length} of {CHARSET.length} glyphs · <span class="mono">{fileName(props.doc)}</span> · OpenType for Figma, Word and Keynote, WOFF2 for the web</div>
           </div>
           <div class="export-actions">
             <button class="btn btn-lg" onClick={() => setInfoOpen(true)} aria-haspopup="dialog">Font info</button>
+            <button class="btn btn-lg" onPointerEnter={() => void FamilyDialog.preload()} onFocus={() => void FamilyDialog.preload()} onClick={() => setFamilyOpen(true)} aria-haspopup="dialog">Family</button>
+            <button class="btn btn-lg" onPointerEnter={() => void WebFontDialog.preload()} onFocus={() => void WebFontDialog.preload()} onClick={() => setWebOpen(true)} aria-haspopup="dialog">Web font</button>
             <button class="btn btn-primary btn-lg" data-silent onClick={() => { downloadFont(props.doc); play("success"); }}><Icon name="download" /> Download .otf</button>
           </div>
         </div>
         <FontInfoDialog doc={props.doc} open={infoOpen()} onClose={() => setInfoOpen(false)} />
+        <Suspense>
+          <Show when={webOpen()}><WebFontDialog doc={props.doc} open onClose={() => setWebOpen(false)} /></Show>
+          <Show when={familyOpen()}><FamilyDialog doc={props.doc} open onClose={() => setFamilyOpen(false)} /></Show>
+        </Suspense>
         <div class="test-controls">
           <RulerSlider label="Size" value={size()} min={12} max={200} step={1} unit="px" def={64} onInput={setSize} />
           <RulerSlider label="Line height" value={leading()} min={0.8} max={2} step={0.05} def={1.2} onInput={setLeading} />

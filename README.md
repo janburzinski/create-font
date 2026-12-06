@@ -1,6 +1,6 @@
 # create
 
-A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf).
+A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf), as WOFF2 for the web, or as a whole family of weights and italics.
 
 Live: https://create.janburzinski.workers.dev
 
@@ -12,6 +12,7 @@ Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellips
 - `src/lib/stroke.ts`: expands skeletons into ink with the elliptical pen, then `compile.ts` merges everything with a Clipper union.
 - `src/lib/fit.ts`: turns handwriting (with Apple Pencil pressure) into editable Bézier skeletons, and fits outlines for "Expand to outline".
 - `src/lib/otf.ts`: builds the OpenType file with opentype.js and loads it live via `FontFace` for the Test view.
+- `src/lib/woff2.ts` and `src/lib/brotli.ts`: WOFF2 for the web with a small built-in Brotli encoder; `src/lib/webfont.ts` builds family members (pen weight per weight class, slant for italics) and their `@font-face` CSS, `src/lib/zip.ts` packs them. Run `bun scripts/webfont-check.ts`.
 - `worker/index.ts`: a Cloudflare Worker API over D1 for fonts and versions.
 
 ## Workspaces
@@ -19,7 +20,7 @@ Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellips
 - **Design**: a construction drawing of a sample word. Drag points, drag the blue metric lines, or use the sliders and presets.
 - **Glyphs**: point editor with Select (V), Pen (P), Draw (D) and Erase (E), a per-point pen width, corner/smooth handles, sidebearings and Expand to outline.
 - **Write**: a big writing pad per letter. Once a pencil is used, fingers pan and zoom instead of drawing, and touches while the pencil draws are ignored.
-- **Test**: type with the real compiled font, see a waterfall and the character set, and download the .otf.
+- **Test**: type with the real compiled font, see a waterfall and the character set, and download the .otf, a WOFF2 with its `@font-face` rule (Web font), or a zip of several weights and italics (Family).
 
 Undo/redo with ⌘Z / ⇧⌘Z, save now with ⌘S. Versions live in History; an automatic one is taken every 10 minutes of editing and before every restore.
 
