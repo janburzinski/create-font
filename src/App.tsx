@@ -13,7 +13,6 @@ import { theme } from "./lib/theme";
 import { Icon } from "./components/ui/Icon";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { SignIn } from "./views/SignIn";
-import { Welcome } from "./components/Welcome";
 
 const Toaster = lazy(() => loadSonner().then(({ Toaster }) => ({ default: Toaster })));
 const Library = lazy(() => import("./views/Library").then(({ Library }) => ({ default: Library })));
@@ -240,9 +239,6 @@ export function App() {
           </Show>
         }
       />
-      <Show when={guest() && font()}>
-        <Welcome />
-      </Show>
       {/* The keyboard reaches the sections before the canvas. */}
       <Show when={font()}>
         {(current) => {
