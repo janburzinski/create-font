@@ -3,22 +3,26 @@
  * .otf's tables (head: flag bit 11 and a checksum for the rebuilt font), the WOFF2 header and table
  * directory follow the spec, and a family zip holds style-linked fonts with unique names.
  * Writes the files to OUT for OTS / fontTools checks.
- * Usage: bun scripts/webfont-check.ts [out-dir]
+ * Usage: bun scripts/webfont-check.ts [out-dir]   (default: <system temp>/webfont-check)
  */
 import assert from "node:assert/strict";
 import { brotliDecompressSync, inflateRawSync } from "node:zlib";
 import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { newDoc } from "../src/lib/doc";
 import { buildFont } from "../src/lib/otf";
 import { PRESETS } from "../src/constants/defaults";
 import { brotliCompress } from "../src/lib/brotli";
 import { woff2 } from "../src/lib/woff2";
 import { crc32, zip } from "../src/lib/zip";
-import { buildFiles, familyMember, familyMembers, fontFaceCss, penPlans, FAMILY_WEIGHTS } from "../src/lib/webfont";
+import { buildFiles, cssString, familyMember, familyMembers, fontFaceCss, penPlans, FAMILY_WEIGHTS } from "../src/lib/webfont";
+import { buildFamilyZip } from "../src/lib/webfont-export";
+import type { ExportRequest } from "../src/types/export-worker";
 import { fontNames } from "../src/lib/font-info";
 import { counters, middleGaps, rasterize, stemAt } from "./lib/glyph-raster";
 
-const OUT = (process.argv[2] ?? "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode/webfont-check").replace(/\/$/, "") + "/";
+const OUT = (process.argv[2] ?? join(tmpdir(), "webfont-check")).replace(/\/$/, "") + "/";
 mkdirSync(OUT, { recursive: true });
 let checks = 0;
 const check = (ok: boolean, what: string) => { assert.ok(ok, what); checks++; };
@@ -223,6 +227,49 @@ condensed.info = { style: "Light Condensed" };
 const cNames = [700, 300].map((w) => fontNames(familyMember(condensed, w, false)));
 check(cNames[0].family === "Family Check Condensed" && cNames[0].legacyFamily === "Family Check Condensed" && cNames[0].legacyStyle === "Bold" && !cNames[0].typographic, "Condensed Bold is style-linked inside Family Check Condensed");
 check(cNames[1].family === "Family Check Condensed" && cNames[1].legacyFamily === "Family Check Condensed Light" && cNames[1].postScript === "FamilyCheckCondensed-Light", "Condensed Light is a typographic member");
+
+// ---- names in CSS stay inside their strings ---------------------------------------------------------
+/** The CSS with every quoted string and comment removed, i.e. what a parser would read as rules. */
+const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\\n]|\\[\s\S])*"/g, '""');
+for (const family of ["a*/@import url(x);/*", 'Quote"Name', "Back\\slash", "Line\nBreak", "Tab\tand\u0000nul", "</style><b>"]) {
+  const names = { ...fontNames(newDoc("x", "template")), family };
+  const css = fontFaceCss([{ names, base: "X-Regular", unicodeRange: "U+0020-007E" }], ["woff2", "otf"]);
+  const rules = bare(css);
+  check(!/[\n\r]/.test(cssString(family).slice(1, -1)) && !/\u0000/.test(cssString(family)), `${JSON.stringify(family)}: no raw newline or NUL in the string`);
+  check(!rules.includes("@import") && !rules.includes("*/") && (rules.match(/@font-face/g) ?? []).length === 1 && (rules.match(/[{}]/g) ?? []).length === 2, `${JSON.stringify(family)}: stays inside the font-family string`);
+  check(!css.slice(0, css.indexOf("*/")).includes(family), `${JSON.stringify(family)}: not in the comment`);
+  // the string reads back as the name (control characters as hex escapes)
+  const quoted = css.match(/font-family: ("(?:[^"\\\n]|\\[\s\S])*")/)![1];
+  const back = quoted.slice(1, -1).replace(/\\([0-9a-f]{1,6}) ?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\(.)/g, "$1");
+  check(back === family.replace(/\u0000/g, "\uFFFD"), `${JSON.stringify(family)}: reads back unchanged`);
+}
+
+// ---- a worker that fails mid-family doesn't hang the export -------------------------------------------
+{
+  let posted = 0, created = 0;
+  /** Answers like the export worker after a moment, except the second request, which fails the worker. */
+  class FlakyWorker extends EventTarget {
+    private stopped = false;
+    constructor() { super(); created++; }
+    postMessage(request: ExportRequest) {
+      const n = posted++;
+      setTimeout(() => {
+        if (this.stopped) return;
+        if (n === 1) this.dispatchEvent(new Event("error"));
+        else this.dispatchEvent(new MessageEvent("message", { data: { id: request.id, font: buildFiles(request.doc, request.formats) } }));
+      }, n === 1 ? 5 : 400);
+    }
+    terminate() { this.stopped = true; }
+  }
+  const flakyDoc = newDoc("Flaky", "template");
+  const started = performance.now();
+  const result = await Promise.race([
+    buildFamilyZip(flakyDoc, { weights: [300, 400, 700], italic: true, formats: ["woff2"], css: true }, undefined, undefined, () => new FlakyWorker() as unknown as Worker),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 60000)),
+  ]);
+  console.log(`flaky worker: ${result ? "finished" : "hung"} with ${created} worker(s) in ${Math.round(performance.now() - started)} ms`);
+  check(!!result && result.fonts.length === 6 && result.fonts.every((f) => f?.woff2?.length), `a worker failing mid-family: the export still finishes with all 6 styles (${created} worker(s), ${Math.round(performance.now() - started)} ms)`);
+}
 
 // ---- every weight keeps its counters open ------------------------------------------------------
 // Each counter (background enclosed by ink at 200 px to the em) is compared with the same counter in the

@@ -1,4 +1,4 @@
-import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { Modal } from "./ui/Modal";
 import { Icon } from "./ui/Icon";
@@ -27,14 +27,21 @@ export function WebFontDialog(props: { doc: FontDoc; open: boolean; onClose: () 
   const css = createMemo(() => fontFaceCss([{ names: names(), base: names().postScript, unicodeRange: unicodeRange(props.doc) }], ["woff2"]));
   const [font, setFont] = createSignal<BuiltFont | null>(null);
   const [failed, setFailed] = createSignal(false);
-  let alive = true;
-  onCleanup(() => (alive = false));
-  onMount(() => {
-    buildWebFont(props.doc).then(
-      (built) => alive && setFont(built),
-      () => alive && setFailed(true),
-    );
-  });
+  // every change to the font starts a new build (after a short pause); only the latest one is kept
+  let latest = 0, timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => { latest = -1; clearTimeout(timer); });
+  createEffect(on(() => props.doc, (doc, previous) => {
+    const build = ++latest;
+    setFont(null);
+    setFailed(false);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      buildWebFont(doc).then(
+        (built) => build === latest && setFont(built),
+        () => build === latest && setFailed(true),
+      );
+    }, previous ? 300 : 0);
+  }));
   const save = () => {
     const f = font();
     if (!f?.woff2) return;

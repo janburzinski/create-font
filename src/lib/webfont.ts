@@ -162,7 +162,9 @@ export function unicodeRange(doc: FontDoc): string {
   return ranges.join(", ");
 }
 
-const cssString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, " ")}"`;
+/** A quoted CSS string: quotes and backslashes escaped, control characters as hex escapes (NUL can't appear in CSS). */
+export const cssString = (s: string) =>
+  `"${s.replace(/[\\"]/g, (c) => "\\" + c).replace(/[\u0000-\u001f\u007f]/g, (c) => (c === "\u0000" ? "\uFFFD" : `\\${c.charCodeAt(0).toString(16)} `))}"`;
 
 /** One @font-face rule; `formats` are the files next to the CSS, best first. */
 export function fontFaceRule(names: FontNames, base: string, formats: FontFormat[], range?: string): string {
@@ -179,12 +181,11 @@ export function fontFaceRule(names: FontNames, base: string, formats: FontFormat
   ].join("\n");
 }
 
-/** A stylesheet for fonts sitting next to it, with how to use the family. */
+/** A stylesheet for fonts sitting next to it. Names only appear inside quoted strings, never in comments. */
 export function fontFaceCss(fonts: Pick<BuiltFont, "names" | "base" | "unicodeRange">[], formats: FontFormat[]): string {
-  const family = fonts[0]?.names.family ?? "Untitled";
   const order: FontFormat[] = (["woff2", "otf"] as const).filter((f) => formats.includes(f));
   const rules = fonts.map((f) => fontFaceRule(f.names, f.base, order, f.unicodeRange));
-  return `/* ${family}, made with create. Use it with: font-family: ${cssString(family)}, sans-serif; */\n\n${rules.join("\n\n")}\n`;
+  return `/* Made with create. Use the font-family name below in your CSS, followed by a fallback such as sans-serif. */\n\n${rules.join("\n\n")}\n`;
 }
 
 /** File names stay plain ASCII: the PostScript name, or the family's ASCII letters. */
