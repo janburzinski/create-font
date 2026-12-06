@@ -5,6 +5,7 @@ import { toast } from "../lib/toasts";
 import { Icon } from "../components/ui/Icon";
 
 const url = `${location.origin}/mcp`;
+const address = new URL(url);
 
 interface Client { id: string; label: string; steps: string; code?: string }
 
@@ -46,17 +47,19 @@ export function AgentsView() {
   const [client, setClient] = createSignal(CLIENTS[0]);
   let group!: HTMLDivElement;
   let box!: HTMLDivElement;
-  let inner!: HTMLDivElement;
   const buttons = new Map<string, HTMLButtonElement>();
-  // one highlight slides to the chosen app (across rows when the options wrap), and the box
-  // below eases to the height of its new steps
+  const panes = new Map<string, HTMLDivElement>();
+  // One highlight slides to the chosen app (across rows when the options wrap). Every app's steps
+  // stay on the page, layered, so switching swaps them in one frame and the box eases to the new
+  // height: never an empty or half-faded frame.
   const [pill, setPill] = createSignal({ x: 0, y: 0, w: 0, h: 0 });
   const [boxHeight, setBoxHeight] = createSignal<number>();
   const [glide, setGlide] = createSignal(false);
   const measure = () => {
     const b = buttons.get(client().id);
     if (b) setPill({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight });
-    setBoxHeight(inner.offsetHeight + box.offsetHeight - box.clientHeight);
+    const pane = panes.get(client().id);
+    if (pane) setBoxHeight(pane.offsetHeight + box.offsetHeight - box.clientHeight);
   };
   createEffect(on(client, () => queueMicrotask(measure), { defer: true }));
   onMount(() => {
@@ -65,7 +68,7 @@ export function AgentsView() {
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setGlide(true)); });
     const observer = new ResizeObserver(measure);
     observer.observe(group);
-    observer.observe(inner);
+    for (const pane of panes.values()) observer.observe(pane);
     onCleanup(() => { cancelAnimationFrame(frame); observer.disconnect(); });
   });
   return (
@@ -81,7 +84,11 @@ export function AgentsView() {
         <section class="agents-section" aria-labelledby="agents-connect">
           <h2 id="agents-connect">Connect an agent</h2>
           <div class="apps-url">
-            <input class="input mono" readOnly value={url} aria-label="MCP server address" onFocus={(e) => e.currentTarget.select()} />
+            <div class="agents-url mono" role="textbox" aria-readonly="true" aria-label="MCP server address" tabIndex={0}>
+              <span class="agents-url-scheme">{address.protocol}//</span>
+              <span class="agents-url-host">{address.host}</span>
+              <span class="agents-url-path">{address.pathname}</span>
+            </div>
             <button class="btn" onClick={() => copy(url, "the address")}><Icon name="copy" /> Copy</button>
           </div>
           <div ref={group} class="seg agents-clients" classList={{ glide: glide() }} role="group" aria-label="Your agent app">
@@ -92,11 +99,11 @@ export function AgentsView() {
               {(c) => <button ref={(b) => buttons.set(c.id, b)} aria-pressed={client().id === c.id} onClick={() => setClient(c)}>{c.label}</button>}
             </For>
           </div>
-          <div ref={box} class="panel agents-steps" classList={{ glide: glide() }} style={{ height: boxHeight() ? `${boxHeight()}px` : undefined }} aria-live="polite">
-            <div ref={inner} class="agents-steps-inner">
-              <Show when={client()} keyed>
+          <div ref={box} class="panel agents-steps" classList={{ glide: glide() }} style={{ height: boxHeight() ? `${boxHeight()}px` : undefined }}>
+            <div class="agents-stack">
+              <For each={CLIENTS}>
                 {(c) => (
-                  <div class="agents-swap" classList={{ glide: glide() }}>
+                  <div ref={(el) => panes.set(c.id, el)} class="agents-pane" data-active={client().id === c.id} inert={client().id !== c.id} aria-hidden={client().id !== c.id}>
                     <p>{c.steps}</p>
                     <Show when={c.code}>
                       {(code) => (
@@ -108,7 +115,7 @@ export function AgentsView() {
                     </Show>
                   </div>
                 )}
-              </Show>
+              </For>
             </div>
           </div>
         </section>
