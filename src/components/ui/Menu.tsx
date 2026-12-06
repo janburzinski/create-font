@@ -62,7 +62,8 @@ export function Menu(props: {
   });
 
   return (
-    <Portal>
+    // inside a modal dialog, only the dialog takes clicks: open there
+    <Portal mount={props.anchor.closest("dialog") ?? document.body}>
       <div
         ref={el}
         class="menu"

@@ -11,6 +11,7 @@ import { RulerSlider } from "../components/ui/RulerSlider";
 import { Icon } from "../components/ui/Icon";
 import { play } from "../lib/sound";
 import { KerningPanel } from "../components/KerningPanel";
+import { TextImageButton } from "../components/TextImage";
 
 const WebFontDialog = lazy(() => import("../components/WebFont").then(({ WebFontDialog }) => ({ default: WebFontDialog })));
 const FamilyDialog = lazy(() => import("../components/FamilyExport").then(({ FamilyDialog }) => ({ default: FamilyDialog })));
@@ -26,6 +27,7 @@ export function TestView(props: { doc: FontDoc }) {
   const [infoOpen, setInfoOpen] = createSignal(false);
   const [webOpen, setWebOpen] = createSignal(false);
   const [familyOpen, setFamilyOpen] = createSignal(false);
+  let tester!: HTMLTextAreaElement;
 
   return (
     <div class="test">
@@ -54,6 +56,17 @@ export function TestView(props: { doc: FontDoc }) {
           <div class="stack">
             <For each={PANGRAMS}>{(p) => <button class="btn btn-sm" onClick={() => setText(p)}>{p.split(" ")[0]}…</button>}</For>
           </div>
+          <TextImageButton
+            doc={props.doc}
+            class="btn btn-sm test-image"
+            text={text}
+            layout={() => ({ size: size(), leading: leading(), tracking: tracking(), maxWidth: tester.clientWidth - 4 })}
+            choices={() => [
+              { label: "Vector, for Figma and print", format: "svg", ink: "#111111" },
+              { label: "Transparent background", format: "png", ink: "#111111" },
+              { label: "On white", format: "png", ink: "#111111", background: "#ffffff" },
+            ]}
+          />
         </div>
         <textarea
           class="tester"
@@ -61,6 +74,7 @@ export function TestView(props: { doc: FontDoc }) {
           spellcheck={false}
           value={text()}
           ref={(el) => {
+            tester = el;
             const grow = () => {
               el.style.height = "auto";
               el.style.height = el.scrollHeight + 2 + "px";
