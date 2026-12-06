@@ -6,17 +6,18 @@ import { fontRoutes } from "./font-routes";
 import type { LiveLink } from "./live";
 import { handleMcp, type McpProps } from "./mcp";
 import { HttpError, json } from "./utils/http";
+import { allowed, limitByIp, tooManyRequests, type RateLimitEnv } from "./utils/rate-limit";
 
 export { LiveLink } from "./live";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, RateLimitEnv {
   LIVE: DurableObjectNamespace<LiveLink>;
   OAUTH_KV: KVNamespace;
 }
 
 type AppEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
-async function respond(request: Request, env: AuthEnv & Partial<AppEnv>, url: URL, ctx?: ExecutionContext): Promise<Response> {
+async function respond(request: Request, env: AuthEnv & RateLimitEnv & Partial<AppEnv>, url: URL, ctx?: ExecutionContext): Promise<Response> {
   try {
     const auth = getAuth(env, url.origin);
     if (url.pathname.startsWith("/api/auth/")) return await auth.handler(request);
@@ -24,6 +25,8 @@ async function respond(request: Request, env: AuthEnv & Partial<AppEnv>, url: UR
     // Check D1 every time so signing out elsewhere revokes font access immediately.
     const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
     if (!session) throw new HttpError(401, "Sign in to continue");
+    if (!(await allowed(request, env.RL_USER, session.user.id))) return tooManyRequests();
+    if (request.method !== "GET" && !(await allowed(request, env.RL_WRITE, session.user.id))) return tooManyRequests();
 
     // The editor's live link: agents connected over MCP work in this tab.
     if (url.pathname === "/api/live" && env.LIVE) {
@@ -121,6 +124,7 @@ const mcp = {
     if (from && from !== origin) return json({ error: "Origin not allowed" }, 403);
     const props = ctx.props;
     if (!props?.userId) return json({ error: "Missing grant" }, 401);
+    if (!(await allowed(request, env.RL_MCP, props.userId))) return tooManyRequests();
     const client = props.client ?? (await clientName(env, ctx.auth.clientId));
     const track = (event: string, properties: Record<string, unknown>) => capture(ctx, origin, props.userId, event, { client, ...properties });
     return handleMcp(request, props, env.LIVE.get(env.LIVE.idFromName(props.userId)), origin, track);
@@ -154,7 +158,10 @@ function providerFor(origin: string) {
 }
 
 export default {
-  fetch(request, env, ctx) {
-    return providerFor(new URL(request.url).origin).fetch(request, env, ctx);
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const limited = await limitByIp(request, url, env);
+    if (limited) return limited;
+    return providerFor(url.origin).fetch(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
