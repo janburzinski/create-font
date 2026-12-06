@@ -42,13 +42,15 @@ export async function allowed(request: Request, limiter: RateLimit | undefined, 
   }
 }
 
-const AUTH_POSTS = /^\/(api\/auth\/|oauth\/token$|authorize$)/;
+const AUTH_POSTS = /^\/(api\/auth\/|oauth\/token$)/;
 
 /** The checks that need no account: the IP's overall rate, then the stricter ones for auth and app registration. */
 export async function limitByIp(request: Request, url: URL, env: RateLimitEnv): Promise<Response | null> {
   const ip = request.headers.get("cf-connecting-ip") ?? "";
   if (!(await allowed(request, env.RL_IP, ip))) return tooManyRequests();
   if (url.pathname === "/oauth/register" && !(await allowed(request, env.RL_REGISTER, ip))) return tooManyRequests();
-  if (request.method === "POST" && AUTH_POSTS.test(url.pathname) && !(await allowed(request, env.RL_AUTH, ip))) return tooManyRequests();
+  // the consent page counts whether it's shown (GET) or answered (POST)
+  const auth = url.pathname === "/authorize" || (request.method === "POST" && AUTH_POSTS.test(url.pathname));
+  if (auth && !(await allowed(request, env.RL_AUTH, ip))) return tooManyRequests();
   return null;
 }
