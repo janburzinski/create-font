@@ -17,11 +17,19 @@ page.on("request", (r) => { if (/\/api\/(fonts|versions)/.test(r.url())) fontCal
 const out: string[] = [];
 const ok = (l: string, c: boolean, i: unknown = "") => { const line = (c ? "PASS " : "FAIL ") + l + (i === "" ? "" : " " + JSON.stringify(i)); out.push(line); console.log(line); };
 process.on("unhandledRejection", () => {});
+const settings = () => page.getByRole("button", { name: /^Account and settings/ });
+async function fromMenu(name: string | RegExp) {
+  await settings().click();
+  await page.getByRole("menu", { name: "Account and settings" }).getByRole("menuitem", { name }).click();
+}
 try {
 await page.goto(`${origin}/`);
 await page.waitForSelector(".stage .letter", { timeout: 20000 });
 ok("visitors land straight in the editor", page.url().endsWith("#/f/device/design"), page.url());
-ok("top bar: Sign in, no History", !!(await page.$(".chrome a[href='#/sign-in']")) && !(await page.$("[title='Versions of this font']")));
+await settings().click();
+const signInItem = await page.getByRole("menu", { name: "Account and settings" }).getByRole("menuitem", { name: /^(Sign in|Save to account)$/ }).count();
+await page.keyboard.press("Escape");
+ok("account menu: Sign in, no History", signInItem === 1 && !(await page.$("[title='Versions of this font']")));
 ok("dock is there", (await page.$$(".dock > a.section")).length === 4);
 // edit and keep it
 await page.fill(".name-input", "Guest Sans"); await page.keyboard.press("Enter");
@@ -48,12 +56,12 @@ for (const hash of ["#/", "#/f/someone-elses-font/glyphs"]) {
 }
 ok("no account requests at all while signed out", fontCalls.length === 0, fontCalls);
 // sign-in page and back
-await page.click(".chrome a[href='#/sign-in']"); await page.waitForSelector(".auth");
+await fromMenu(/^(Sign in|Save to account)$/); await page.waitForSelector(".auth");
 ok("sign-in page mentions the font moves along", /moves into the account you sign in to/.test(await page.textContent(".auth-alt") ?? ""));
 await page.click("text=Continue without an account"); await page.waitForSelector(".stage .letter");
 ok("continue without an account returns to the editor", page.url().includes("#/f/device/"));
 // sign in: the font moves into the account
-await page.click(".chrome a[href='#/sign-in']"); await page.waitForSelector(".auth");
+await fromMenu(/^(Sign in|Save to account)$/); await page.waitForSelector(".auth");
 await page.fill("input[name=email]", "jan@bejanic.de"); await page.fill("input[name=password]", "localtestpassword"); await page.click(".auth-submit");
 await page.waitForFunction(() => /#\/f\/(?!device)[a-z0-9]+\//.test(location.hash), null, { timeout: 15000 });
 await page.waitForSelector(".stage .letter", { timeout: 15000 });
@@ -72,7 +80,7 @@ const accountFont = (Array.isArray(listed) ? listed : listed.fonts).find((font: 
 // clean up the moved font, sign out → back to a fresh device font
 await page.evaluate(async (id) => fetch("/api/fonts/" + id, { method: "DELETE" }), newId);
 await page.click(".wordmark"); await page.waitForSelector(".card, .lib-hero", { timeout: 10000 });
-await page.getByRole("button", { name: "Sign out" }).click();
+await fromMenu("Sign out");
 await page.waitForSelector(".stage .letter", { timeout: 15000 });
 ok("signing out leads back to the editor with a fresh font", page.url().includes("#/f/device/") && (await page.inputValue(".name-input")) === "Untitled", await page.inputValue(".name-input"));
 // a damaged copy in this browser never breaks the editor
@@ -83,7 +91,7 @@ ok("a damaged browser copy opens a fresh font instead", (await page.inputValue("
 await page.goto(`${origin}/#/f/${accountFont.id}/glyphs`);
 await page.waitForFunction(() => location.hash.startsWith("#/f/device/"), null, { timeout: 10000 });
 ok("an account font's address leads to the device font while signed out", page.url().endsWith("#/f/device/glyphs"), page.url());
-await page.click(".chrome a[href='#/sign-in']"); await page.waitForSelector(".auth");
+await fromMenu(/^(Sign in|Save to account)$/); await page.waitForSelector(".auth");
 await page.fill("input[name=email]", "jan@bejanic.de"); await page.fill("input[name=password]", "localtestpassword"); await page.click(".auth-submit");
 await page.waitForFunction((id) => location.hash.startsWith(`#/f/${id}/`), accountFont.id, { timeout: 15000 });
 await page.waitForSelector(".glyphs", { timeout: 15000 });

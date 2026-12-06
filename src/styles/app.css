@@ -598,6 +598,9 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--panel-3); }
 .menu-item:disabled { color: var(--text-3); cursor: default; }
 .menu-item:disabled svg { color: var(--text-3); }
+.menu-sep { height: 1px; margin: 4px -4px; background: var(--line); }
+.menu-heading { padding: 6px 10px 4px; font-size: 12px; font-weight: 500; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.avatar { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-3); border: 1px solid var(--line-strong); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1; }
 .menu-check { margin-left: auto; padding-left: 16px; display: inline-flex; }
 .menu-check svg { color: var(--text); }
 .menu-hint { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--text-3); }
@@ -798,9 +801,7 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
 .auth-error { margin-bottom: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
 .auth-submit { height: 34px; justify-content: center; }
 .auth-form > .auth-submit { margin-top: 18px; }
-.account-email { align-self: center; font-size: 13px; color: var(--text-3); margin-right: 6px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .auth .input { font-size: 16px; height: 40px; } .auth-submit { height: 40px; } }
-@media (max-width: 560px) { .account-email { display: none; } }
 @media (max-width: 900px) {
   .chrome-end .tab-label, .chrome-end .out-label { display: none; }
   /* with the label gone, a square like the other icon buttons */
@@ -813,7 +814,6 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
   .app.has-dock .chrome { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
   .app.has-dock .chrome-end { display: contents; }
   .app.has-dock .chrome-tools { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 6px; }
-  .app.has-dock .chrome-agents { margin-left: auto; }
   /* the undo icon, not its invisible box, lines up with the wordmark above */
   .app.has-dock .save-state:empty ~ .chrome-lead { margin-left: -7px; }
   .app.has-dock .name-field { max-width: 100%; }
