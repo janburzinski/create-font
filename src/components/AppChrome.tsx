@@ -53,7 +53,7 @@ function AppMenu(props: { account: AccountState; onSignOut: () => void }) {
         aria-expanded={open()}
         onClick={() => setOpen(!open())}
       >
-        <Show when={props.account === "signed-in" && initial()} fallback={<Icon name="user" />}>
+        <Show when={props.account === "signed-in" && initial()} fallback={<Icon name="user" size={22} />}>
           <span class="avatar" aria-hidden="true">{initial()}</span>
         </Show>
       </button>

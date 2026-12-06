@@ -68,7 +68,7 @@ export function Menu(props: {
         class="menu"
         role="menu"
         aria-label={props.label}
-        style={{ top: `${r.bottom + 6}px`, right: `${Math.max(8, window.innerWidth - r.right)}px` }}
+        style={{ top: `${r.bottom + 6}px`, right: `${Math.max(8, window.innerWidth - r.right)}px`, "max-height": `calc(100dvh - ${r.bottom + 14}px)` }}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), move(1));
