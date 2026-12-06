@@ -101,19 +101,49 @@ export function makeKernGpos(
     matrix[leftIndex.get(l)! * class2Count + rightIndex.get(r)!] = Math.max(-32768, Math.min(32767, Math.round(value)));
   }
 
-  // PairPosFormat2 subtable: header, class records, then coverage and the two class definitions
-  const cov = coverage([...class1.keys()].sort((a, b) => a - b));
-  const def1 = classDef(class1), def2 = classDef(class2);
-  const header = 16, records = matrix.length * 2;
-  const covOffset = header + records, def1Offset = covOffset + cov.length, def2Offset = def1Offset + def1.length;
-  // only the offsets are 16-bit; the last class definition may run past them
-  if (def2Offset > 0xffff) return null;
-  const sub = new Writer().u16(2).u16(covOffset).u16(0x0004).u16(0).u16(def1Offset).u16(def2Offset).u16(class1Count).u16(class2Count);
-  for (const v of matrix) sub.i16(v);
-  sub.append(cov).append(def1).append(def2);
+  // PairPosFormat2 subtables: header, class records, then coverage and the two class definitions.
+  // Offsets inside a subtable are 16-bit, so a big matrix is split by rows into several subtables.
+  const def2 = classDef(class2);
+  const subtable = (rows: number[]) => {
+    const local = new Map<number, number>(rows.map((row, i) => [row, i + 1]));
+    const c1 = new Map<number, number>();
+    for (const [gid, row] of class1) { const n = local.get(row); if (n) c1.set(gid, n); }
+    const cov = coverage([...c1.keys()].sort((x, y) => x - y));
+    const def1 = classDef(c1);
+    const records = (rows.length + 1) * class2Count * 2;
+    const covOffset = 16 + records, def1Offset = covOffset + cov.length, def2Offset = def1Offset + def1.length;
+    if (def2Offset > 0xffff) return null;
+    const sub = new Writer().u16(2).u16(covOffset).u16(0x0004).u16(0).u16(def1Offset).u16(def2Offset).u16(rows.length + 1).u16(class2Count);
+    for (let k = 0; k < class2Count; k++) sub.i16(0);
+    for (const row of rows) for (let k = 0; k < class2Count; k++) sub.i16(matrix[row * class2Count + k]);
+    return sub.append(cov).append(def1).append(def2).done();
+  };
+  const allRows = Array.from({ length: class1Count - 1 }, (_, i) => i + 1);
+  const whole = subtable(allRows);
+  let lookup: Writer;
+  if (whole) {
+    lookup = new Writer().u16(2).u16(0).u16(1).u16(8).append(whole);
+  } else {
+    // ExtensionPos (type 9): each piece is reached through a 32-bit offset
+    const perChunk = Math.max(1, Math.floor(30000 / (class2Count * 2)));
+    const pieces: Uint8Array[] = [];
+    for (let i = 0; i < allRows.length; i += perChunk) {
+      const piece = subtable(allRows.slice(i, i + perChunk));
+      if (!piece) return null;
+      pieces.push(piece);
+    }
+    const n = pieces.length;
+    lookup = new Writer().u16(9).u16(0).u16(n);
+    for (let i = 0; i < n; i++) lookup.u16(6 + 2 * n + 8 * i);
+    let at = 6 + 2 * n + 8 * n;
+    for (let i = 0; i < n; i++) {
+      lookup.u16(1).u16(2).u32(at - (6 + 2 * n + 8 * i));
+      at += pieces[i].length;
+    }
+    for (const piece of pieces) lookup.append(piece);
+  }
 
   // one lookup (pair adjustment), one feature ("kern"), offered to the default and Latin scripts
-  const lookup = new Writer().u16(2).u16(0).u16(1).u16(8).append(sub);
   const lookupList = new Writer().u16(1).u16(4).append(lookup);
   const feature = new Writer().u16(0).u16(1).u16(0);
   const featureList = new Writer().u16(1).tag("kern").u16(8).append(feature);
@@ -127,6 +157,50 @@ export function makeKernGpos(
   gpos.u16(scriptOffset).u16(featureOffset).u16(lookupOffset).append(scriptList).append(featureList).append(lookupList);
   return gpos.done();
 }
+
+/**
+ * Reads the kerning between two glyphs back from a GPOS table written above (class pairs, plain or
+ * behind extension lookups): what the tests compare against, since opentype.js skips extensions.
+ */
+/** The GPOS table of a font file, if it has one. */
+export function gposOf(font: ArrayBuffer): Uint8Array | null {
+  const v = new DataView(font);
+  for (let i = 0; i < v.getUint16(4); i++) {
+    const at = 12 + i * 16;
+    if (String.fromCharCode(...new Uint8Array(font, at, 4)) === "GPOS") return new Uint8Array(font, v.getUint32(at + 8), v.getUint32(at + 12));
+  }
+  return null;
+}
+
+export function readKern(gpos: Uint8Array, left: number, right: number): number {
+  const v = new DataView(gpos.buffer, gpos.byteOffset, gpos.byteLength);
+  const u16 = (at: number) => v.getUint16(at);
+  const lookupList = u16(8);
+  const lookup = lookupList + u16(lookupList + 2);
+  const type = u16(lookup);
+  const count = u16(lookup + 4);
+  const classOf = (def: number, gid: number) => {
+    if (u16(def) === 2) {
+      for (let i = 0, n = u16(def + 2); i < n; i++) {
+        const at = def + 4 + i * 6;
+        if (gid >= u16(at) && gid <= u16(at + 2)) return u16(at + 4);
+      }
+    }
+    return 0;
+  };
+  for (let s = 0; s < count; s++) {
+    let sub = lookup + u16(lookup + 6 + s * 2);
+    if (type === 9) sub = sub + v.getUint32(sub + 4);
+    const cov = sub + u16(sub + 2);
+    let covered = false;
+    for (let i = 0, n = u16(cov + 2); i < n; i++) if (u16(cov + 4 + i * 2) === left) { covered = true; break; }
+    if (!covered) continue;
+    const c1 = classOf(sub + u16(sub + 8), left), c2 = classOf(sub + u16(sub + 10), right);
+    return v.getInt16(sub + 16 + (c1 * u16(sub + 14) + c2) * 2);
+  }
+  return 0;
+}
+
 
 function checksum(data: Uint8Array) {
   let sum = 0;

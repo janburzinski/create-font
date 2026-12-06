@@ -9,6 +9,7 @@ import { parse } from "opentype.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FileAuthProvider } from "./mcp-auth";
+import { gposOf, readKern } from "../src/lib/gpos";
 
 const [origin = "http://localhost:5199", dir = "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode", harnessPort = "5300"] = process.argv.slice(2);
 const harness = (path: string, script?: string) => fetch(`http://localhost:${harnessPort}${path}`, script ? { method: "POST", body: script } : undefined);
@@ -134,10 +135,13 @@ try {
     const r = await call("export_font");
     const file = r.parts.find((p) => p.type === "resource");
     assert.equal(file?.resource?.mimeType, "font/otf");
-    const font = parse(Buffer.from(file!.resource!.blob!, "base64").buffer as ArrayBuffer);
+    const bytes = Buffer.from(file!.resource!.blob!, "base64");
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const font = parse(buffer);
+    const gpos = gposOf(buffer)!;
     const k = (await call("get_kerning", { pairs: ["AV", "To"] })).json.pairs;
-    assert.equal(font.getKerningValue(font.charToGlyph("A"), font.charToGlyph("V")), k[0].total);
-    assert.equal(font.getKerningValue(font.charToGlyph("T"), font.charToGlyph("o")), k[1].total);
+    assert.equal(readKern(gpos, font.charToGlyph("A").index, font.charToGlyph("V").index), k[0].total);
+    assert.equal(readKern(gpos, font.charToGlyph("T").index, font.charToGlyph("o").index), k[1].total);
     assert.ok(font.charToGlyph("ł").index > 0);
   });
 

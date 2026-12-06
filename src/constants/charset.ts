@@ -2,10 +2,14 @@ export const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 export const LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
 export const DIGITS = "0123456789".split("");
 export const PUNCT = ".,:;!?'\"-–—…()[]{}/\\|&#%+=*_<>@$€‘’‚“”„«»‹›¡¿·•~^`".split("");
-export const SYMBOLS = "£¥¢°×÷±©®".split("");
-/** Accented and extra Latin letters: enough for German, French, Spanish, Portuguese, Italian, Danish, Norwegian, Swedish, Finnish, Polish, Czech, Slovak, Hungarian, Romanian, Croatian and Turkish. */
-export const ACCENTED_LOWER = "äöüßàáâãåæçèéêëìíîïñòóôõøœùúûýÿāăąćčďđēėęěğıīįľłńňőřśşšșťțūůűźżž".split("");
-export const ACCENTED_UPPER = "ÄÖÜÀÁÂÃÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕØŒÙÚÛÝŸĀĂĄĆČĎĐĒĖĘĚĞİĪĮĽŁŃŇŐŘŚŞŠȘŤȚŪŮŰŹŻŽ".split("");
+export const SYMBOLS = "£¥¢°×÷±©®§¶™†‡‰−ªº¹²³¼½¾µ¬¦ƒ´¨¯¸ˆ˜".split("");
+/**
+ * Accented and extra Latin letters: enough for German, French, Spanish, Portuguese, Italian, Danish,
+ * Norwegian, Swedish, Finnish, Icelandic, Polish, Czech, Slovak, Hungarian, Romanian, Croatian,
+ * Turkish, Latvian and Lithuanian.
+ */
+export const ACCENTED_LOWER = "äöüßàáâãåæçèéêëìíîïñòóôõøœùúûýÿāăąćčďđēėęěğıīįľłńňőřśşšșťțūůűźżžðþģķļņų".split("");
+export const ACCENTED_UPPER = "ÄÖÜÀÁÂÃÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕØŒÙÚÛÝŸĀĂĄĆČĎĐĒĖĘĚĞİĪĮĽŁŃŇŐŘŚŞŠȘŤȚŪŮŰŹŻŽÐÞĢĶĻŅŲ".split("");
 
 export const CHARSET_GROUPS = [
   { id: "upper", label: "Uppercase", chars: UPPER },

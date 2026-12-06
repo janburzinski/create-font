@@ -16,8 +16,10 @@ import { Icon } from "../components/ui/Icon";
 type GroupId = (typeof CHARSET_GROUPS)[number]["id"];
 
 /** What there is to write by hand: accented letters are built from their base letters, so they're left out. */
+/** Not written by hand: superscripts, fractions, ™ and the like, and accents on their own (drawn in Glyphs if needed). */
+const NOT_WRITTEN = new Set("´¨¯¸ˆ˜¦¬");
 const WRITE_GROUPS = CHARSET_GROUPS
-  .map((g) => ({ id: g.id as GroupId, label: g.id === "accents" ? "Extra" : g.label, chars: (g.chars as readonly string[]).filter((c) => !TEMPLATES[c]?.ref) }))
+  .map((g) => ({ id: g.id as GroupId, label: g.id === "accents" ? "Extra" : g.label, chars: (g.chars as readonly string[]).filter((c) => !TEMPLATES[c]?.ref && !TEMPLATES[c]?.small && !NOT_WRITTEN.has(c)) }))
   .filter((g) => g.chars.length > 0);
 /** Every character to write, in one walk from A to the last symbol. */
 const SEQUENCE = WRITE_GROUPS.flatMap((g) => g.chars);

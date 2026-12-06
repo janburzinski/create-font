@@ -786,3 +786,8 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
   .dock .section-label { display: none; }
   .dock .section { padding: 0 12px; }
 }
+
+.add-tile { padding: 0; display: grid; grid-template-rows: 1fr; place-items: stretch; border-style: dashed; }
+.add-input { width: 100%; height: 100%; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 20px; text-align: center; outline: none; border-radius: inherit; }
+.add-input::placeholder { color: var(--text-3); }
+.add-tile:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

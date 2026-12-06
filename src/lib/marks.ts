@@ -5,7 +5,7 @@ import { appendArc } from "./template";
 /** Accents and the other small marks that composite letters add to their base letter. */
 export type Mark =
   | "dieresis" | "acute" | "grave" | "circumflex" | "caron" | "tilde" | "ring" | "macron" | "breve"
-  | "dot" | "doubleacute" | "cedilla" | "commabelow" | "ogonek" | "caronright" | "slash" | "stroke" | "bar";
+  | "dot" | "doubleacute" | "cedilla" | "commabelow" | "commaabove" | "ogonek" | "caronright" | "slash" | "stroke" | "bar";
 
 type Box = { minX: number; maxX: number; minY: number; maxY: number };
 
@@ -103,6 +103,9 @@ function drawMark(mark: Mark, base: GlyphPath[], doc: FontDoc, upper: boolean): 
         ],
       }];
     }
+    case "commaabove":
+      // Latvian ģ: a turned comma, its dot below and the tail rising to the right
+      return [ellipse(id(0), cx, y + h * 0.5, h * 1.1, h * 1.1, "fill"), line(id(1), [cx - h * 0.2, y + h * 0.5], [cx + h * 0.6 + 20, y + tall - h])];
     case "commabelow":
       return [line(id(), [cx + h * 0.4, -60 - h * 0.6], [cx - h * 0.6, -200])];
     case "ogonek": {

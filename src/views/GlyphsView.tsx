@@ -1,13 +1,16 @@
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { FontDoc, NodeRef, Vec } from "../types/font";
 import type { EditorTool } from "../types/ui";
-import { CHARSET_GROUPS } from "../constants/charset";
+import { CHARSET, CHARSET_GROUPS } from "../constants/charset";
+import { customGlyph, templateGlyph } from "../lib/doc";
+import { TEMPLATES } from "../lib/template";
+import { toast } from "../lib/toasts";
 import { compileGlyph, contoursToD, layoutText } from "../lib/compile";
 import { pairKern } from "../lib/kerning";
 import { contourToPath } from "../lib/fit";
 import { inversePoint } from "../lib/geometry";
 import { hasTemplate } from "../lib/template";
-import { clearGlyph, commit, editPaths, fitGlyphs, mutate, resetGlyph } from "../lib/store";
+import { clearGlyph, commit, editPaths, fitGlyphs, mutate, resetGlyph, setGlyph } from "../lib/store";
 import { selectedChar, setSelectedChar, setTool, tool } from "../lib/ui-state";
 import { fmtNum } from "../lib/format";
 import { GlyphEditor } from "../components/GlyphEditor";
@@ -23,6 +26,24 @@ export function GlyphsView(props: { doc: FontDoc }) {
   const char = () => selectedChar();
   const glyph = () => props.doc.glyphs[char()];
   const compiled = createMemo(() => compileGlyph(props.doc, char()));
+  // characters beyond the built-in set: added here, by an agent, or kept from an older version
+  const others = createMemo(() => {
+    const known = new Set(CHARSET);
+    return Object.keys(props.doc.glyphs).filter((c) => !known.has(c) && c !== " ").sort((a, b) => a.codePointAt(0)! - b.codePointAt(0)!);
+  });
+  /** Adds any character: typed, pasted, or as its code point (U+2192). */
+  const addChar = (raw: string) => {
+    const text = raw.trim();
+    const code = /^(?:u\+|0x)?([0-9a-f]{4,6})$/i.exec(text);
+    const c = code ? String.fromCodePoint(parseInt(code[1], 16)) : Array.from(text.normalize("NFC"))[0];
+    if (!c || /^[\p{C}\p{Z}]$/u.test(c)) {
+      toast("Type or paste one character, or its code like U+2192", "error");
+      return false;
+    }
+    if (!props.doc.glyphs[c]) setGlyph(c, TEMPLATES[c] ? templateGlyph() : customGlyph([], "edit"));
+    setSelectedChar(c);
+    return true;
+  };
 
   onMount(() => {
     const kd = (e: KeyboardEvent) => {
@@ -118,6 +139,23 @@ export function GlyphsView(props: { doc: FontDoc }) {
             </section>
           )}
         </For>
+        <section style={{ display: "grid", gap: "8px" }}>
+          <div class="label">Other</div>
+          <div class="tile-grid">
+            <For each={others()}>
+              {(c) => (
+                <button class="tile" aria-current={char() === c} aria-label={`Glyph ${c}`} onClick={() => setSelectedChar(c)}>
+                  <GlyphSvg doc={props.doc} char={c} lazy />
+                  <span class="ch">{c}</span>
+                </button>
+              )}
+            </For>
+            <form class="tile add-tile" onSubmit={(e) => { e.preventDefault(); const input = e.currentTarget.elements.namedItem("char") as HTMLInputElement; if (addChar(input.value)) input.value = ""; }}>
+              <input name="char" class="add-input" aria-label="Add a character: type it, paste it, or enter its code like U+2192" placeholder="+" maxLength={8} autocomplete="off" spellcheck={false} />
+            </form>
+          </div>
+          <p class="help">Add any character: type or paste it, or its code like U+2192, then press Enter.</p>
+        </section>
       </nav>
 
       <div class="editor-wrap">

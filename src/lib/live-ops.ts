@@ -408,6 +408,7 @@ function check(d: FontDoc) {
     English: az + AZ, German: az + AZ + "äöüßÄÖÜ", French: az + AZ + "àâçéèêëîïôùûüÿœæÀÂÇÉÈÊËÎÏÔÙÛÜŸŒÆ«»", Spanish: az + AZ + "áéíñóúüÁÉÍÑÓÚÜ¿¡",
     Portuguese: az + AZ + "áâãàçéêíóôõúÁÂÃÀÇÉÊÍÓÔÕÚ", Italian: az + AZ + "àèéìíîòóùúÀÈÉÌÍÎÒÓÙÚ", Polish: az + AZ + "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ",
     Czech: az + AZ + "áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ", Turkish: az + AZ + "çğıöşüÇĞİÖŞÜ", Nordic: az + AZ + "åæøäöÅÆØÄÖ",
+    Icelandic: az + AZ + "áðéíóúýþæöÁÐÉÍÓÚÝÞÆÖ", Latvian: az + AZ + "āčēģīķļņšūžĀČĒĢĪĶĻŅŠŪŽ", Lithuanian: az + AZ + "ąčęėįšųūžĄČĘĖĮŠŲŪŽ",
   };
   const coverage = Object.entries(languages).map(([name, set]) => {
     const lacking = [...new Set(Array.from(set))].filter((c) => !inked(c));

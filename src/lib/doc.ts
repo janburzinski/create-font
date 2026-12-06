@@ -22,7 +22,7 @@ export function newDoc(name: string, start: "template" | "blank"): FontDoc {
   // accented letters follow their base letters, even in a font written by hand
   if (start === "blank") for (const ch of CHARSET) if (TEMPLATES[ch]?.ref) glyphs[ch] = templateGlyph();
   return {
-    v: 2,
+    v: 3,
     name,
     metrics: { ...DEFAULT_METRICS },
     params: { ...DEFAULT_PARAMS },
@@ -36,11 +36,11 @@ export function normalizeDoc(raw: unknown): FontDoc {
   const d = (raw ?? {}) as Partial<FontDoc> & { v?: number };
   const glyphs = d.glyphs ?? {};
   return {
-    v: 2,
+    v: 3,
     name: typeof d.name === "string" && d.name ? d.name : "Untitled",
     metrics: { ...DEFAULT_METRICS, ...(d.metrics ?? {}) },
     params: { ...DEFAULT_PARAMS, ...(d.params ?? {}) },
-    glyphs: (d.v ?? 1) < 2 ? withVersion2Characters(glyphs) : glyphs,
+    glyphs: (d.v ?? 1) < 2 ? withNewCharacters(withNewCharacters(glyphs, ADDED_IN_V2), ADDED_IN_V3) : (d.v ?? 1) < 3 ? withNewCharacters(glyphs, ADDED_IN_V3) : glyphs,
     sample: typeof d.sample === "string" ? d.sample : "Handgloves",
     ...(validKerning(d.kerning) ? { kerning: d.kerning } : {}),
     ...(cleanInfo(d.info) ? { info: cleanInfo(d.info)! } : {}),
@@ -66,23 +66,25 @@ function validKerning(value: unknown): value is Record<string, number> {
   return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "number" && Number.isFinite(v));
 }
 
+/** Characters that arrived with document version 3 (symbols, Icelandic, Latvian and Lithuanian letters). */
+const ADDED_IN_V3 = new Set("§¶™†‡‰−ªº¹²³¼½¾µ¬¦ƒ´¨¯¸ˆ˜ðþÐÞģķļņųĢĶĻŅŲ");
 /** Characters that arrived with document version 2 (accents, punctuation, symbols). */
-const ADDED_IN_V2 = new Set(CHARSET.filter((ch) => !"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?'\"-–()[]/\\&#%+=*_<>@$€ÄÖÜäöüß".includes(ch)));
+const ADDED_IN_V2 = new Set(CHARSET.filter((ch) => !ADDED_IN_V3.has(ch) && !"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?'\"-–()[]/\\&#%+=*_<>@$€ÄÖÜäöüß".includes(ch)));
 
 /**
- * Fonts from version 1 get the new characters once: accented letters in every font (they follow
+ * Older fonts get the characters added since, once: accented letters in every font (they follow
  * their base letters), new punctuation and symbols only where the font is built from the template.
- * Anything removed afterwards stays removed, because the document is then version 2.
+ * Anything removed afterwards stays removed, because the document then has the new version.
  */
-function withVersion2Characters(glyphs: Record<string, Glyph>): Record<string, Glyph> {
+function withNewCharacters(glyphs: Record<string, Glyph>, added: Set<string>): Record<string, Glyph> {
   const own = Object.entries(glyphs).filter(([ch]) => TEMPLATES[ch] && !TEMPLATES[ch].ref);
   const fromTemplate = own.length > 0 && own.filter(([, g]) => g.mode === "template").length * 2 > own.length;
-  const added: Record<string, Glyph> = {};
-  for (const ch of ADDED_IN_V2) {
+  const extra: Record<string, Glyph> = {};
+  for (const ch of added) {
     if (glyphs[ch] || !TEMPLATES[ch]) continue;
-    if (TEMPLATES[ch].ref || fromTemplate) added[ch] = templateGlyph();
+    if (TEMPLATES[ch].ref || fromTemplate) extra[ch] = templateGlyph();
   }
-  return Object.keys(added).length ? { ...glyphs, ...added } : glyphs;
+  return Object.keys(extra).length ? { ...glyphs, ...extra } : glyphs;
 }
 
 export function glyphCount(d: FontDoc) {
