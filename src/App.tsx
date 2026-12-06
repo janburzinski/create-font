@@ -23,6 +23,7 @@ const WriteView = lazy(() => import("./views/WriteView").then(({ WriteView }) =>
 const TestView = lazy(() => import("./views/TestView").then(({ TestView }) => ({ default: TestView })));
 const Preview = lazy(() => import("./components/Preview").then(({ Preview }) => ({ default: Preview })));
 const AgentsView = lazy(() => import("./views/AgentsView").then(({ AgentsView }) => ({ default: AgentsView })));
+const SoundLab = lazy(() => import("./views/SoundLab").then(({ SoundLab }) => ({ default: SoundLab })));
 const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(({ HistoryPanel }) => ({ default: HistoryPanel })));
 
 const fontViews = { design: DesignView, glyphs: GlyphsView, write: WriteView, test: TestView };
@@ -67,8 +68,8 @@ export function App() {
   /** Signed out: the editor still works, on one font kept in this browser. */
   const guest = createMemo(() => !session().isPending && !user());
   const signingIn = () => guest() && route().name === "sign-in";
-  /** The Agents page: open to everyone, and nothing opens behind it. */
-  const onAgents = () => route().name === "agents";
+  /** The Agents page and the Sound lab: open to everyone, and nothing opens behind them. */
+  const onAgents = () => route().name === "agents" || route().name === "sounds";
   const targetFont = createMemo(() => readyAccount() ? routeFontId() : guest() && !signingIn() && !onAgents() ? DEVICE_FONT_ID : undefined);
   const workspace = createMemo(() => readyAccount() ?? (guest() && !signingIn() ? DEVICE_FONT_ID : null));
   const [editor] = createResource<Awaited<ReturnType<typeof loadEditor>>, boolean>(
@@ -253,7 +254,7 @@ export function App() {
         <Show when={!onAgents()} fallback={
           <main class="main">
             <ErrorBoundary fallback={<UnavailableView />}>
-              <Suspense fallback={<LoadingView />}><AgentsView /></Suspense>
+              <Suspense fallback={<LoadingView />}>{route().name === "sounds" ? <SoundLab /> : <AgentsView />}</Suspense>
             </ErrorBoundary>
           </main>
         }>
