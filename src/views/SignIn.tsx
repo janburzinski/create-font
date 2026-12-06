@@ -1,6 +1,6 @@
 import { createSignal, Show, type JSX } from "solid-js";
 import { authClient } from "../lib/auth";
-import { hasDeviceFont } from "../lib/device-font";
+import { deviceFontName, hasDeviceFont } from "../lib/device-font";
 import { track } from "../lib/analytics";
 
 type Mode = "in" | "up";
@@ -114,7 +114,7 @@ export function SignIn() {
         <p class="auth-alt">
           <a href="#/f/device/design">Continue without an account</a>
           <Show when={hasDeviceFont()}>
-            <span class="faint"> · the font you made here moves into your account when you sign in</span>
+            <span class="faint"> · “{deviceFontName() ?? "Untitled"}” moves into the account you sign in to</span>
           </Show>
         </p>
       </div>

@@ -1,7 +1,8 @@
 import { Show, createSignal, type JSX } from "solid-js";
 import { Menu } from "./ui/Menu";
 import { setThemePref, themePref, type ThemePref } from "../lib/theme";
-import { userEmail } from "../lib/auth";
+import { accountId, userEmail } from "../lib/auth";
+import { deviceFontExists } from "../lib/device-font";
 import { toggleSound, soundOn } from "../lib/sound";
 import { Icon } from "./ui/Icon";
 import { agentActive } from "../lib/live-link";
@@ -67,7 +68,7 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
   return (
     <header class="chrome">
       <div class="chrome-start">
-        <a class="wordmark" href="#/" aria-label="create, all fonts">create</a>
+        <a class="wordmark" href="#/" aria-label={accountId() ? "create, all fonts" : "create, your font"}>create</a>
         {props.name}
       </div>
       <div class="chrome-end">
@@ -84,9 +85,12 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
 /** For people working without an account: their font stays in this browser until they sign in. */
 export function SignInButton() {
   return (
-    <a class="btn btn-sm" href="#/sign-in" title="Keep your fonts in an account, on every device">
-      Sign in
-    </a>
+    <>
+      <a class="btn btn-ghost btn-sm" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
+      <a class="btn btn-sm" href="#/sign-in" title={deviceFontExists() ? "Move the font from this browser into your account, with version history" : "Keep your fonts in an account, on every device"}>
+        {deviceFontExists() ? "Save to account" : "Sign in"}
+      </a>
+    </>
   );
 }
 

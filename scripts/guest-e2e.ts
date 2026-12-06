@@ -49,7 +49,7 @@ for (const hash of ["#/", "#/f/someone-elses-font/glyphs"]) {
 ok("no account requests at all while signed out", fontCalls.length === 0, fontCalls);
 // sign-in page and back
 await page.click(".chrome a[href='#/sign-in']"); await page.waitForSelector(".auth");
-ok("sign-in page mentions the font moves along", /moves into your account/.test(await page.textContent(".auth-alt") ?? ""));
+ok("sign-in page mentions the font moves along", /moves into the account you sign in to/.test(await page.textContent(".auth-alt") ?? ""));
 await page.click("text=Continue without an account"); await page.waitForSelector(".stage .letter");
 ok("continue without an account returns to the editor", page.url().includes("#/f/device/"));
 // sign in: the font moves into the account

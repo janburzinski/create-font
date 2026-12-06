@@ -4,6 +4,7 @@ import { hrefFor } from "../lib/router";
 import { canRedo, canUndo, doc, isDeviceFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
+import { deviceFontExists } from "../lib/device-font";
 import { toast } from "../lib/toasts";
 import { Icon } from "./ui/Icon";
 import { play } from "../lib/sound";
@@ -12,6 +13,7 @@ const SAVE_PROBLEM: Record<string, string> = {
   offline: "Offline · changes stay on this device",
   error: "Couldn't save · retrying",
 };
+const saveProblem = () => (isDeviceFont() && saveState() === "error" ? "Not saved in this browser" : SAVE_PROBLEM[saveState()]);
 
 const VIEWS: { value: View; label: string; icon: string; title: string }[] = [
   { value: "design", label: "Design", icon: "sliders", title: "Shape the whole font with parameters" },
@@ -41,6 +43,7 @@ export function FontName() {
         <input
           class="name-input"
           aria-label="Font name"
+          title="Rename"
           size={1}
           spellcheck={false}
           maxLength={80}
@@ -70,9 +73,9 @@ export function FontActions() {
   return (
     <>
       <span class="save-state" role="status" aria-live="polite">
-        <Show when={SAVE_PROBLEM[saveState()]}>
+        <Show when={saveProblem()}>
           <span class="dot" />
-          {SAVE_PROBLEM[saveState()]}
+          {saveProblem()}
         </Show>
         <Show when={saveState() === "conflict"}>
           <span class="dot" />
@@ -81,6 +84,9 @@ export function FontActions() {
           <button class="btn btn-sm" onClick={() => void resolveConflict(true)} title="Save this device's version; the other one stays in History">Keep mine</button>
         </Show>
       </span>
+      <Show when={isDeviceFont() && deviceFontExists() && !saveProblem()}>
+        <span class="local-chip" title="Only on this device. Sign in to keep it in your account, on every device, with version history.">Saved in this browser</span>
+      </Show>
       <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
         <Icon name="undo" />
       </button>
@@ -88,7 +94,12 @@ export function FontActions() {
         <Icon name="redo" />
       </button>
       {/* versions live in an account, so the device font has none */}
-      <Show when={!isDeviceFont()}>
+      <Show when={!isDeviceFont()} fallback={
+        <button class="btn btn-sm" aria-disabled="true" title="Versions live in an account" onClick={() => toast("Versions live in an account. Sign in to keep this font there, with its history.", "info", { label: "Sign in", run: () => { location.hash = "#/sign-in"; } })}>
+          <Icon name="history" />
+          History
+        </button>
+      }>
         <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} title="Versions of this font">
           <Icon name="history" />
           History

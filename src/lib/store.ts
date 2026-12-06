@@ -6,13 +6,13 @@ import { api, ApiError } from "./api";
 import { CHARSET } from "../constants/charset";
 import { materialize } from "./compile";
 import { customGlyph, newDoc, normalizeDoc, payloadOf, rememberFontMetadata, templateGlyph } from "./doc";
-import { DEVICE_FONT_ID, DEVICE_OWNER, forgetDeviceFont, hasDeviceFont, readDeviceFont, writeDeviceFont } from "./device-font";
+import { DEVICE_FONT_ID, DEVICE_OWNER, forgetDeviceFont, hasDeviceFont, onDeviceFontChange, readDeviceFont, writeDeviceFont } from "./device-font";
 import { payloadInBackground, prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
 import { forgetDraft, readDraft, writeDraft } from "./drafts";
-import { accountId } from "./auth";
+import { accountId, authClient } from "./auth";
 import { toast } from "./toasts";
 
 // ---- document & history -------------------------------------------------------
@@ -222,10 +222,13 @@ const isOpen = (font: OpenFont) => opened() === font && font.accountId === owner
 export const isDeviceFont = () => opened()?.accountId === DEVICE_OWNER;
 const hasDraft = () => saveState() !== "saved" && saveState() !== "idle";
 
+/** Open browser fonts whose copy another tab already moved into an account: they stop writing it. */
+const movedAway = new WeakSet<OpenFont>();
+
 function persistDraft(font: OpenFont) {
   const current = doc();
   if (!current || opened() !== font) return;
-  if (onDevice(font)) writeDeviceFont(current);
+  if (onDevice(font)) { if (!movedAway.has(font)) writeDeviceFont(current); }
   else writeDraft(font.accountId, font.id, current, font.baseUpdatedAt);
 }
 
@@ -301,17 +304,58 @@ async function saveChanges(font: OpenFont): Promise<boolean> {
   return !current;
 }
 
+let warnedStorageFull = false;
+
 function saveOnDevice(font: OpenFont): boolean {
   const current = doc();
   clearTimeout(font.draftTimer);
+  if (movedAway.has(font)) return true;
   if (!current || writeDeviceFont(current)) {
+    warnedStorageFull = false;
     setSaveState("saved");
     return true;
   }
+  // every later change tries again; the warning comes once per failure
   setSaveState("error");
-  toast("This browser couldn't store the font. Export it, or sign in to keep it in your account.", "error");
+  if (!warnedStorageFull) {
+    warnedStorageFull = true;
+    toast("This browser's storage is full, so your latest changes aren't kept here. Export the font, or sign in to move it into your account.", "error", {
+      label: "Export .otf",
+      run: () => { const latest = doc(); if (latest) void import("./otf").then(({ downloadFont }) => downloadFont(latest)); },
+    });
+  }
   return false;
 }
+
+// Another tab changed the font kept in this browser: show its version here. Once it's gone, another
+// tab moved it into an account; check the session, which takes this tab there too.
+onDeviceFontChange((raw) => {
+  const font = opened();
+  if (!font || !onDevice(font) || !isOpen(font)) return;
+  if (raw === null) {
+    movedAway.add(font);
+    clearTimeout(font.draftTimer);
+    clearTimeout(font.saveTimer);
+    authClient.$store.notify("$sessionSignal");
+    return;
+  }
+  let next: FontDoc;
+  try {
+    next = normalizeDoc(JSON.parse(raw));
+  } catch {
+    return;
+  }
+  clearTimeout(font.draftTimer);
+  clearTimeout(font.saveTimer);
+  batch(() => {
+    setDoc(next);
+    resetHistory();
+    setSaveState("saved");
+  });
+  clearTimeout(faceTimer);
+  faceTimer = setTimeout(refreshFace, 50);
+  toast("Updated with changes from another tab");
+});
 
 window.addEventListener("online", () => {
   if (saveState() === "offline" || saveState() === "error") void flushSave();
@@ -320,8 +364,8 @@ window.addEventListener("beforeunload", (event) => {
   const font = opened();
   if (!font || !hasDraft()) return;
   persistDraft(font);
-  // the device font is now fully stored in this browser; only server fonts can still lose changes
-  if (!onDevice(font) && saveState() !== "conflict") event.preventDefault();
+  // the device font is stored in this browser by now, unless its storage is full
+  if (onDevice(font) ? saveState() === "error" : saveState() !== "conflict") event.preventDefault();
 });
 
 function resetHistory() {
@@ -565,7 +609,10 @@ export async function adoptDeviceFont(): Promise<string | null> {
   forgetDeviceFont();
   if (!local) return null;
   try {
-    const created = await api.createFont(await payloadInBackground(local));
+    const payload = await payloadInBackground(local);
+    const created = await api.createFont(payload);
+    // a first version, so its history starts with what was made before signing in
+    void api.createVersion(created.id, { ...payload, label: "From this browser" }).catch(() => {});
     toast(`Saved “${created.name}” to your account.`);
     return created.id;
   } catch (error) {

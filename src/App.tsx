@@ -13,6 +13,7 @@ import { theme } from "./lib/theme";
 import { Icon } from "./components/ui/Icon";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
 import { SignIn } from "./views/SignIn";
+import { Welcome } from "./components/Welcome";
 
 const Toaster = lazy(() => loadSonner().then(({ Toaster }) => ({ default: Toaster })));
 const Library = lazy(() => import("./views/Library").then(({ Library }) => ({ default: Library })));
@@ -197,13 +198,18 @@ export function App() {
       const key = event.key.toLowerCase();
       if (key === "s" && event.shiftKey) {
         event.preventDefault();
-        if (state.isDeviceFont()) toast("Versions live in an account. Sign in to save them.");
+        if (state.isDeviceFont()) toast("Versions live in an account. Sign in to keep this font there, with its history.", "info", { label: "Sign in", run: () => navigate({ name: "sign-in" }) });
         else void state.snapshot();
         return;
       }
       if (key === "s") {
         event.preventDefault();
-        void state.flushSave().then((ok) => toast(ok ? "Saved" : "Saved on this device, syncing when online"));
+        void state.flushSave().then((ok) => toast(
+          state.isDeviceFont()
+            ? ok ? "Saved in this browser" : "Not saved: this browser's storage is full"
+            : ok ? "Saved" : "Saved on this device, syncing when online",
+          !ok && state.isDeviceFont() ? "error" : "info",
+        ));
         return;
       }
       if (key !== "z" && key !== "y") return;
@@ -233,6 +239,9 @@ export function App() {
           </Show>
         }
       />
+      <Show when={guest() && font()}>
+        <Welcome />
+      </Show>
       {/* The keyboard reaches the sections before the canvas. */}
       <Show when={font()}>
         {(current) => {
