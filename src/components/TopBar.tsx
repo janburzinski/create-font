@@ -87,7 +87,7 @@ export function FontActions() {
       <Show when={isDeviceFont() && deviceFontExists() && !saveProblem()}>
         <span class="local-chip" title="Only on this device. Sign in to keep it in your account, on every device, with version history.">Saved in this browser</span>
       </Show>
-      <button class="btn btn-ghost btn-icon btn-sm" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
+      <button class="btn btn-ghost btn-icon btn-sm chrome-lead" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
         <Icon name="undo" />
       </button>
       <button class="btn btn-ghost btn-icon btn-sm" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo()} onClick={redo}>
@@ -95,14 +95,14 @@ export function FontActions() {
       </button>
       {/* versions live in an account, so the device font has none */}
       <Show when={!isDeviceFont()} fallback={
-        <button class="btn btn-sm" aria-disabled="true" title="Versions live in an account" onClick={() => toast("Versions live in an account. Sign in to keep this font there, with its history.", "info", { label: "Sign in", run: () => { location.hash = "#/sign-in"; } })}>
+        <button class="btn btn-sm" aria-disabled="true" aria-label="History" title="Versions live in an account" onClick={() => toast("Versions live in an account. Sign in to keep this font there, with its history.", "info", { label: "Sign in", run: () => { location.hash = "#/sign-in"; } })}>
           <Icon name="history" />
-          History
+          <span class="tab-label">History</span>
         </button>
       }>
-        <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} title="Versions of this font">
+        <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} aria-label={versions().length ? `History, ${versions().length} versions` : "History"} title="Versions of this font">
           <Icon name="history" />
-          History
+          <span class="tab-label">History</span>
           <Show when={versions().length}>
             <span class="mono faint">{versions().length}</span>
           </Show>
