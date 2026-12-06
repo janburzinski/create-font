@@ -154,7 +154,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
               <input name="char" class="add-input" aria-label="Add a character: type it, paste it, or enter its code like U+2192" placeholder="+" maxLength={8} autocomplete="off" spellcheck={false} />
             </form>
           </div>
-          <p class="help">Add any character: type or paste it, or its code like U+2192, then press Enter.</p>
+          <p class="help" style={{ margin: 0 }}>Add any character: type or paste it, or its code like U+2192, then press Enter.</p>
         </section>
       </nav>
 

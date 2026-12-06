@@ -226,7 +226,8 @@ textarea.input { height: auto; padding: 10px; resize: vertical; }
 .name-input:focus { background: var(--bg-sunk); border-color: var(--accent); text-overflow: clip; }
 .spacer { flex: 1; }
 .chrome-start { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.chrome-end { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chrome-end, .chrome-tools, .chrome-settings { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chrome-end { margin-left: auto; }
 
 .save-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); margin-right: 4px; white-space: nowrap; }
 .save-state:empty { display: none; }
@@ -524,13 +525,14 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 dialog.modal:has(.info-body) { width: min(680px, calc(100vw - 32px)); }
 .info-body { gap: 18px; max-height: min(64vh, 640px); overflow-y: auto; }
 .info-group { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
-.info-group legend, .info-more summary { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 500; color: var(--text); }
+.info-group legend { padding: 0; margin-bottom: 12px; font-size: 13px; font-weight: 500; color: var(--text); }
+/* 28px to click, laid out as tall as the 19px line */
+.info-more summary { padding: 4px 0; margin: -4px 0; font-size: 13px; font-weight: 500; }
 .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .info-field { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .info-license { min-height: 84px; resize: vertical; padding: 8px 10px; height: auto; line-height: 1.45; }
 .info-more summary { cursor: pointer; color: var(--text-2); }
-.info-more[open] summary { margin-bottom: 12px; }
-.info-more { display: grid; gap: 12px; }
+.info-more[open] summary { margin-bottom: 8px; }
 .info-more > .info-field { margin-top: 12px; }
 .info-foot { justify-content: space-between; align-items: center; }
 .info-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -576,7 +578,7 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
   transform-origin: top right; animation: menu-in 0.14s var(--ease);
 }
 .menu-item {
-  display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px 0 9px; border: 0; border-radius: 6px;
+  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 0; border-radius: 6px;
   background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; outline: none;
 }
 .menu-item svg { width: 14px; height: 14px; color: var(--text-2); flex: none; }
@@ -621,6 +623,13 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .preview-strip p { margin: 0; line-height: 1.5; }
 @media (max-width: 760px) {
   .preview-size { width: 100%; order: 5; }
+  /* title, background and close on the first row; samples and size below */
+  dialog.preview-sheet .preview-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title bg actions" "sample sample sample" "size size size"; gap: 12px; }
+  dialog.preview-sheet .preview-title { grid-area: title; margin-right: 0; }
+  dialog.preview-sheet .preview-bar > .seg[aria-label="Background"] { grid-area: bg; }
+  dialog.preview-sheet .preview-bar > .seg[aria-label="Sample"] { grid-area: sample; justify-self: start; }
+  dialog.preview-sheet .preview-actions { grid-area: actions; margin-left: 0; }
+  dialog.preview-sheet .preview-size { grid-area: size; }
 }
 
 /* ---------- history drawer ---------- */
@@ -772,17 +781,29 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
 /* room for the focus ring, which overflow would otherwise cut off */
 .reveal-inner { min-height: 0; overflow: hidden; margin: 0 -4px -4px; padding-left: 4px; padding-right: 4px; padding-bottom: 4px; }
 .auth-alt { margin: 0; font-size: 13px; color: var(--text-2); text-align: center; }
-.auth-alt a { color: var(--text); text-underline-offset: 3px; }
+.auth-alt a { color: var(--text); text-underline-offset: 3px; padding-block: 4px; }
 .auth-error { margin-bottom: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
 .auth-submit { height: 34px; justify-content: center; }
 .auth-form > .auth-submit { margin-top: 18px; }
 .account-email { align-self: center; font-size: 13px; color: var(--text-3); margin-right: 6px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .auth .input { font-size: 16px; height: 40px; } .auth-submit { height: 40px; } }
 @media (max-width: 560px) { .account-email { display: none; } }
-@media (max-width: 900px) { .chrome-end .tab-label, .chrome-end .out-label { display: none; } }
+@media (max-width: 900px) {
+  .chrome-end .tab-label, .chrome-end .out-label { display: none; }
+  /* with the label gone, a square like the other icon buttons */
+  .chrome-tools .btn:has(> .tab-label, > .out-label):not(:has(> .mono)) { width: var(--h); padding: 0; }
+}
 @media (max-width: 640px) {
   .chrome { height: auto; min-height: var(--chrome-h); flex-wrap: wrap; padding-block: 8px; row-gap: 8px; }
-  .chrome-end { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+  .chrome-end, .chrome-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+  /* in a font: name and settings on the first row, the font's tools across the second */
+  .app.has-dock .chrome { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  .app.has-dock .chrome-end { display: contents; }
+  .app.has-dock .chrome-tools { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 6px; }
+  .app.has-dock .chrome-agents { margin-left: auto; }
+  /* the undo icon, not its invisible box, lines up with the wordmark above */
+  .app.has-dock .save-state:empty ~ .chrome-lead { margin-left: -7px; }
+  .app.has-dock .name-field { max-width: 100%; }
   .dock .section-label { display: none; }
   .dock .section { padding: 0 12px; }
 }

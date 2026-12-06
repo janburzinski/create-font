@@ -72,11 +72,15 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
         {props.name}
       </div>
       <div class="chrome-end">
-        <Show when={agentActive()}>
-          <span class="agent-chip" role="status"><span class="agent-dot" aria-hidden="true" />Agent working</span>
-        </Show>
-        {props.actions}
-        <AppSettings />
+        <div class="chrome-tools">
+          <Show when={agentActive()}>
+            <span class="agent-chip" role="status"><span class="agent-dot" aria-hidden="true" />Agent working</span>
+          </Show>
+          {props.actions}
+        </div>
+        <div class="chrome-settings">
+          <AppSettings />
+        </div>
       </div>
     </header>
   );
@@ -86,7 +90,7 @@ export function ChromeBar(props: { name?: JSX.Element; actions?: JSX.Element }) 
 export function SignInButton() {
   return (
     <>
-      <a class="btn btn-ghost btn-sm" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
+      <a class="btn btn-ghost btn-sm chrome-agents" href="#/agents" title="Let AI agents design fonts with you" aria-current={route().name === "agents" ? "page" : undefined}>Agents</a>
       <a class="btn btn-sm" href="#/sign-in" title={deviceFontExists() ? "Move the font from this browser into your account, with version history" : "Keep your fonts in an account, on every device"}>
         {deviceFontExists() ? "Save to account" : "Sign in"}
       </a>

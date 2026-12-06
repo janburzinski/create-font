@@ -23,7 +23,9 @@ function explain(err: { code?: string; message?: string; status?: number } | nul
 function Reveal(props: { open: boolean; gap: number; children: JSX.Element }) {
   return (
     <div class="reveal" data-open={props.open} inert={!props.open} aria-hidden={!props.open}>
-      <div class="reveal-inner" style={{ "padding-top": `${props.gap}px` }}>{props.children}</div>
+      <div class="reveal-inner">
+        <div style={{ "padding-top": `${props.gap}px` }}>{props.children}</div>
+      </div>
     </div>
   );
 }
