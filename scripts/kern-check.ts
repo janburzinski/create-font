@@ -12,6 +12,7 @@ import { compileGlyph } from "../src/lib/compile";
 import { pairKern } from "../src/lib/kerning";
 import { PRESETS } from "../src/constants/defaults";
 import type { CompiledGlyph } from "../src/types/font";
+import { gposOf, readKern } from "../src/lib/gpos";
 
 const SAMPLE = ["AV", "VA", "To", "Ty", "Yo", "LT", "P.", "r.", "Wa", "Äv", "Tö", "ÀV", "ŁT", "ÿ.", "«A", "“A", "ov", "Fo", "nn", "oo", "HH"];
 const STRAIGHT = ["nn", "HH", "ll", "ii", "nl", "Hl", "IH", "mn"];
@@ -39,10 +40,13 @@ function oneWay(a: CompiledGlyph, ax: number, b: CompiledGlyph, bx: number) {
 for (const preset of PRESETS) {
   const doc = newDoc("Kern " + preset.name, "template");
   Object.assign(doc.params, preset.params);
-  const font = parse(buildFont(doc));
+  const file = buildFont(doc);
+  const font = parse(file);
+  const gpos = gposOf(file);
   for (const pair of SAMPLE) {
     const [l, r] = Array.from(pair);
-    const exported = font.getKerningValue(font.charToGlyph(l), font.charToGlyph(r));
+    // read back from the table itself: opentype.js skips the extension lookups big tables use
+    const exported = gpos ? readKern(gpos, font.charToGlyph(l).index, font.charToGlyph(r).index) : 0;
     assert.equal(exported, pairKern(doc, l, r), `${preset.name}: exported kerning of ${pair}`);
   }
   for (const pair of STRAIGHT) {

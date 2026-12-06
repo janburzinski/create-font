@@ -23,6 +23,8 @@ export interface GlyphSpec {
   marks?: Mark[];
   /** composite of i or j without the dot (ı), for accents to sit on */
   dotless?: boolean;
+  /** small glyphs (superscripts, fractions, ™): drawn with a lighter pen in heavy weights */
+  small?: boolean;
 }
 
 const R = "(x/2-h+o)/2";
@@ -162,6 +164,38 @@ export const TEMPLATES: Record<string, GlyphSpec> = {
   Æ: { w: 760, p: ["M 0 t L w*0.45 c-h L w c-h", "M w*0.45 c-h L w*0.45 h L w h", "M w*0.45 c*0.51 L w*0.9 c*0.51", "M w*0.14 c*0.3 L w*0.45 c*0.3"] },
   Œ: { w: 900, p: ["A w*0.33 c/2 w*0.33 c/2-h+o 70 290", "M w c-h L w*0.5 c-h L w*0.5 h L w h", "M w*0.5 c*0.51 L w*0.9 c*0.51"] },
   ß: { w: 420, v: { r: "(c-h)*0.25" }, p: ["M 0 t L 0 c-r A w*0.42 c-r w*0.42 r+o 180 -90 A w*0.47 h+r w*0.47 r+o 90 -150"] },
+  // Icelandic: eth (a round bowl with a curved, crossed stem) and thorn
+  ð: { w: 400, p: ["E w/2 x*0.42 w/2 x*0.42-h+o", "M w*0.28 a-h C w*0.75 a*0.82 w x*0.75 w x*0.42", "M w*0.3 a*0.68 L w*0.8 a*0.88"] },
+  þ: { w: 380, p: ["M 0 a-t L 0 d+t", "E w/2 x/2 w/2 x/2-h+o"] },
+  Þ: { w: 440, v: { r: "(c*0.58-c*0.2)/2" }, p: ["M 0 c-t L 0 t", "M 0 c*0.78 L w-r c*0.78 A w-r c*0.78-r r r 90 -90 L 0 c*0.78-2*r"] },
+
+  // symbols
+  "§": { w: 380, v: { r: "(c-2*h)/6" }, p: ["A w/2 c-h-r w/2 r 25 270", "E w/2 c-h-3*r w/2 r", "A w/2 h+r w/2 r 90 -155"] },
+  "¶": { w: 420, p: ["M w*0.55 c-h L w*0.55 t", "M w c-h L w t", "M w*0.32 c-h L w c-h", "D w*0.32 c-h-w*0.2 w*0.24"] },
+  "™": { small: true, w: 560, p: ["M 0 c-h L w*0.38 c-h", "M w*0.19 c-h L w*0.19 c*0.6+t", "M w*0.5 c*0.6+t L w*0.5 c-h L w*0.75 c*0.74 L w c-h L w c*0.6+t"] },
+  "†": { w: 360, p: ["M w/2 c-t L w/2 d*0.6+t", "M 0 c*0.66 L w c*0.66"] },
+  "‡": { w: 360, p: ["M w/2 c-t L w/2 d*0.6+t", "M 0 c*0.7 L w c*0.7", "M 0 c*0.18 L w c*0.18"] },
+  "‰": { small: true, w: 840, p: ["E w*0.13 c*0.76 w*0.12 c*0.2", "E w*0.55 c*0.24 w*0.12 c*0.2", "E w*0.87 c*0.24 w*0.12 c*0.2", "M w*0.06 t L w*0.66 c-t"] },
+  "−": { w: 420, v: { m: "c*0.38" }, p: ["M 0 m L w m"] },
+  "ª": { small: true, w: 260, p: ["E w/2 c*0.7 w/2 c*0.16", "M w c*0.86 L w c*0.54+h*0.5", "M 0 c*0.4 L w c*0.4"] },
+  "º": { small: true, w: 280, p: ["E w/2 c*0.7 w/2 c*0.16", "M 0 c*0.4 L w c*0.4"] },
+  "¹": { small: true, w: 150, v: { b: "c*0.42" }, p: ["M 0 c*0.88 L w c-h L w b+t"] },
+  "²": { small: true, w: 270, v: { b: "c*0.42", r: "(c-b)*0.24" }, p: ["A w/2 c-h-r w/2 r+o 158 -28 L 0 b+h L w b+h"] },
+  "³": { small: true, w: 260, v: { b: "c*0.42", r1: "(c-b-2*h)*0.23", r2: "(c-b-2*h)*0.27" }, p: ["A w/2 c-h-r1 w*0.44 r1+o 150 -90 A w/2 b+h+r2 w/2 r2+o 90 -150"] },
+  "¼": { small: true, w: 760, v: { b: "c*0.42" }, p: ["M 0 c*0.88 L w*0.17 c-h L w*0.17 b+t", "M w*0.14 t L w*0.82 c-t", "M w*0.92 t L w*0.92 c*0.5-h L w*0.6 c*0.18 L w c*0.18"] },
+  "½": { small: true, w: 760, v: { b: "c*0.42", r: "c*0.13" }, p: ["M 0 c*0.88 L w*0.17 c-h L w*0.17 b+t", "M w*0.14 t L w*0.82 c-t", "A w*0.8 c*0.58-h-r w*0.18 r+o 158 -28 L w*0.62 h L w h"] },
+  "¾": { small: true, w: 800, v: { b: "c*0.42", r1: "(c-b-2*h)*0.23", r2: "(c-b-2*h)*0.27" }, p: ["A w*0.15 c-h-r1 w*0.14 r1+o 150 -90 A w*0.15 b+h+r2 w*0.15 r2+o 90 -150", "M w*0.18 t L w*0.84 c-t", "M w*0.92 t L w*0.92 c*0.5-h L w*0.62 c*0.18 L w c*0.18"] },
+  "µ": { w: 360, v: { r: "w*0.45" }, p: ["M 0 x-t L 0 d+t", "M 0 h+r A w/2 h+r w/2 r+o 180 360", "M w x-t L w t"] },
+  "¬": { w: 420, p: ["M 0 c*0.46 L w c*0.46 L w c*0.24"] },
+  "¦": { w: 0, v: { m: "(a+d)/2" }, p: ["M 0 a-t L 0 m+70", "M 0 m-70 L 0 d+t"] },
+  "ƒ": { w: 260, v: { r: "90" }, p: ["A 120+r a-h-r r r 55 180 L 120 d+h+r A 120-r d+h+r r r 0 -125", "M 30 x-h L 220 x-h"] },
+  // spacing accents, at the height they sit over lowercase letters
+  "´": { w: 90, p: ["M 0 x+110+h L w x+240+h"] },
+  "¨": { w: 200, p: ["D 0 x+150+h h*1.15", "D w x+150+h h*1.15"] },
+  "¯": { w: 240, p: ["M 0 x+160+h L w x+160+h"] },
+  "¸": { w: 150, p: ["M w*0.45 h L w*0.45 -60 C w*0.95 -60 w*0.95 -200 0 -200"] },
+  "ˆ": { w: 240, p: ["M 0 x+110+h L w/2 x+230+h L w x+110+h"] },
+  "˜": { w: 260, p: ["M 0 x+130+h C w*0.3 x+240+h w*0.7 x+90+h w x+200+h"] },
 };
 
 /** Accented letters: each one is its base letter plus marks, so it follows every change to the base. */
@@ -184,7 +218,9 @@ function composites(): Record<string, GlyphSpec> {
     ["ąęį", "aei", ["ogonek"]], ["ĄĘĮ", "AEI", ["ogonek"]],
     ["ø", "o", ["slash"]], ["Ø", "O", ["slash"]],
     ["ł", "l", ["stroke"]], ["Ł", "L", ["stroke"]],
-    ["đ", "d", ["bar"]], ["Đ", "D", ["bar"]],
+    ["đ", "d", ["bar"]], ["ĐÐ", "DD", ["bar"]],
+    ["ķļņ", "kln", ["commabelow"]], ["ĢĶĻŅ", "GKLN", ["commabelow"]], ["ģ", "g", ["commaabove"]],
+    ["ų", "u", ["ogonek"]], ["Ų", "U", ["ogonek"]],
   ];
   const out: Record<string, GlyphSpec> = { ı: { w: 0, p: [], ref: "i", dotless: true } };
   for (const [chars, bases, marks] of table) {
@@ -254,7 +290,9 @@ function closeNodes(nodes: PathNode[]) {
 
 export function evalSpec(spec: GlyphSpec, env: TemplateEnv): GlyphPath[] {
   const { metrics: m, params: p } = env;
-  const h = p.weight / 2;
+  // small glyphs keep their counters open: a pen of at most 70 units, but never under 45% of the font's
+  const thin = spec.small ? Math.min(1, Math.max(0.45, 70 / p.weight)) : 1;
+  const h = (p.weight / 2) * thin;
   const t = p.cap === "flat" ? 0 : h;
   const base: Record<string, number> = {
     w: spec.w,
@@ -346,6 +384,7 @@ export function evalSpec(spec: GlyphSpec, env: TemplateEnv): GlyphPath[] {
     }
     flush();
   }
+  if (thin < 1) for (const path of out) if (path.kind === "stroke") for (const n of path.nodes) n.w = thin;
   return out;
 }
 

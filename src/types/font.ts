@@ -75,7 +75,7 @@ export interface Params {
 }
 
 export interface FontDoc {
-  v: 2;
+  v: 3;
   name: string;
   metrics: Metrics;
   params: Params;
