@@ -4,7 +4,6 @@ import { hrefFor } from "../lib/router";
 import { canRedo, canUndo, doc, isDeviceFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
-import { deviceFontExists } from "../lib/device-font";
 import { toast } from "../lib/toasts";
 import { Icon } from "./ui/Icon";
 import { play } from "../lib/sound";
@@ -84,9 +83,6 @@ export function FontActions() {
           <button class="btn btn-sm" onClick={() => void resolveConflict(true)} title="Save this device's version; the other one stays in History">Keep mine</button>
         </Show>
       </span>
-      <Show when={isDeviceFont() && deviceFontExists() && !saveProblem()}>
-        <span class="local-chip" title="Only on this device. Sign in to keep it in your account, on every device, with version history.">Saved in this browser</span>
-      </Show>
       <button class="btn btn-ghost btn-icon btn-sm chrome-lead" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>
         <Icon name="undo" />
       </button>
