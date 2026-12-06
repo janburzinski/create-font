@@ -124,6 +124,7 @@ function PreviewButton() {
         classList={{ "is-on": previewDocked() && canDock() }}
         aria-haspopup="menu"
         aria-expanded={menu()}
+        aria-label="Preview"
         title="See your font as finished type · right-click for more"
         onClick={() => {
           if (!held) setPreviewOpen(true);

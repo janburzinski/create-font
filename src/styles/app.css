@@ -485,7 +485,8 @@ dialog.modal[open] { animation: pop 0.18s var(--ease); }
 .test { height: 100%; overflow: auto; }
 .test-inner { max-width: 1120px; margin: 0 auto; padding: 32px 32px 80px; display: grid; gap: 24px; }
 .test-controls { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }
-.test-controls .ruler { width: 200px; }
+.test-controls .ruler { width: 190px; }
+.test-controls .test-image { margin-left: auto; }
 .tester { width: 100%; min-height: 220px; background: transparent; border: 0; outline: none; color: var(--text); resize: vertical; padding: 18px 2px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .waterfall { display: grid; gap: 10px; }
 .waterfall-row { display: grid; grid-template-columns: 54px 1fr; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
@@ -572,7 +573,7 @@ dialog.preview-sheet::backdrop { background: var(--scrim-strong); }
 .preview-dock { flex: none; position: relative; min-width: 0; border-left: 1px solid var(--line); animation: dock-in 0.22s var(--ease); }
 .preview-dock .preview-bar { padding: 10px 12px; gap: 10px; }
 /* title and buttons get the first row to themselves; the controls wrap below */
-.preview-dock .preview-title { flex: 1 1 calc(100% - 90px); }
+.preview-dock .preview-title { flex: 1 1 calc(100% - 120px); }
 .preview-dock .preview-actions { order: 1; margin-left: 0; }
 .preview-dock .preview-bar > .seg { order: 2; }
 .preview-dock .preview-size { order: 3; width: 100%; }

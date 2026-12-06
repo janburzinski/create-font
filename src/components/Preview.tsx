@@ -8,6 +8,7 @@ import { theme as appTheme } from "../lib/theme";
 import { frameUpdate } from "../lib/frame";
 import { Segmented } from "./ui/Segmented";
 import { Icon } from "./ui/Icon";
+import { TextImageButton } from "./TextImage";
 
 type Sample = "words" | "alphabet" | "paragraph";
 type Theme = "dark" | "paper" | "blue";
@@ -169,6 +170,23 @@ export function Preview(props: { doc: FontDoc; docked?: boolean }) {
               <Icon name="maximize" />
             </button>
           </Show>
+          <TextImageButton
+            doc={props.doc}
+            class="btn btn-ghost btn-sm"
+            iconOnly
+            text={text}
+            layout={() => ({ size: size(), leading: size() > 60 ? 1.12 : 1.45, maxWidth: area.clientWidth })}
+            choices={() => {
+              const style = getComputedStyle(root);
+              const ink = style.getPropertyValue("--pv-ink").trim() || "#141414";
+              const background = style.getPropertyValue("--pv-bg").trim() || "#f4f3ee";
+              return [
+                { label: "Vector, on this background", format: "svg", ink, background },
+                { label: "On this background", format: "png", ink, background },
+                { label: "Transparent background", format: "png", ink: "#111111" },
+              ];
+            }}
+          />
           <button
             class="btn btn-icon btn-sm"
             aria-label="Close preview"
