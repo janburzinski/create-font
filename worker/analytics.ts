@@ -19,11 +19,17 @@ export function capture(ctx: ExecutionContext, origin: string, distinctId: strin
 export function proxyIngest(request: Request, url: URL): Promise<Response> {
   const path = url.pathname.slice("/ingest".length) || "/";
   const assets = path.startsWith("/static/") || path.startsWith("/array/");
-  const target = new URL(path + url.search, assets ? POSTHOG_ASSETS : POSTHOG_INGEST);
-  const headers = new Headers(request.headers);
-  for (const name of ["cookie", "authorization", "host"]) headers.delete(name);
-  const ip = request.headers.get("cf-connecting-ip");
-  if (ip) headers.set("x-forwarded-for", ip);
+  // set the path on a fixed URL: resolving it as a reference would let "//other.host/..." replace the host
+  const target = new URL(assets ? POSTHOG_ASSETS : POSTHOG_INGEST);
+  target.pathname = path;
+  target.search = url.search;
+  if (!target.hostname.endsWith(".posthog.com")) return Promise.resolve(new Response("Not found", { status: 404 }));
+  // only what PostHog needs; never our cookies or credentials
+  const headers = new Headers();
+  for (const name of ["accept", "accept-encoding", "content-type", "content-encoding", "user-agent"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   return fetch(target, { method: request.method, headers, body: hasBody ? request.body : undefined, redirect: "manual" });
 }
