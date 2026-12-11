@@ -130,12 +130,11 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
   /** Tabs whose sign-in still exists: signing out on any device deletes it, and the link closes with it. */
   private async signedIn(tabs: WebSocket[]): Promise<WebSocket[]> {
     const ids = [...new Set(tabs.map((ws) => tab(ws).sessionId).filter((id): id is string => !!id))];
-    if (!ids.length) return tabs;
-    const { results } = await this.env.DB.prepare(`SELECT id FROM "session" WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<{ id: string }>();
+    const { results } = !ids.length ? { results: [] as { id: string }[] } : await this.env.DB.prepare(`SELECT id FROM "session" WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<{ id: string }>();
     const valid = new Set(results.map((r) => r.id));
     return tabs.filter((ws) => {
       const id = tab(ws).sessionId;
-      if (!id || valid.has(id)) return true;
+      if (id && valid.has(id)) return true;
       try { ws.close(4001, "signed out"); } catch { /* gone */ }
       return false;
     });

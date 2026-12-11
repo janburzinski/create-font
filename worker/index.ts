@@ -20,6 +20,21 @@ type AppEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 /** One MCP request: generous for a batch of glyphs, small enough that a single call can't stall the editor. */
 const MCP_MAX_BODY = 1_000_000;
 
+async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    parts.push(chunk);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.byteLength; }
+  return out;
+}
+
 const AUTH_ROUTES = new Set(["/sign-in/email", "/sign-up/email", "/sign-out", "/get-session", "/ok", "/error"]);
 
 async function respond(request: Request, env: AuthEnv & RateLimitEnv & Partial<AppEnv>, url: URL, ctx?: ExecutionContext): Promise<Response> {
@@ -140,6 +155,10 @@ const mcp = {
     const from = request.headers.get("Origin");
     if (from && from !== origin) return json({ error: "Origin not allowed" }, 403);
     if (Number(request.headers.get("content-length") ?? 0) > MCP_MAX_BODY) return json({ error: "Request too large" }, 413);
+    // a missing or wrong Content-Length doesn't get past the limit either
+    const bytes = await readCapped(request, MCP_MAX_BODY);
+    if (!bytes) return json({ error: "Request too large" }, 413);
+    request = new Request(request, { body: bytes });
     const props = ctx.props;
     if (!props?.userId) return json({ error: "Missing grant" }, 401);
     // the provider advertises the required scope; enforcing it is ours
