@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { loadVersions, removeVersion, renameVersion, restoreVersion, snapshot, versions } from "../lib/store";
 import { setHistoryOpen } from "../lib/ui-state";
 import { clockTime, timeAgo } from "../lib/format";
@@ -10,7 +10,26 @@ export function HistoryPanel() {
   const [confirmDel, setConfirmDel] = createSignal<string | null>(null);
   const [editing, setEditing] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  let drawer!: HTMLElement;
   onMount(() => void loadVersions());
+
+  // the page behind sits still while the drawer is open; closing hands focus back to the History button
+  onMount(() => {
+    const opener = document.activeElement;
+    const behind = [...document.querySelectorAll<HTMLElement>(".app > .chrome, .app > .dock, .app > .surface")];
+    for (const el of behind) el.inert = true;
+    drawer.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !(e.target instanceof HTMLInputElement)) setHistoryOpen(false);
+    };
+    window.addEventListener("keydown", esc);
+    onCleanup(() => {
+      window.removeEventListener("keydown", esc);
+      for (const el of behind) el.inert = false;
+      const back = opener instanceof HTMLElement && opener !== document.body && opener.isConnected ? opener : document.querySelector<HTMLElement>("button[title='Versions of this font']");
+      back?.focus();
+    });
+  });
 
   // One click saves; the new version's name is then selected, so typing renames it and anything else keeps it.
   const save = async () => {
@@ -23,7 +42,13 @@ export function HistoryPanel() {
   return (
     <>
       <div class="drawer-scrim" onClick={() => setHistoryOpen(false)} />
-      <aside class="drawer" aria-label="Version history">
+      <aside
+        ref={drawer}
+        class="drawer"
+        role="dialog"
+        aria-label="Version history"
+        tabIndex={-1}
+      >
         <div class="drawer-head">
           <h2>History</h2>
           <button class="btn btn-primary btn-sm" disabled={busy()} onClick={() => void save()} title="Save a version (⇧⌘S)">

@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createMemo, createSignal, lazy } from "solid-js";
+import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on } from "solid-js";
 import type { FontDoc } from "../types/font";
 import { CHARSET } from "../constants/charset";
 import { PANGRAMS } from "../constants/charset";
@@ -28,6 +28,12 @@ export function TestView(props: { doc: FontDoc }) {
   const [webOpen, setWebOpen] = createSignal(false);
   const [familyOpen, setFamilyOpen] = createSignal(false);
   let tester!: HTMLTextAreaElement;
+  const grow = () => {
+    tester.style.height = "auto";
+    tester.style.height = tester.scrollHeight + 2 + "px";
+  };
+  // a sample, the settings or the font arriving change the wrapping too
+  createEffect(on([text, size, leading, tracking, liveFamily], () => requestAnimationFrame(grow), { defer: true }));
 
   return (
     <div class="test">
@@ -75,10 +81,6 @@ export function TestView(props: { doc: FontDoc }) {
           value={text()}
           ref={(el) => {
             tester = el;
-            const grow = () => {
-              el.style.height = "auto";
-              el.style.height = el.scrollHeight + 2 + "px";
-            };
             queueMicrotask(grow);
             // only a change of width can change the wrapping; growing must not retrigger it
             let lastWidth = 0;
@@ -91,9 +93,7 @@ export function TestView(props: { doc: FontDoc }) {
           }}
           onInput={(e) => {
             setText(e.currentTarget.value);
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = el.scrollHeight + 2 + "px";
+            grow();
           }}
           style={{ "font-family": font(), "font-size": `${size()}px`, "line-height": String(leading()), "letter-spacing": `${tracking()}em` }}
         />

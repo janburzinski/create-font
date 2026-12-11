@@ -120,10 +120,10 @@ export async function textPng(image: TextImage): Promise<Blob> {
   }
 }
 
-/** File name from the font and the first words: GuestSans-Regular-sphinx-of-black.png */
-export function imageName(doc: FontDoc, text: string, ext: "svg" | "png") {
+/** File name from the font and the first words: GuestSans-Regular-sphinx-of-black.png (-transparent.png without a background) */
+export function imageName(doc: FontDoc, text: string, ext: "svg" | "png", suffix = "") {
   const words = text.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().toLowerCase().split(/\s+/).slice(0, 4).join("-").slice(0, 40);
-  return `${fontNames(doc).postScript}${words ? "-" + words : ""}.${ext}`;
+  return `${fontNames(doc).postScript}${words ? "-" + words : ""}${suffix}.${ext}`;
 }
 
 function save(blob: Blob, name: string) {
@@ -140,6 +140,6 @@ function save(blob: Blob, name: string) {
 export async function downloadTextImage(doc: FontDoc, text: string, format: "svg" | "png", o: TextImageOptions): Promise<string[]> {
   const image = textImage(doc, text, o);
   if (format === "svg") save(new Blob([image.svg], { type: "image/svg+xml" }), imageName(doc, text, "svg"));
-  else save(await textPng(image), imageName(doc, text, "png"));
+  else save(await textPng(image), imageName(doc, text, "png", o.background ? "" : "-transparent"));
   return image.missing;
 }

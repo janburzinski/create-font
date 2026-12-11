@@ -1,4 +1,4 @@
-import { For, Show, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "./Icon";
 
@@ -19,7 +19,7 @@ export interface MenuItem {
 /** A line between groups, or a quiet title over the group below it. */
 export type MenuEntry = MenuItem | { separator: true } | { heading: string };
 
-/** A small menu that drops down from a button, right-aligned to it. */
+/** A small menu that drops down from a button, right-aligned to it, kept inside the window. */
 export function Menu(props: {
   anchor: HTMLElement;
   label: string;
@@ -30,6 +30,9 @@ export function Menu(props: {
 }) {
   let el!: HTMLDivElement;
   const r = props.anchor.getBoundingClientRect();
+  const [pos, setPos] = createSignal({ right: Math.max(8, window.innerWidth - r.right), above: false });
+  const below = window.innerHeight - r.bottom - 14;
+  const over = r.top - 14;
   const items = () => [...el.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not([disabled])")];
   const move = (by: number) => {
     const list = items();
@@ -43,7 +46,16 @@ export function Menu(props: {
     props.anchor.focus();
   };
 
+  // shifted left when it would run off the left edge; opened upward when only there is room
+  const place = () => setPos({
+    right: Math.min(Math.max(8, window.innerWidth - r.right), Math.max(8, window.innerWidth - 8 - el.offsetWidth)),
+    above: el.scrollHeight > below && over > below,
+  });
+
   onMount(() => {
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
     items()[0]?.focus();
     const away = (e: PointerEvent) => {
       const target = e.target as Node;
@@ -55,6 +67,7 @@ export function Menu(props: {
     window.addEventListener("resize", gone);
     window.addEventListener("blur", gone);
     onCleanup(() => {
+      ro.disconnect();
       document.removeEventListener("pointerdown", away, true);
       window.removeEventListener("resize", gone);
       window.removeEventListener("blur", gone);
@@ -67,9 +80,12 @@ export function Menu(props: {
       <div
         ref={el}
         class="menu"
+        classList={{ above: pos().above }}
         role="menu"
         aria-label={props.label}
-        style={{ top: `${r.bottom + 6}px`, right: `${Math.max(8, window.innerWidth - r.right)}px`, "max-height": `calc(100dvh - ${r.bottom + 14}px)` }}
+        style={pos().above
+          ? { bottom: `${window.innerHeight - r.top + 6}px`, right: `${pos().right}px`, "max-height": `${over}px` }
+          : { top: `${r.bottom + 6}px`, right: `${pos().right}px`, "max-height": `calc(100dvh - ${r.bottom + 14}px)` }}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), move(1));

@@ -1,5 +1,5 @@
 import { batch, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
-import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/pointer";
+import { capture, createSnapGuides, dragDelta, keyTakenElsewhere, lockDragAxis } from "../lib/pointer";
 import { frameUpdate } from "../lib/frame";
 import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../types/font";
 import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../types/editor";
@@ -277,6 +277,8 @@ export function GlyphEditor(props: GlyphEditorProps) {
     if (e.button === 1 || spaceDown()) return startPan(e, pt);
     if (e.button !== 0) return;
     e.preventDefault();
+    // keys go to the canvas now, not to the last button or field used
+    host.focus({ preventScroll: true });
     capture(host, e.pointerId);
     const target = e.target as SVGElement;
     if (e.metaKey || e.ctrlKey) setMetaDown(true);
@@ -486,8 +488,8 @@ export function GlyphEditor(props: GlyphEditorProps) {
   };
 
   const onKey = (e: KeyboardEvent) => {
+    if (keyTakenElsewhere(e)) return;
     const t = e.target as HTMLElement;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (e.code === "Space") {
       setSpaceDown(true);
       if (t === document.body) e.preventDefault();
@@ -590,6 +592,7 @@ export function GlyphEditor(props: GlyphEditorProps) {
     <div
       ref={host}
       class="editor"
+      tabIndex={-1}
       data-tool={props.tool}
       classList={{ dragging: isDragging(), "xf-ready": !!boxInfo() && (metaDown() || !!props.transformAll) }}
       onPointerDown={onDown}

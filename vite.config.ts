@@ -22,11 +22,12 @@ export default defineConfig({
           const hashes = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
           const csp = [
             "default-src 'self'",
-            `script-src 'self' ${hashes.join(" ")}`.trim(),
+            // Cloudflare Web Analytics injects its beacon in production
+            ["script-src 'self'", ...hashes, "https://static.cloudflareinsights.com"].join(" "),
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' blob: data:",
             "font-src 'self' data:",
-            "connect-src 'self'",
+            "connect-src 'self' https://cloudflareinsights.com",
             "worker-src 'self' blob:",
             "media-src 'self' blob:",
             "object-src 'none'",

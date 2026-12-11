@@ -16,7 +16,8 @@ export const LICENSES = {
 export const autoWeight = (doc: FontDoc) => Math.round(Math.max(100, Math.min(900, 100 + (doc.params.weight - 10) * 4.2)) / 100) * 100;
 export const autoItalic = (doc: FontDoc) => doc.params.slant > 0.5;
 
-const clean = (s: string | undefined, max = 200) => (s ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+// by code points, so a cut never splits an emoji into half a surrogate pair
+const clean = (s: string | undefined, max = 200) => Array.from((s ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim()).slice(0, max).join("");
 
 /** Plain ASCII for PostScript names: accents dropped, ß to ss and so on, anything else removed. */
 export function ascii(s: string) {
