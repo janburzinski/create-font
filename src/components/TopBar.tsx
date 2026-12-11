@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { View } from "../types/ui";
 import { hrefFor } from "../lib/router";
-import { canRedo, canUndo, doc, isDeviceFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
+import { canRedo, canUndo, doc, isDeviceFont, keepAsNewFont, redo, resolveConflict, saveState, setName, undo, versions } from "../lib/store";
 import { canDock, historyOpen, previewDocked, setHistoryOpen, setPreviewDocked, setPreviewOpen } from "../lib/ui-state";
 import { Menu } from "./ui/Menu";
 import { toast } from "../lib/toasts";
@@ -81,6 +81,11 @@ export function FontActions() {
           Changed on another device
           <button class="btn btn-sm" onClick={() => void resolveConflict(false)} title="Throw away the changes on this device">Load latest</button>
           <button class="btn btn-sm" onClick={() => void resolveConflict(true)} title="Save this device's version; the other one stays in History">Keep mine</button>
+        </Show>
+        <Show when={saveState() === "deleted"}>
+          <span class="dot" />
+          Deleted on another device
+          <button class="btn btn-sm" onClick={() => void keepAsNewFont()} title="Save what's open here as a new font">Keep as a new font</button>
         </Show>
       </span>
       <button class="btn btn-ghost btn-icon btn-sm chrome-lead" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo()} onClick={undo}>

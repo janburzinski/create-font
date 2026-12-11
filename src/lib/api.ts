@@ -26,7 +26,10 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
       headers: { "content-type": "application/json", ...(requestAccount ? { "x-create-account": requestAccount } : {}) },
     });
   } catch {
-    throw new ApiError(0, "You're offline. Changes stay on this device until the connection is back.");
+    // only font saves are kept on this device to send later
+    throw new ApiError(0, method === "PUT" && path.startsWith("/fonts/")
+      ? "You're offline. Changes stay on this device until the connection is back."
+      : "You're offline. Connect to the internet and try again.");
   }
   if (!res.ok) {
     if (res.status === 401) {

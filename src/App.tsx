@@ -87,12 +87,15 @@ export function App() {
     if (doc && id) return { doc, id, view: current.view, bar: loaded.bar };
   });
 
+  /** The account last signed in here: a font left on sign-out reopens only for that account. */
+  let lastAccount: string | null = null;
+  let signedOutAt = 0;
   // Without an account every address leads to the device font (or the sign-in page).
   createEffect(() => {
     if (!guest() || signingIn() || onAgents()) return;
     const current = fontRoute();
     if (current?.id === DEVICE_FONT_ID) return;
-    if (current) rememberReturn(current);
+    if (current) rememberReturn(current, lastAccount);
     navigate({ name: "font", id: DEVICE_FONT_ID, view: current?.view ?? "design" });
   });
   // Signed in: the sign-in page and the device font's address lead to the account's fonts,
@@ -104,8 +107,14 @@ export function App() {
   onMount(startAnalytics);
   createEffect(on(route, (r) => trackPage(r.name, r.name === "font" ? r.view : undefined)));
   createEffect(on(user, (id, previous) => {
-    if (id) identify(id);
-    else if (previous) forgetIdentity();
+    if (id) {
+      identify(id);
+      lastAccount = id;
+    } else if (previous) {
+      forgetIdentity();
+      // the session ended without signing out here (expired, or signed out elsewhere)
+      if (Date.now() - signedOutAt > 10_000) toast("You were signed out. Sign in again to keep editing your fonts.", "info", { label: "Sign in", run: () => navigate({ name: "sign-in" }) });
+    }
   }));
   // Signed in on the way to connecting an app: back to its consent page.
   createEffect(on(readyAccount, (id) => {
@@ -116,7 +125,7 @@ export function App() {
   createEffect(on(readyAccount, (id) => {
     if (!id) return;
     const r = route();
-    const back = takeReturn();
+    const back = takeReturn(id);
     const fromDevice = r.name === "sign-in" || (r.name === "font" && r.id === DEVICE_FONT_ID);
     const leave = () => { if (fromDevice) navigate(back ?? { name: "library" }); };
     if (!hasDeviceFont()) return leave();
@@ -183,6 +192,7 @@ export function App() {
 
   async function signOutFromLibrary() {
     await store()?.closeFont();
+    signedOutAt = Date.now();
     await signOut();
   }
 
@@ -206,12 +216,11 @@ export function App() {
       }
       if (key === "s") {
         event.preventDefault();
-        void state.flushSave().then((ok) => toast(
-          state.isDeviceFont()
-            ? ok ? "Saved in this browser" : "Not saved: this browser's storage is full"
-            : ok ? "Saved" : "Saved on this device, syncing when online",
-          !ok && state.isDeviceFont() ? "error" : "info",
-        ));
+        void state.flushSave().then((ok) => {
+          if (state.isDeviceFont()) toast(ok ? "Saved in this browser" : "Not saved: this browser's storage is full", ok ? "info" : "error");
+          else if (ok) toast("Saved");
+          else state.explainUnsaved();
+        });
         return;
       }
       if (key !== "z" && key !== "y") return;

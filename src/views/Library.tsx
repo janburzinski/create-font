@@ -89,7 +89,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
       <div class="library-inner">
         <div class="lib-hero">
           <div>
-            <h1>{fonts() == null ? "Fonts" : fonts()!.length === 0 ? "No fonts yet" : fonts()!.length === 1 ? "1 font" : `${fonts()!.length} fonts`}</h1>
+            <h1>{fonts() == null || error() ? "Fonts" : fonts()!.length === 0 ? "No fonts yet" : fonts()!.length === 1 ? "1 font" : `${fonts()!.length} fonts`}</h1>
             <p>Shape a typeface with parameters, edit every point, or write it by hand.</p>
           </div>
           <button class="btn btn-primary" onClick={() => setNewOpen(true)}>
