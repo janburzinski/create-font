@@ -41,8 +41,6 @@ function codeMatches(given: string, expected: string) {
   return sameBytes(enc.encode(given.trim()), enc.encode(expected.trim()));
 }
 
-let cached: { env: AuthEnv; origin: string; auth: ReturnType<typeof makeAuth> } | undefined;
-
 function makeAuth(env: AuthEnv, origin: string) {
   const inviteCode = env.INVITE_CODE;
   const allowed = new Set((env.ALLOWED_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
@@ -100,17 +98,12 @@ function makeAuth(env: AuthEnv, origin: string) {
   });
 }
 
-/** Reuse the last instance while its binding, origin, and configuration match. */
+/**
+ * A fresh instance per request. Better Auth starts promises the first time it handles a request, and
+ * the Workers runtime never settles a promise in a request other than the one that created it, so a
+ * shared instance fails every request after its first one in an isolate.
+ */
 export function getAuth(env: AuthEnv, origin: string) {
   if (!env.BETTER_AUTH_SECRET) throw new Error("BETTER_AUTH_SECRET is not set");
-  if (
-    cached?.origin !== origin ||
-    cached.env.DB !== env.DB ||
-    cached.env.BETTER_AUTH_SECRET !== env.BETTER_AUTH_SECRET ||
-    cached.env.ALLOWED_EMAILS !== env.ALLOWED_EMAILS ||
-    cached.env.INVITE_CODE !== env.INVITE_CODE
-  ) {
-    cached = { env: { ...env }, origin, auth: makeAuth(env, origin) };
-  }
-  return cached.auth;
+  return makeAuth(env, origin);
 }
