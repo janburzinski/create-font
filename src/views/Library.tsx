@@ -1,16 +1,16 @@
-import { track } from "../lib/analytics";
+import { track } from "../lib/app/analytics";
 import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import type { FontSummary } from "../types/font";
-import { api } from "../lib/api";
-import { navigate } from "../lib/router";
-import { forgetDraft, pruneDrafts } from "../lib/drafts";
-import { toast } from "../lib/toasts";
-import { timeAgo } from "../lib/format";
+import { api } from "../lib/data/api";
+import { navigate } from "../lib/app/router";
+import { forgetDraft, pruneDrafts } from "../lib/data/drafts";
+import { toast } from "../lib/app/toasts";
+import { timeAgo } from "../lib/app/format";
 import { Icon } from "../components/ui/Icon";
-import { PreviewSvg } from "../components/PreviewSvg";
+import { PreviewSvg } from "../components/panels/PreviewSvg";
 import { Popover } from "../components/ui/Popover";
 
-const NewFontDialog = lazy(() => import("../components/Dialogs").then(({ NewFontDialog }) => ({ default: NewFontDialog })));
+const NewFontDialog = lazy(() => import("../components/library/NewFontDialog").then(({ NewFontDialog }) => ({ default: NewFontDialog })));
 
 export function Library(props: { accountId: string; preloadFont: () => void }) {
   const owner = props.accountId;
@@ -40,7 +40,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
 
   const create = async (name: string, start: "template" | "blank") => {
     try {
-      const [{ newDoc }, { payloadInBackground }] = await Promise.all([import("../lib/doc"), import("../lib/live-font")]);
+      const [{ newDoc }, { payloadInBackground }] = await Promise.all([import("../lib/font/doc"), import("../lib/font/live-font")]);
       if (!mounted) return;
       const f = await api.createFont(await payloadInBackground(newDoc(name, start)));
       track("font_created", { start });
@@ -54,7 +54,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
 
   const duplicate = async (f: FontSummary) => {
     try {
-      const [{ payloadInBackground }, rec] = await Promise.all([import("../lib/live-font"), api.getFont(f.id)]);
+      const [{ payloadInBackground }, rec] = await Promise.all([import("../lib/font/live-font"), api.getFont(f.id)]);
       if (!mounted) return;
       const copy = await api.createFont(await payloadInBackground({ ...rec.doc, name: rec.doc.name + " copy" }));
       track("font_duplicated");

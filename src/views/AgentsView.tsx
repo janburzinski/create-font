@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
-import { api } from "../lib/api";
-import { accountId } from "../lib/auth";
-import { toast } from "../lib/toasts";
+import { api } from "../lib/data/api";
+import { accountId } from "../lib/data/auth";
+import { toast } from "../lib/app/toasts";
 import { Icon } from "../components/ui/Icon";
 
 const url = `${location.origin}/mcp`;

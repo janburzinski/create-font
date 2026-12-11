@@ -2,19 +2,19 @@ import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on }
 import type { FontDoc } from "../types/font";
 import { CHARSET } from "../constants/charset";
 import { PANGRAMS } from "../constants/charset";
-import { compileGlyph } from "../lib/compile";
-import { liveFamily } from "../lib/store";
-import { downloadFont, fileName } from "../lib/otf";
-import { fontNames } from "../lib/font-info";
-import { FontInfoDialog } from "../components/FontInfo";
+import { compileGlyph } from "../lib/glyphs/compile";
+import { liveFamily } from "../lib/data/store";
+import { downloadFont, fileName } from "../lib/export/otf";
+import { fontNames } from "../lib/font/font-info";
+import { FontInfoDialog } from "../components/export/FontInfoDialog";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Icon } from "../components/ui/Icon";
-import { play } from "../lib/sound";
-import { KerningPanel } from "../components/KerningPanel";
-import { TextImageButton } from "../components/TextImage";
+import { play } from "../lib/sound/sound";
+import { KerningPanel } from "../components/editor/KerningPanel";
+import { TextImageButton } from "../components/export/TextImageButton";
 
-const WebFontDialog = lazy(() => import("../components/WebFont").then(({ WebFontDialog }) => ({ default: WebFontDialog })));
-const FamilyDialog = lazy(() => import("../components/FamilyExport").then(({ FamilyDialog }) => ({ default: FamilyDialog })));
+const WebFontDialog = lazy(() => import("../components/export/WebFontDialog").then(({ WebFontDialog }) => ({ default: WebFontDialog })));
+const FamilyDialog = lazy(() => import("../components/export/FamilyDialog").then(({ FamilyDialog }) => ({ default: FamilyDialog })));
 
 export function TestView(props: { doc: FontDoc }) {
   const [text, setText] = createSignal(PANGRAMS[1] + "\n" + PANGRAMS[2]);

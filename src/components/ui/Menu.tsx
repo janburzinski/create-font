@@ -1,23 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "./Icon";
-
-export interface MenuItem {
-  label: string;
-  icon?: string;
-  hint?: string;
-  disabled?: boolean;
-  /** makes the item one of a set of choices, ticked when chosen */
-  checked?: boolean;
-  /** with checked: an on/off setting of its own rather than one of a set */
-  checkbox?: boolean;
-  /** plays no interface sound of its own */
-  silent?: boolean;
-  onSelect: () => void;
-}
-
-/** A line between groups, or a quiet title over the group below it. */
-export type MenuEntry = MenuItem | { separator: true } | { heading: string };
+import type { MenuEntry } from "../../types/ui";
 
 /** A small menu that drops down from a button, right-aligned to it, kept inside the window. */
 export function Menu(props: {

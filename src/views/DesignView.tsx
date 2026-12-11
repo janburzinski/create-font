@@ -1,9 +1,9 @@
 import { For, Show, createComputed, createSignal } from "solid-js";
-import type { Cap, FontDoc, Join, Params } from "../types/font";
-import { DEFAULT_METRICS, DEFAULT_PARAMS, METRIC_SPECS, PRESETS, SHAPE_SPECS, SPACING_SPECS, STROKE_SPECS, type ParamSpec } from "../constants/defaults";
-import { commit, fitGlyphs, setMetric, setParam, setParams } from "../lib/store";
-import { frameUpdate } from "../lib/frame";
-import { Stage } from "../components/Stage";
+import type { Cap, FontDoc, Join, Params, ParamSpec } from "../types/font";
+import { DEFAULT_METRICS, DEFAULT_PARAMS, METRIC_SPECS, PRESETS, SHAPE_SPECS, SPACING_SPECS, STROKE_SPECS } from "../constants/defaults";
+import { commit, fitGlyphs, setMetric, setParam, setParams } from "../lib/data/store";
+import { frameUpdate } from "../lib/app/frame";
+import { Stage } from "../components/editor/Stage";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Segmented } from "../components/ui/Segmented";
 import { Icon } from "../components/ui/Icon";

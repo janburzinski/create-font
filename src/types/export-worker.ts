@@ -1,5 +1,5 @@
 import type { FontDoc } from "./font";
-import type { BuiltFont, FontFormat } from "../lib/webfont";
+import type { FontFormat, BuiltFont } from "./export";
 
 export interface ExportRequest {
   id: number;

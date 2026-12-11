@@ -1,0 +1,22 @@
+/* ---------- library ---------- */
+.library { height: 100%; overflow: auto; }
+.library-inner { max-width: 1180px; margin: 0 auto; padding: 56px 32px 80px; }
+.lib-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; flex-wrap: wrap; }
+.lib-hero h1 { font-size: 22px; font-weight: 500; letter-spacing: -0.015em; margin: 0 0 4px; }
+.lib-hero p { margin: 0; color: var(--text-2); max-width: 60ch; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.card {
+  display: flex; flex-direction: column; text-align: left; padding: 0; cursor: pointer; color: inherit;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden;
+  transition: border-color 0.15s;
+}
+.card:hover { border-color: var(--line-strong); }
+.card-preview { height: 148px; display: grid; place-items: center; padding: 22px; background: var(--bg-sunk); border-bottom: 1px solid var(--line); color: var(--text); }
+.card-preview svg { width: 100%; height: 100%; }
+.card-body { padding: 12px 10px 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 2px; }
+.card-body .title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-body .sub { grid-column: 1 / -1; grid-row: 2; margin-top: -2px; }
+.card-body .sub { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-new { align-items: center; justify-content: center; gap: 8px; min-height: 222px; color: var(--text-2); background: transparent; border-style: dashed; font-size: 14px; }
+.card-new:hover { color: var(--text); background: var(--panel); }
+.empty { padding: 60px 20px; text-align: center; color: var(--text-2); }

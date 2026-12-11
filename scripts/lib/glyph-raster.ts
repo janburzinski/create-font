@@ -1,5 +1,5 @@
 import type { FontDoc, Vec } from "../../src/types/font";
-import { compileGlyph } from "../../src/lib/compile";
+import { compileGlyph } from "../../src/lib/glyphs/compile";
 
 /** A glyph's outline filled (nonzero) into a bitmap, `pxPerEm` pixels to the em, with a 2 px margin. */
 export function rasterize(doc: FontDoc, char: string, pxPerEm = 200) {

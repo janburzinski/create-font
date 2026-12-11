@@ -1,0 +1,123 @@
+:root {
+  color-scheme: dark;
+  --chrome: #0a0a0a;
+  --bg: #141414;
+  --bg-sunk: #101010;
+  --panel: #1a1a1a;
+  --panel-2: #202020;
+  --panel-3: #262626;
+  --line: #242424;
+  --line-strong: #303030;
+  --text: #ededed;
+  --text-2: #a1a1a1;
+  --text-3: #8a8a8a;
+  --accent: #5b7cfa;
+  --accent-soft: rgba(91, 124, 250, 0.16);
+  --ink: #f0c75e;
+  --ink-soft: rgba(240, 199, 94, 0.16);
+  --score: #8a9cf0;
+  --ok: #5ec27a;
+  --danger: #f06a5d;
+  --sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --r: 8px;
+  --r-lg: 10px;
+  --hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --btn-hover-line: #3a3a3a;
+  --btn-active: #1c1c1c;
+  --btn-active-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  --pressed-line: #444;
+  --primary: #ededed;
+  --primary-fg: #0a0a0a;
+  --primary-hover: #fff;
+  --primary-active: #d9d9d9;
+  --primary-hi: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --hatch: rgba(240, 199, 94, 0.13);
+  --grid: rgba(255, 255, 255, 0.025);
+  --ghost: rgba(255, 255, 255, 0.045);
+  --node-sel-line: #fff3c9;
+  --snap: #ff5c8a;
+  --danger-line: rgba(240, 106, 93, 0.5);
+  --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  --shadow-sheet: 0 30px 80px -20px rgba(0, 0, 0, 0.85);
+  --shadow-side: -20px 0 40px -20px rgba(0, 0, 0, 0.8);
+  --shadow-toast: 0 12px 30px -8px rgba(0, 0, 0, 0.8);
+  --scrim: rgba(0, 0, 0, 0.4);
+  --scrim-strong: rgba(0, 0, 0, 0.6);
+  --dock-bg: #222222;
+  --dock-line: #3a3a3a;
+  --dock-ink: #d4d4d4;
+  --dock-hover: rgba(255, 255, 255, 0.08);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --chrome-h: 52px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --chrome: #f3f3f3;
+  --bg: #ffffff;
+  --bg-sunk: #fafafa;
+  --panel: #ffffff;
+  --panel-2: #f6f6f6;
+  --panel-3: #eeeeee;
+  --line: #e6e6e6;
+  --line-strong: #d9d9d9;
+  --text: #171717;
+  --text-2: #5c5c5c;
+  --text-3: #6e6e6e;
+  --accent: #3d5ce6;
+  --accent-soft: rgba(61, 92, 230, 0.14);
+  --ink: #b47a05;
+  --ink-soft: rgba(180, 122, 5, 0.14);
+  --score: #4f63d2;
+  --ok: #1d8f46;
+  --danger: #cf3a2c;
+  --hi: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --btn-hover-line: #c9c9c9;
+  --btn-active: #e9e9e9;
+  --btn-active-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  --pressed-line: #c4c4c4;
+  --primary: #171717;
+  --primary-fg: #ffffff;
+  --primary-hover: #000000;
+  --primary-active: #2e2e2e;
+  --primary-hi: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --hatch: rgba(180, 122, 5, 0.12);
+  --grid: rgba(0, 0, 0, 0.035);
+  --ghost: rgba(0, 0, 0, 0.05);
+  --node-sel-line: #ffffff;
+  --snap: #e0306a;
+  --danger-line: rgba(207, 58, 44, 0.45);
+  --shadow-pop: 0 12px 32px -12px rgba(0, 0, 0, 0.18), 0 2px 6px -2px rgba(0, 0, 0, 0.06);
+  --shadow-sheet: 0 30px 80px -20px rgba(0, 0, 0, 0.25);
+  --shadow-side: -16px 0 32px -16px rgba(0, 0, 0, 0.14);
+  --shadow-toast: 0 12px 30px -8px rgba(0, 0, 0, 0.16);
+  --scrim: rgba(0, 0, 0, 0.18);
+  --scrim-strong: rgba(0, 0, 0, 0.3);
+  --dock-bg: #ffffff;
+  --dock-line: #d4d4d4;
+  --dock-ink: #3a3a3a;
+  --dock-hover: rgba(0, 0, 0, 0.05);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--chrome); color: var(--text); }
+body {
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+#root { height: 100%; }
+button, input, textarea, select { font: inherit; color: inherit; }
+::selection { background: var(--accent-soft); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* no double-tap zoom on controls; pinch zoom of the page stays available */
+html { touch-action: manipulation; }
+.muted { color: var(--text-2); }
+.faint { color: var(--text-3); }

@@ -2,10 +2,10 @@ import { For, Show, createSignal, createUniqueId, onCleanup, onMount, type JSX }
 import { SOUND_CANDIDATES, SOUND_EVENTS } from "../constants/sounds";
 import { DEFAULT_SOUNDS } from "../constants/sound-defaults";
 import type { SoundCandidate, SoundConfig, SoundName } from "../types/sound";
-import { audioOut, audition, choose, currentSetup, isOverridden, onSetupChange, setupFor } from "../lib/sound-engine";
-import { playSynth } from "../lib/sound-synth";
-import { play, soundOn, toggleSound } from "../lib/sound";
-import { toast } from "../lib/toasts";
+import { audioOut, audition, choose, currentSetup, isOverridden, onSetupChange, setupFor } from "../lib/sound/sound-engine";
+import { playSynth } from "../lib/sound/sound-synth";
+import { play, soundOn, toggleSound } from "../lib/sound/sound";
+import { toast } from "../lib/app/toasts";
 import { Segmented } from "../components/ui/Segmented";
 import { RulerSlider } from "../components/ui/RulerSlider";
 import { Icon } from "../components/ui/Icon";

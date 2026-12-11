@@ -1,0 +1,13 @@
+import { dragBox } from "../../src/lib/glyphs/transform";
+const b0 = { minX: 0, maxX: 400, minY: -10, maxY: 500 };
+const ys = [{ at: 0, label: "baseline" }, { at: 500, label: "x-height" }, { at: 700, label: "cap height" }];
+const snap = { xs: [], ys, threshold: 12 };
+const show = (n: string, r: ReturnType<typeof dragBox>) => console.log(n, JSON.stringify(Object.fromEntries(Object.entries(r.box).map(([k, v]) => [k, Math.round(v)]))), r.guides.map((g) => g.label).join(","));
+show("se sideways (grows)", dragBox(b0, "se", 100, 0, { shift: false, fromCenter: false }, snap));
+show("ne up to cap (snaps)", dragBox(b0, "ne", 10, 195, { shift: false, fromCenter: false }, snap));
+show("n edge to cap", dragBox(b0, "n", 0, 196, { shift: false, fromCenter: false }, snap));
+show("e edge stretch", dragBox(b0, "e", 80, 0, { shift: false, fromCenter: false }, snap));
+show("sw shift free", dragBox(b0, "sw", -50, -30, { shift: true, fromCenter: false }, snap));
+show("move near baseline", dragBox(b0, "move", 3, 5, { shift: false, fromCenter: false }, snap));
+show("ne alt from centre", dragBox(b0, "ne", 40, 40, { shift: false, fromCenter: true }, snap));
+show("collapse guard", dragBox(b0, "e", -900, 0, { shift: false, fromCenter: false }, snap));

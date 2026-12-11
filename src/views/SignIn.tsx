@@ -1,8 +1,8 @@
 import { createEffect, createSignal, onCleanup, Show, type JSX } from "solid-js";
-import { announceSignIn, authClient } from "../lib/auth";
-import { deviceFontName, hasDeviceFont } from "../lib/device-font";
-import { track } from "../lib/analytics";
-import { loadTurnstile, turnstileSitekey } from "../lib/turnstile";
+import { announceSignIn, authClient } from "../lib/data/auth";
+import { deviceFontName, hasDeviceFont } from "../lib/data/device-font";
+import { track } from "../lib/app/analytics";
+import { loadTurnstile, turnstileSitekey } from "../lib/app/turnstile";
 
 type Mode = "in" | "up";
 

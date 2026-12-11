@@ -1,0 +1,88 @@
+/* ---------- buttons ---------- */
+.btn {
+  --h: 32px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--h); padding: 0 12px; border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -0.003em;
+  box-shadow: var(--hi);
+  cursor: pointer; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+  touch-action: manipulation;
+}
+a.btn { text-decoration: none; }
+.btn:hover { background: var(--panel-3); border-color: var(--btn-hover-line); }
+.btn:active { background: var(--btn-active); box-shadow: var(--btn-active-shadow); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn svg { width: 14px; height: 14px; flex: none; color: var(--text-2); }
+.btn:hover svg { color: var(--text); }
+.btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); box-shadow: var(--primary-hi); }
+.btn-primary svg, .btn-primary:hover svg { color: var(--primary-fg); }
+.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn-primary:active { background: var(--primary-active); }
+.btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-2); }
+.btn-ghost:hover { background: var(--panel-2); border-color: transparent; color: var(--text); }
+.btn-danger { color: var(--danger); }
+.btn-destructive { background: #c4382d; border-color: #c4382d; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.btn-destructive:hover { background: #d43f33; border-color: #d43f33; }
+.btn-destructive:active { background: #b03227; }
+.btn.is-open { background: var(--panel-3); color: var(--text); }
+.btn-sm { --h: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 6px; }
+.btn-lg { --h: 36px; padding: 0 14px; font-size: 13.5px; }
+.btn-icon { width: var(--h); padding: 0; }
+.btn[aria-pressed="true"], .btn.is-on { background: var(--panel-3); border-color: var(--pressed-line); color: var(--text); }
+.btn[aria-pressed="true"] svg { color: var(--text); }
+.btn .chev { color: var(--text-3); margin-right: -3px; }
+
+/* segmented control */
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--bg-sunk); border: 1px solid var(--line); }
+.seg button {
+  height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--text-2); font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  transition: color 0.12s, background-color 0.12s; touch-action: manipulation;
+}
+.seg button svg { width: 14px; height: 14px; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--panel-3); border-color: var(--line-strong); color: var(--text); box-shadow: var(--hi); }
+
+/* inputs */
+.input {
+  height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line-strong); outline: none;
+  background: var(--bg-sunk); color: var(--text); font-size: 13px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input::placeholder { color: var(--text-3); }
+textarea.input { height: auto; padding: 10px; resize: vertical; }
+.num-input { width: 72px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; height: 28px; padding: 0 8px; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.card-title { font-size: 14px; font-weight: 500; color: var(--text); }
+.card-sub { font-size: 13px; color: var(--text-2); }
+.label { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--panel-3); color: var(--text-2); border: 1px solid var(--line-strong); }
+.chip { font-family: var(--mono); font-size: 11.5px; padding: 2px 6px; border-radius: 4px; background: var(--panel-3); color: var(--text-2); }
+
+/* ---------- ruler slider ---------- */
+.ruler { display: grid; gap: 6px; min-width: 0; }
+.ruler-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ruler-head .name { font-size: 13px; color: var(--text-2); }
+.ruler-head .val { font-family: var(--mono); font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.ruler-track {
+  --v: 0.5; position: relative; height: 28px; border-radius: 6px; cursor: ew-resize; touch-action: pan-y;
+  background: var(--bg-sunk); border: 1px solid var(--line);
+  user-select: none; -webkit-user-select: none; overflow: hidden;
+}
+.ruler-track:hover { border-color: var(--line-strong); }
+.ruler-track:has(input:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ruler-fill {
+  position: absolute; inset: 0 auto 0 0; width: calc(10px + var(--v) * (100% - 20px)); pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 6px);
+}
+.ruler-ticks { position: absolute; inset: 0 10px; pointer-events: none; }
+.ruler-ticks i { position: absolute; bottom: 5px; width: 1px; height: 4px; background: var(--text-3); opacity: 0.5; }
+.ruler-ticks i.major { height: 8px; opacity: 0.75; }
+.ruler-ticks i.def { background: var(--score); opacity: 0.9; height: 10px; }
+.ruler-bar { position: absolute; top: 3px; bottom: 3px; left: calc(10px + var(--v) * (100% - 20px)); width: 2px; margin-left: -1px; border-radius: 2px; background: var(--ink); pointer-events: none; }
+.ruler-track input { position: absolute; inset: 0; opacity: 0; pointer-events: none; width: 100%; }

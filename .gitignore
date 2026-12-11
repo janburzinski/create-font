@@ -6,3 +6,7 @@ dist
 .DS_Store
 
 scripts/sounds/raw
+
+# screenshots written by the e2e scripts
+scripts/**/shell-before
+scripts/**/shell-after

@@ -1,0 +1,63 @@
+/* ---------- dialog ---------- */
+dialog.modal { border: 1px solid var(--line-strong); padding: 0; color: var(--text); background: var(--panel); border-radius: 12px; width: min(540px, calc(100vw - 32px)); box-shadow: var(--shadow-sheet); }
+dialog.modal::backdrop { background: var(--scrim-strong); }
+dialog.modal[open] { animation: pop 0.18s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: translateY(4px) scale(0.99); } }
+.modal-head { padding: 20px 20px 4px; }
+.modal-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.modal-head p { margin: 4px 0 0; color: var(--text-2); }
+.modal-body { padding: 16px 20px; display: grid; gap: 14px; }
+.apps-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+.apps-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.apps-row + .apps-row { border-top: 1px solid var(--line); }
+.apps-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.apps-info b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-info span { font-size: 12px; }
+.apps-url { display: flex; gap: 8px; }
+.agents-url { flex: 1; min-width: 0; display: flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; user-select: all; -webkit-user-select: all; cursor: text; }
+.agents-url::-webkit-scrollbar { display: none; }
+.agents-url:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.agents-url-scheme { color: var(--text-3); }
+.agents-url-host { color: var(--text); font-weight: 500; }
+.agents-url-path { color: var(--accent); }
+.agents-inner { max-width: 760px; margin: 0 auto; padding: 56px 32px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+.agents-inner .lib-hero { margin-bottom: 0; }
+.agents-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.btn-ghost[aria-current="page"] { background: var(--panel-2); color: var(--text); }
+.agents-section h2 { margin: 0; font-size: 14px; font-weight: 500; }
+.agents-clients { justify-self: start; flex-wrap: wrap; position: relative; }
+/* the chosen app's highlight is one element that slides; the buttons themselves stay flat */
+.agents-clients button { position: relative; z-index: 1; }
+.agents-clients button[aria-pressed="true"] { background: transparent; border-color: transparent; box-shadow: none; }
+.agents-pill { position: absolute; top: 0; left: 0; border-radius: 6px; background: var(--panel-3); border: 1px solid var(--line-strong); box-shadow: var(--hi); pointer-events: none; }
+.agents-clients.glide .agents-pill { transition: transform 0.22s var(--ease), width 0.22s var(--ease), height 0.22s var(--ease); }
+.agents-steps { overflow: hidden; }
+.agents-steps.glide { transition: height 0.22s var(--ease); }
+/* every app's steps share one cell and only the chosen one shows: the text swaps in one frame
+   (a fade would leave an empty or doubled frame), while the box eases to the new height */
+.agents-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+.agents-pane { grid-area: 1 / 1; align-self: start; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; visibility: hidden; }
+.agents-pane[data-active="true"] { visibility: visible; }
+.agents-steps p { margin: 0; color: var(--text-2); }
+/* the copy button sits in the code box's bottom-right corner; the code keeps clear of it */
+.agents-code { position: relative; }
+.agents-code .btn { position: absolute; right: 6px; bottom: 6px; }
+.agents-code pre { margin: 0; padding: 10px 96px 10px 12px; min-height: 40px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-x: auto; white-space: pre; }
+.agents-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.agents-card { padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.agents-card svg { width: 16px; height: 16px; color: var(--text-2); margin-bottom: 6px; }
+.agents-card b { font-weight: 500; }
+.agents-card span { color: var(--text-2); font-size: 13px; }
+.agents-prompts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.agents-prompts li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 12px 12px 16px; color: var(--text); }
+.agents-prompts li span { flex: 1; }
+@media (max-width: 640px) { .agents-inner { padding: 32px 16px 64px; } }
+.modal-foot { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
+.choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice { text-align: left; padding: 14px; border-radius: var(--r); cursor: pointer; background: var(--bg-sunk); color: var(--text); border: 1px solid var(--line); display: grid; gap: 4px; transition: border-color 0.12s; }
+.choice:hover { border-color: var(--line-strong); }
+.choice[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.choice b { font-weight: 500; }
+.choice span { color: var(--text-2); font-size: 13px; }
+.choice svg.glyph-demo { height: 40px; width: 100%; margin-bottom: 6px; color: var(--text-2); }
+.keybox { font-family: var(--mono); font-size: 12px; padding: 8px 10px; border-radius: 7px; background: var(--bg-sunk); border: 1px solid var(--line); word-break: break-all; user-select: all; }

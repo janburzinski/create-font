@@ -162,3 +162,41 @@ export interface InkPoint {
   y: number;
   p?: number;
 }
+
+export interface FontNames {
+  /** the family as typed (name ID 16, or 1 for regular/bold/italic) */
+  family: string;
+  /** the full style: "Regular", "Black Italic", or a custom one */
+  style: string;
+  weight: number;
+  italic: boolean;
+  /** name IDs 1 and 2: style-linked family and Regular / Bold / Italic / Bold Italic */
+  legacyFamily: string;
+  legacyStyle: string;
+  /** set when the style isn't one of the four: name IDs 16 and 17 */
+  typographic: boolean;
+  bold: boolean;
+  fullName: string;
+  postScript: string;
+  version: string;
+  revision: number;
+  vendor: string;
+  fsType: number;
+}
+
+export interface ParamSpec {
+  key: keyof Params;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+  hint?: string;
+}
+
+export interface MetricSpec {
+  key: keyof Metrics;
+  label: string;
+  min: number;
+  max: number;
+}
