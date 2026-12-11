@@ -1,12 +1,6 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-
-export interface AuthEnv {
-  DB: D1Database;
-  BETTER_AUTH_SECRET: string;
-  /** Cloudflare Turnstile secret: sign-up needs a solved challenge */
-  TURNSTILE_SECRET?: string;
-}
+import type { AuthEnv } from "./types/env";
 
 /** Asks Cloudflare whether the Turnstile token from the sign-up form is real, fresh and unused. */
 async function humanCheck(secret: string, token: string, ip: string | null): Promise<boolean> {

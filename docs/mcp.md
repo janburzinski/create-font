@@ -33,12 +33,12 @@ Add it as a remote MCP server in your client. The first time, a create page asks
 flowchart LR
   A[MCP client] -- POST /mcp + Bearer token --> W[Worker: workers-oauth-provider]
   W --> D[(LiveLink Durable Object, one per account)]
-  D -- WebSocket --> T[your create tab: src/lib/live-ops.ts]
+  D -- WebSocket --> T[your create tab: src/lib/agent/live-ops.ts]
 ```
 
 - `worker/index.ts`: OAuth provider (`/authorize`, `/oauth/token`, `/oauth/register`, `/.well-known/*`), `/mcp`, `/api/live`
-- `worker/mcp.ts`: tools and server instructions; `worker/live.ts`: relay; `worker/authorize.ts`: consent page
-- `src/lib/live-link.ts`: the tab's connection; `src/lib/live-ops.ts`: what each tool does
+- `worker/mcp/server.ts`: tools and server instructions; `worker/mcp/live-link.ts`: relay; `worker/routes/authorize.ts`: consent page
+- `src/lib/agent/live-link.ts`: the tab's connection; `src/lib/agent/live-ops.ts`: what each tool does
 
 ## Safety
 
@@ -51,7 +51,7 @@ flowchart LR
 ## Testing
 
 ```sh
-bun scripts/mcp-harness.ts http://localhost:5199 <tmp>   # signs in, OAuth, keeps an editor tab open
-bun scripts/mcp-e2e.ts                                   # 16 checks: every tool, end to end
-bun scripts/mcp-call.ts <tool> '<json>'                  # call one tool
+bun scripts/e2e/mcp-harness.ts http://localhost:5199 <tmp>   # signs in, OAuth, keeps an editor tab open
+bun scripts/e2e/mcp-e2e.ts                                   # 16 checks: every tool, end to end
+bun scripts/e2e/mcp-call.ts <tool> '<json>'                  # call one tool
 ```

@@ -1,20 +1,8 @@
 import { For, createMemo } from "solid-js";
-import { capture } from "../../lib/pointer";
-import { fmtNum } from "../../lib/format";
-import { play } from "../../lib/sound";
-
-export interface RulerProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-  def?: number;
-  hint?: string;
-  onInput: (v: number) => void;
-  onCommit?: () => void;
-}
+import { capture } from "../../lib/app/pointer";
+import { fmtNum } from "../../lib/app/format";
+import { play } from "../../lib/sound/sound";
+import type { RulerProps } from "../../types/ui";
 
 const TICKS = 20;
 

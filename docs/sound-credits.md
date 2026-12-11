@@ -13,7 +13,7 @@ bun scripts/sounds/build.ts   # writes public/sounds/<candidate>-<take>.mp3
 
 `src/constants/sounds.ts` lists every candidate: its source, the exact cuts (seconds into the raw file) and the processing. `build.ts` runs ffmpeg for each cut: denoise (pencil takes only), high-pass and low-pass, line the transient up 3 ms into the file, fade in 2 ms and out over the tail, level every file to the same attack loudness (loudest 20 ms at -14 dBFS RMS, peaks under -1 dBFS), then encode mono MP3 (44.1 kHz, 64 kbps), which every browser decodes. Running it again gives byte-identical files.
 
-The mix (level, pitch, filters, variation per event) is applied live by `src/lib/sound-engine.ts` from `src/constants/sound-defaults.ts`. Default levels come from each recording's K-weighted loudness over its first 100 ms, set relative to a press: tab -3 dB, toggles 0 / -1, tick -9, snap -4, stroke -8, undo -3, success and error +1. The press sits where the old synthesised click did.
+The mix (level, pitch, filters, variation per event) is applied live by `src/lib/sound/sound-engine.ts` from `src/constants/sound-defaults.ts`. Default levels come from each recording's K-weighted loudness over its first 100 ms, set relative to a press: tab -3 dB, toggles 0 / -1, tick -9, snap -4, stroke -8, undo -3, success and error +1. The press sits where the old synthesised click did.
 
 ## Sources
 

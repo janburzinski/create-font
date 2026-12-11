@@ -41,3 +41,44 @@ export interface MutateOpts {
   /** Keep a drag or slider change out of history until commit(). */
   transient?: boolean;
 }
+
+export type ThemePref = "system" | "light" | "dark";
+
+export type AccountState = "guest" | "signed-in" | "pending";
+
+export interface MenuItem {
+  label: string;
+  icon?: string;
+  hint?: string;
+  disabled?: boolean;
+  /** makes the item one of a set of choices, ticked when chosen */
+  checked?: boolean;
+  /** with checked: an on/off setting of its own rather than one of a set */
+  checkbox?: boolean;
+  /** plays no interface sound of its own */
+  silent?: boolean;
+  onSelect: () => void;
+}
+
+/** A line between groups, or a quiet title over the group below it. */
+export type MenuEntry = MenuItem | { separator: true } | { heading: string };
+
+export interface RulerProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+  def?: number;
+  hint?: string;
+  onInput: (v: number) => void;
+  onCommit?: () => void;
+}
+
+export interface ImageChoice {
+  label: string;
+  format: "svg" | "png";
+  ink: string;
+  background?: string;
+}

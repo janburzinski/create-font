@@ -1,4 +1,4 @@
-import type { Metrics, Params } from "../types/font";
+import type { Metrics, Params, ParamSpec, MetricSpec } from "../types/font";
 
 export const DEFAULT_METRICS: Metrics = {
   upm: 1000,
@@ -24,17 +24,6 @@ export const DEFAULT_PARAMS: Params = {
   cap: "round",
   join: "round",
 };
-
-export interface ParamSpec {
-  key: keyof Params;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-  hint?: string;
-}
-
 export const STROKE_SPECS: ParamSpec[] = [
   { key: "weight", label: "Weight", min: 8, max: 240, step: 1, hint: "Pen width in font units" },
   { key: "contrast", label: "Contrast", min: 0, max: 1, step: 0.01, hint: "Thick and thin, like a broad nib" },
@@ -55,14 +44,6 @@ export const SPACING_SPECS: ParamSpec[] = [
   { key: "overshoot", label: "Overshoot", min: 0, max: 40, step: 1 },
   { key: "kerning", label: "Kerning", min: 0, max: 1.5, step: 0.05, unit: "×", hint: "How strongly pairs like AV and To move together to even out the space" },
 ];
-
-export interface MetricSpec {
-  key: keyof Metrics;
-  label: string;
-  min: number;
-  max: number;
-}
-
 export const METRIC_SPECS: MetricSpec[] = [
   { key: "ascender", label: "Ascender", min: 500, max: 1000 },
   { key: "capHeight", label: "Cap height", min: 400, max: 900 },

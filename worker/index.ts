@@ -1,20 +1,17 @@
 import { OAuthProvider, insufficientScope, type OAuthHelpers, type OAuthResourceAuth } from "@cloudflare/workers-oauth-provider";
-import { getAuth, type AuthEnv } from "./auth";
+import { getAuth } from "./auth";
 import { capture, proxyIngest } from "./analytics";
-import { authorize, FONT_SCOPE } from "./authorize";
-import { fontRoutes } from "./font-routes";
-import type { LiveLink } from "./live";
-import { handleMcp, type McpProps } from "./mcp";
+import { authorize } from "./routes/authorize";
+import { fontRoutes } from "./routes/fonts";
+import type { LiveLink } from "./mcp/live-link";
+import { handleMcp } from "./mcp/server";
 import { HttpError, json } from "./utils/http";
-import { allowed, limitByIp, tooManyRequests, type RateLimitEnv } from "./utils/rate-limit";
+import { allowed, limitByIp, tooManyRequests } from "./utils/rate-limit";
+import type { AuthEnv, RateLimitEnv, Env } from "./types/env";
+import type { McpProps } from "./types/mcp";
+import { FONT_SCOPE } from "./constants/mcp";
 
-export { LiveLink } from "./live";
-
-export interface Env extends AuthEnv, RateLimitEnv {
-  LIVE: DurableObjectNamespace<LiveLink>;
-  OAUTH_KV: KVNamespace;
-}
-
+export { LiveLink } from "./mcp/live-link";
 type AppEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
 /** One MCP request: generous for a batch of glyphs, small enough that a single call can't stall the editor. */

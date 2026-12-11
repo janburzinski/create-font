@@ -8,11 +8,11 @@ Live: https://font-create.janburzinski.de
 
 Every glyph is a **skeleton**: centre lines drawn by a pen. The pen is an ellipse (round at zero contrast, a flat nib at full contrast), so one set of parameters (weight, contrast, pen angle, width, slant, roundness, wobble, metrics, spacing) reshapes the whole font at once.
 
-- `src/lib/template.ts`: the 97 built-in skeletons, written in a small path language that refers to metrics (`x`, `c`, `a`, `d`) and pen size (`h`).
-- `src/lib/stroke.ts`: expands skeletons into ink with the elliptical pen, then `compile.ts` merges everything with a Clipper union.
-- `src/lib/fit.ts`: turns handwriting (with Apple Pencil pressure) into editable Bézier skeletons, and fits outlines for "Expand to outline".
-- `src/lib/otf.ts`: builds the OpenType file with opentype.js and loads it live via `FontFace` for the Test view.
-- `src/lib/woff2.ts` and `src/lib/brotli.ts`: WOFF2 for the web with a small built-in Brotli encoder; `src/lib/webfont.ts` builds family members (pen weight per weight class, slant for italics) and their `@font-face` CSS, `src/lib/zip.ts` packs them. Run `bun scripts/webfont-check.ts`.
+- `src/lib/glyphs/template.ts`: the 97 built-in skeletons, written in a small path language that refers to metrics (`x`, `c`, `a`, `d`) and pen size (`h`).
+- `src/lib/glyphs/stroke.ts`: expands skeletons into ink with the elliptical pen, then `compile.ts` merges everything with a Clipper union.
+- `src/lib/glyphs/fit.ts`: turns handwriting (with Apple Pencil pressure) into editable Bézier skeletons, and fits outlines for "Expand to outline".
+- `src/lib/export/otf.ts`: builds the OpenType file with opentype.js and loads it live via `FontFace` for the Test view.
+- `src/lib/export/woff2.ts` and `src/lib/export/brotli.ts`: WOFF2 for the web with a small built-in Brotli encoder; `src/lib/export/webfont.ts` builds family members (pen weight per weight class, slant for italics) and their `@font-face` CSS, `src/lib/export/zip.ts` packs them. Run `bun scripts/checks/webfont-check.ts`.
 - `worker/index.ts`: a Cloudflare Worker API over D1 for fonts and versions.
 
 ## Workspaces
@@ -66,12 +66,15 @@ Local development on `localhost` isn't limited; send `x-test-rate-limits: 1` to 
 
 ## Develop
 
+Where code goes and how to check a change: [AGENTS.md](AGENTS.md).
+
+
 ```sh
 bun install
 cp .dev.vars.example .dev.vars   # then fill in the values
 bunx wrangler d1 migrations apply create --local
 bun run dev                # vite + the worker in workerd, http://localhost:5173
-bun scripts/smoke.ts       # compile every glyph for every preset
+bun scripts/checks/smoke.ts       # compile every glyph for every preset
 ```
 
 ## Deploy

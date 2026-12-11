@@ -1,8 +1,8 @@
-export const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-export const LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
-export const DIGITS = "0123456789".split("");
-export const PUNCT = ".,:;!?'\"-–—…()[]{}/\\|&#%+=*_<>@$€‘’‚“”„«»‹›¡¿·•~^`".split("");
-export const SYMBOLS = "£¥¢°×÷±©®§¶™†‡‰−ªº¹²³¼½¾µ¬¦ƒ´¨¯¸ˆ˜".split("");
+const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
+const DIGITS = "0123456789".split("");
+const PUNCT = ".,:;!?'\"-–—…()[]{}/\\|&#%+=*_<>@$€‘’‚“”„«»‹›¡¿·•~^`".split("");
+const SYMBOLS = "£¥¢°×÷±©®§¶™†‡‰−ªº¹²³¼½¾µ¬¦ƒ´¨¯¸ˆ˜".split("");
 /**
  * Accented and extra Latin letters: enough for German, French, Spanish, Portuguese, Italian, Danish,
  * Norwegian, Swedish, Finnish, Icelandic, Polish, Czech, Slovak, Hungarian, Romanian, Croatian,

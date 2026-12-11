@@ -1,19 +1,20 @@
 import { ErrorBoundary, Match, Show, Suspense, Switch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { ChromeBar } from "./components/AppChrome";
-import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
-import { signOut } from "./lib/account";
-import { accountId, forgetPreAccountData, session } from "./lib/auth";
-import { forgetIdentity, identify, startAnalytics, trackPage } from "./lib/analytics";
-import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
-import { installInterfaceSounds } from "./lib/sound";
-import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/toasts";
-import { linkAccount } from "./lib/live-link";
-import { setRequestAccount } from "./lib/api";
-import { theme } from "./lib/theme";
+import { ChromeBar } from "./components/chrome/AppChrome";
+import { hasDeviceFont } from "./lib/data/device-font";
+import { signOut } from "./lib/data/account";
+import { accountId, forgetPreAccountData, session } from "./lib/data/auth";
+import { forgetIdentity, identify, startAnalytics, trackPage } from "./lib/app/analytics";
+import { navigate, rememberReturn, route, takeReturn } from "./lib/app/router";
+import { installInterfaceSounds } from "./lib/sound/sound";
+import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/app/toasts";
+import { linkAccount } from "./lib/agent/live-link";
+import { setRequestAccount } from "./lib/data/api";
+import { theme } from "./lib/app/theme";
 import { Icon } from "./components/ui/Icon";
-import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
+import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/app/ui-state";
 import { SignIn } from "./views/SignIn";
+import { DEVICE_FONT_ID } from "./constants/device-font";
 
 const Toaster = lazy(() => loadSonner().then(({ Toaster }) => ({ default: Toaster })));
 const Library = lazy(() => import("./views/Library").then(({ Library }) => ({ default: Library })));
@@ -21,15 +22,15 @@ const DesignView = lazy(() => import("./views/DesignView").then(({ DesignView })
 const GlyphsView = lazy(() => import("./views/GlyphsView").then(({ GlyphsView }) => ({ default: GlyphsView })));
 const WriteView = lazy(() => import("./views/WriteView").then(({ WriteView }) => ({ default: WriteView })));
 const TestView = lazy(() => import("./views/TestView").then(({ TestView }) => ({ default: TestView })));
-const Preview = lazy(() => import("./components/Preview").then(({ Preview }) => ({ default: Preview })));
+const Preview = lazy(() => import("./components/panels/Preview").then(({ Preview }) => ({ default: Preview })));
 const AgentsView = lazy(() => import("./views/AgentsView").then(({ AgentsView }) => ({ default: AgentsView })));
 const SoundLab = lazy(() => import("./views/SoundLab").then(({ SoundLab }) => ({ default: SoundLab })));
-const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(({ HistoryPanel }) => ({ default: HistoryPanel })));
+const HistoryPanel = lazy(() => import("./components/panels/HistoryPanel").then(({ HistoryPanel }) => ({ default: HistoryPanel })));
 
 const fontViews = { design: DesignView, glyphs: GlyphsView, write: WriteView, test: TestView };
 
 async function loadEditor() {
-  const [store, bar] = await Promise.all([import("./lib/store"), import("./components/TopBar")]);
+  const [store, bar] = await Promise.all([import("./lib/data/store"), import("./components/chrome/TopBar")]);
   return { store, bar };
 }
 

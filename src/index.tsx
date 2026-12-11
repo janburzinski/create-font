@@ -2,7 +2,7 @@ import { render } from "solid-js/web";
 import "@fontsource-variable/inter";
 import "./styles/geist-mono.css";
 import "./styles/app.css";
-import "./lib/theme";
+import "./lib/app/theme";
 import { App } from "./App";
 
 // After a deploy, a tab opened earlier can ask for a code file that no longer exists.

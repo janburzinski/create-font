@@ -1,20 +1,5 @@
 import { json } from "./http";
-
-/** Workers rate limiters (counted at Cloudflare's edge, no database); limits live in wrangler.jsonc. */
-export interface RateLimitEnv {
-  /** every request a person's IP sends to the Worker */
-  RL_IP?: RateLimit;
-  /** signing in or up, OAuth tokens and consent, per IP */
-  RL_AUTH?: RateLimit;
-  /** registering a new MCP app, per IP */
-  RL_REGISTER?: RateLimit;
-  /** the font API and live link, per account */
-  RL_USER?: RateLimit;
-  /** saving, creating and deleting, per account */
-  RL_WRITE?: RateLimit;
-  /** MCP tool calls, per account */
-  RL_MCP?: RateLimit;
-}
+import type { RateLimitEnv } from "../types/env";
 
 const WAIT_SECONDS = 60;
 

@@ -1,7 +1,6 @@
 import type { EditorTool } from "./ui";
-import type { Bounds, FontDoc, Glyph, GlyphPath, InkPoint, NodeRef, Vec } from "./font";
-import type { Handle, SnapSet } from "../lib/transform";
-import type { MetricSpec } from "../constants/defaults";
+import type { Bounds, FontDoc, Glyph, GlyphPath, InkPoint, NodeRef, Vec, MetricSpec } from "./font";
+import type { Handle, SnapSet } from "./glyphs";
 
 /** Canvas interaction state for the Design stage and the glyph editor (browser-only, unlike ./font). */
 export type StageEdit =
