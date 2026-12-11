@@ -1,5 +1,5 @@
 import { createSignal, Show, type JSX } from "solid-js";
-import { authClient } from "../lib/auth";
+import { announceSignIn, authClient } from "../lib/auth";
 import { deviceFontName, hasDeviceFont } from "../lib/device-font";
 import { track } from "../lib/analytics";
 
@@ -60,7 +60,10 @@ export function SignIn() {
               fetchOptions: { headers: code().trim() ? { "x-invite-code": code().trim() } : {} },
             });
       if (res.error) setError(explain(res.error));
-      else track(mode() === "in" ? "signed_in" : "signed_up");
+      else {
+        announceSignIn();
+        track(mode() === "in" ? "signed_in" : "signed_up");
+      }
     } catch {
       setError("You're offline. Connect to the internet to sign in.");
     } finally {

@@ -11,9 +11,10 @@ import { payloadInBackground, prepareLiveFont } from "./live-font";
 import { hasTemplate } from "./template";
 import { fitToGuides, handwrittenChars } from "./fit-guides";
 import { play } from "./sound";
-import { forgetDraft, readDraft, writeDraft } from "./drafts";
+import { forgetDraft, keepDraft, readDraft, writeDraft } from "./drafts";
 import { accountId, authClient } from "./auth";
 import { toast } from "./toasts";
+import { navigate, route } from "./router";
 
 // ---- document & history -------------------------------------------------------
 
@@ -231,6 +232,10 @@ const isOpen = (font: OpenFont) => opened() === font && font.accountId === owner
 /** The open font lives only in this browser (no account, no history). */
 export const isDeviceFont = () => opened()?.accountId === DEVICE_OWNER;
 const hasDraft = () => saveState() !== "saved" && saveState() !== "idle";
+/** Saving waits for a choice: a conflict, or the font was deleted elsewhere. */
+const paused = () => saveState() === "conflict" || saveState() === "deleted";
+/** Same contents, name included, however each copy was stored. */
+const sameDoc = (a: unknown, b: unknown) => JSON.stringify(normalizeDoc(a)) === JSON.stringify(normalizeDoc(b));
 
 /** Open browser fonts whose copy another tab already moved into an account: they stop writing it. */
 const movedAway = new WeakSet<OpenFont>();
@@ -249,7 +254,7 @@ function changeDoc(next: FontDoc) {
   batch(() => {
     setDoc(next);
     setHistoryTick((tick) => tick + 1);
-    if (saveState() !== "conflict") {
+    if (!paused()) {
       setSaveState("dirty");
       scheduleSave(font, 1200);
     }
@@ -274,8 +279,20 @@ export function flushSave(): Promise<boolean> {
   return font.saving ??= saveChanges(font).finally(() => { font.saving = undefined; });
 }
 
+/** Writes a copy; a conflict with exactly this copy means an earlier write landed but its response got lost. */
+async function writeCopy(font: OpenFont, current: FontDoc): Promise<number> {
+  try {
+    return (await api.saveFont(font.id, { ...payloadOf(current), baseUpdatedAt: font.baseUpdatedAt })).updatedAt;
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 409)) throw error;
+    const record = await api.getFont(font.id);
+    if (sameDoc(record.doc, current)) return record.updatedAt;
+    throw error;
+  }
+}
+
 async function saveChanges(font: OpenFont): Promise<boolean> {
-  if (saveState() === "conflict") return false;
+  if (paused()) return false;
   if (!hasDraft()) return true;
   if (onDevice(font)) return saveOnDevice(font);
 
@@ -283,16 +300,20 @@ async function saveChanges(font: OpenFont): Promise<boolean> {
   while (current && isOpen(font)) {
     setSaveState("saving");
     try {
-      const result = await api.saveFont(font.id, { ...payloadOf(current), baseUpdatedAt: font.baseUpdatedAt });
+      const updatedAt = await writeCopy(font, current);
       if (!isOpen(font)) return false;
-      font.baseUpdatedAt = result.updatedAt;
+      font.baseUpdatedAt = updatedAt;
     } catch (error) {
       if (!isOpen(font)) return false;
       const status = error instanceof ApiError ? error.status : 500;
       persistDraft(font);
+      if (status === 404) {
+        markDeleted(font);
+        return false;
+      }
       setSaveState(status === 409 ? "conflict" : status === 0 ? "offline" : "error");
       if (status === 413) toast("This font is too big to save online. It stays on this device.", "error");
-      // Offline, server hiccups and rate limits retry; a deleted font or rejected request doesn't.
+      // Offline, server hiccups and rate limits retry; a rejected request doesn't.
       if (status === 0 || status >= 500) scheduleSave(font, 6000);
       else if (status === 429) scheduleSave(font, 30_000);
       return false;
@@ -313,6 +334,52 @@ async function saveChanges(font: OpenFont): Promise<boolean> {
     return true;
   }
   return !current;
+}
+
+/** The font was deleted on another device: its document stays here (and its draft survives pruning) until it's kept or left. */
+function markDeleted(font: OpenFont) {
+  keepDraft(font.accountId, font.id);
+  setSaveState("deleted");
+  deletedNotice();
+}
+
+function deletedNotice() {
+  toast("This font was deleted on another device. Your changes are still on this device.", "error", { label: "Keep as a new font", run: () => void keepAsNewFont() });
+}
+
+/** Saves the open document as a new font after its own was deleted elsewhere, and opens it. */
+export function keepAsNewFont() {
+  const font = opened();
+  const current = doc();
+  if (!font || !current || !isOpen(font) || saveState() !== "deleted") return;
+  return font.resolving ??= saveAsNew(font, current).finally(() => { font.resolving = undefined; });
+}
+
+async function saveAsNew(font: OpenFont, current: FontDoc) {
+  try {
+    const created = await api.createFont(payloadOf(current));
+    if (!isOpen(font)) return;
+    const latest = doc();
+    // edits made while it was being created come along as that font's draft
+    if (latest && latest !== current) writeDraft(font.accountId, created.id, latest, created.updatedAt);
+    clearTimeout(font.draftTimer);
+    forgetDraft(font.accountId, font.id);
+    setSaveState("saved");
+    toast(`Saved “${created.name}” as a new font.`);
+    const r = route();
+    navigate({ name: "font", id: created.id, view: r.name === "font" ? r.view : "design" });
+  } catch (error) {
+    if (isOpen(font)) toast(error instanceof Error ? error.message : "Could not save it as a new font", "error");
+  }
+}
+
+/** Tells why ⌘S couldn't save the open account font. */
+export function explainUnsaved() {
+  const state = saveState();
+  if (state === "deleted") deletedNotice();
+  else if (state === "conflict") toast("Not saved: this font was changed on another device. Choose which copy to keep.");
+  else if (state === "offline") toast("Saved on this device, syncing when online");
+  else toast("Couldn't save yet. Your changes are kept on this device.", "error");
 }
 
 let warnedStorageFull = false;
@@ -376,7 +443,7 @@ window.addEventListener("beforeunload", (event) => {
   if (!font || !hasDraft()) return;
   persistDraft(font);
   // the device font is stored in this browser by now, unless its storage is full
-  if (onDevice(font) ? saveState() === "error" : saveState() !== "conflict") event.preventDefault();
+  if (!onDevice(font) || saveState() === "error") event.preventDefault();
 });
 
 function resetHistory() {
@@ -443,26 +510,29 @@ export async function openFont(id: string) {
   try {
     const record = await api.openFont(id);
     if (!isOpen(font)) return;
-    if (draft && draft.base === record.updatedAt) {
+    if (draft && sameDoc(draft.doc, record.doc)) {
+      // already saved, e.g. by a save whose response never arrived
+      forgetDraft(owner, id);
+      installCopy(font, record.doc, record.updatedAt, "saved");
+    } else if (draft && draft.base === record.updatedAt) {
       installCopy(font, draft.doc, record.updatedAt, "dirty");
       toast("Recovered changes that hadn't synced yet.");
       void flushSave();
+    } else if (draft) {
+      // changed elsewhere since: the draft stays until Load latest or Keep mine
+      installCopy(font, draft.doc, draft.base, "conflict");
+      toast("Recovered changes that hadn't synced yet. This font was also changed on another device.");
     } else {
       installCopy(font, record.doc, record.updatedAt, "saved");
-      if (draft) {
-        toast("This device has older unsynced changes to this font.", "info", {
-          label: "Use them",
-          run: () => { if (isOpen(font)) mutate(() => normalizeDoc(draft.doc)); },
-        });
-        forgetDraft(owner, id);
-      }
     }
     void loadVersions();
   } catch (error) {
     if (!isOpen(font)) return;
     if (error instanceof ApiError && error.status === 404) {
-      forgetDraft(owner, id);
-      replaceFont(null, "This font doesn't exist anymore.");
+      if (draft) {
+        installCopy(font, draft.doc, undefined, "saved");
+        markDeleted(font);
+      } else replaceFont(null, "This font doesn't exist anymore.");
     } else if (draft) {
       installCopy(font, draft.doc, draft.base, "offline");
       toast("Opened the copy saved on this device.");
@@ -500,7 +570,7 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
     const record = await api.getFont(font.id);
     if (!isOpen(font)) return;
     if (keepLocal) {
-      await api.createVersion(font.id, { ...payloadOf(normalizeDoc(record.doc)), label: "From another device" });
+      if (!sameDoc(record.doc, doc())) await api.createVersion(font.id, { ...payloadOf(normalizeDoc(record.doc)), label: "From another device" });
       if (!isOpen(font)) return;
       font.baseUpdatedAt = record.updatedAt;
       setSaveState("dirty");
@@ -512,7 +582,9 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
     }
     if (isOpen(font)) void loadVersions();
   } catch (error) {
-    if (isOpen(font)) toast(error instanceof Error ? error.message : keepLocal ? "Could not save your copy" : "Could not load the latest copy", "error");
+    if (!isOpen(font)) return;
+    if (error instanceof ApiError && error.status === 404) markDeleted(font);
+    else toast(error instanceof Error ? error.message : keepLocal ? "Could not save your copy" : "Could not load the latest copy", "error");
   }
 }
 
@@ -536,7 +608,7 @@ export async function snapshot(label?: string, auto = false): Promise<VersionSum
   const font = opened();
   const current = doc();
   if (!font || !current || !isOpen(font) || onDevice(font)) return null;
-  label ||= `Version ${versions().filter((v) => !v.auto).length + 1}`;
+  label ||= `Version ${Math.max(0, ...versions().map((v) => Number(/^Version (\d+)$/.exec(v.label)?.[1] ?? 0))) + 1}`;
   try {
     const version = await api.createVersion(font.id, { ...payloadOf(current), label, auto });
     if (!isOpen(font)) return null;
@@ -618,7 +690,8 @@ export async function adoptDeviceFont(): Promise<string | null> {
   const local = usableDeviceFont();
   // taken out first, so another tab signing in at the same moment can't move it twice
   forgetDeviceFont();
-  if (!local) return null;
+  // never changed from how it started: nothing worth a font in the account
+  if (!local || sameDoc(local, newDoc("Untitled", "template"))) return null;
   try {
     const payload = await payloadInBackground(local);
     const created = await api.createFont(payload);

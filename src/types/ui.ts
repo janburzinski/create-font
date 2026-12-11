@@ -7,7 +7,7 @@ export type Route =
   | { name: "sounds" }
   | { name: "font"; id: string; view: View };
 
-export type SaveState = "idle" | "dirty" | "saving" | "saved" | "offline" | "error" | "conflict";
+export type SaveState = "idle" | "dirty" | "saving" | "saved" | "offline" | "error" | "conflict" | "deleted";
 
 export type EditorTool = "select" | "pen" | "draw" | "erase";
 

@@ -20,16 +20,17 @@ export { route };
 
 const RETURN_KEY = "create:after-sign-in";
 
-/** An account font someone was sent away from while signed out, to reopen after they sign in. */
-export function rememberReturn(route: Route) {
-  try { sessionStorage.setItem(RETURN_KEY, hrefFor(route)); } catch { /* storage blocked: they land in the library */ }
+/** An account font someone was sent away from while signed out, to reopen after they sign in (as `account`, when known). */
+export function rememberReturn(route: Route, account: string | null = null) {
+  try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ href: hrefFor(route), account })); } catch { /* storage blocked: they land in the library */ }
 }
 
-export function takeReturn(): Route | null {
+export function takeReturn(account: string): Route | null {
   try {
-    const href = sessionStorage.getItem(RETURN_KEY);
+    const raw = sessionStorage.getItem(RETURN_KEY);
     sessionStorage.removeItem(RETURN_KEY);
-    return href ? parse(href) : null;
+    const saved = JSON.parse(raw ?? "null") as { href?: unknown; account?: unknown } | null;
+    return typeof saved?.href === "string" && (!saved.account || saved.account === account) ? parse(saved.href) : null;
   } catch {
     return null;
   }

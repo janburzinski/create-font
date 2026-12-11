@@ -23,7 +23,12 @@ export function writeDraft(accountId: string, id: string, doc: FontDoc, base?: n
   }
 }
 
+/** Drafts of fonts deleted elsewhere while open in this tab: kept until saved as a new font or forgotten. */
+const kept = new Set<string>();
+export const keepDraft = (accountId: string, id: string) => kept.add(prefix(accountId) + id);
+
 export function forgetDraft(accountId: string, id: string) {
+  kept.delete(prefix(accountId) + id);
   localStorage.removeItem(prefix(accountId) + id);
 }
 
@@ -32,6 +37,6 @@ export function pruneDrafts(accountId: string, existing: string[]) {
   const keep = new Set(existing);
   const namespace = prefix(accountId);
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(namespace) && !keep.has(key.slice(namespace.length))) localStorage.removeItem(key);
+    if (key.startsWith(namespace) && !keep.has(key.slice(namespace.length)) && !kept.has(key)) localStorage.removeItem(key);
   }
 }
