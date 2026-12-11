@@ -811,6 +811,8 @@ html.theme-switching, html.theme-switching * { transition: background-color 0.2s
 .reveal-inner { min-height: 0; overflow: hidden; margin: 0 -4px -4px; padding-left: 4px; padding-right: 4px; padding-bottom: 4px; }
 .auth-alt { margin: 0; font-size: 13px; color: var(--text-2); text-align: center; }
 .auth-alt a { color: var(--text); text-underline-offset: 3px; padding-block: 4px; }
+/* Turnstile's widget is 65px tall; the space is kept so the form doesn't jump when it appears */
+.auth-challenge { min-height: 65px; }
 .auth-error { margin-bottom: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
 .auth-submit { height: 34px; justify-content: center; }
 .auth-form > .auth-submit { margin-top: 18px; }

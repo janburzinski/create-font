@@ -21,8 +21,8 @@ const page = await context.newPage();
 page.setDefaultTimeout(15_000);
 const errors: Error[] = [];
 page.on("pageerror", (error) => errors.push(error));
-// Relative timestamps should not change the visual snapshots.
-await page.addInitScript(() => { Date.now = () => 1_000_000_000_000; });
+// Relative timestamps should not change the visual snapshots. Only on create's pages: Turnstile's frame needs a real clock.
+await page.addInitScript((app) => { if (location.origin === app) Date.now = () => 1_000_000_000_000; }, origin);
 
 const name = "Shell E2E Fixture";
 const fixtureIds = new Set<string>();
@@ -84,6 +84,8 @@ try {
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByLabel("Email").fill("jan@bejanic.de");
   await page.locator("input[name=password]").fill("localtestpassword");
+  // Turnstile's test key passes on its own; sign-up waits for its token
+  await page.waitForFunction(() => !!document.querySelector<HTMLInputElement>(".auth-challenge input[name=cf-turnstile-response]")?.value, undefined, { timeout: 20000 });
   const signUp = page.waitForResponse((response) => response.url().endsWith("/api/auth/sign-up/email"));
   await page.locator(".auth-submit").click();
   const registration = await signUp;

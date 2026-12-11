@@ -1,7 +1,6 @@
 # Copy to .dev.vars for local development (it is gitignored).
 # Any long random string: openssl rand -base64 32
 BETTER_AUTH_SECRET=change-me
-# Lets anyone with this code create an account
-INVITE_CODE=change-me
-# Comma-separated emails that may create an account without the code
-ALLOWED_EMAILS=you@example.com
+# Sign-up needs a solved Cloudflare Turnstile check. This is Cloudflare's always-passing test secret,
+# which pairs with the test sitekey the app uses on localhost.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA

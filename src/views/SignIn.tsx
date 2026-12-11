@@ -1,7 +1,8 @@
-import { createSignal, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, type JSX } from "solid-js";
 import { announceSignIn, authClient } from "../lib/auth";
 import { deviceFontName, hasDeviceFont } from "../lib/device-font";
 import { track } from "../lib/analytics";
+import { loadTurnstile, turnstileSitekey } from "../lib/turnstile";
 
 type Mode = "in" | "up";
 
@@ -34,9 +35,29 @@ export function SignIn() {
   const [mode, setMode] = createSignal<Mode>("in");
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
-  const [code, setCode] = createSignal("");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  // Cloudflare Turnstile: a token proves a person filled the sign-up form; each one works once
+  const [token, setToken] = createSignal("");
+  let challenge!: HTMLDivElement;
+  let widget: string | undefined;
+  createEffect(() => {
+    if (mode() !== "up" || widget) return;
+    loadTurnstile().then((turnstile) => {
+      if (widget || !challenge) return;
+      widget = turnstile.render(challenge, {
+        sitekey: turnstileSitekey(),
+        action: "turnstile-spin-v2",
+        theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+        size: "flexible",
+        callback: (t: string) => { setToken(t); setError(""); },
+        "expired-callback": () => setToken(""),
+        "error-callback": () => setToken(""),
+      });
+    }).catch(() => setError("The sign-up check couldn't load. Check your connection, then reload the page."));
+  });
+  onCleanup(() => { if (widget) window.turnstile?.remove(widget); });
+  const freshCheck = () => { setToken(""); if (widget) window.turnstile?.reset(widget); };
 
   const switchTo = (m: Mode) => {
     setMode(m);
@@ -46,6 +67,7 @@ export function SignIn() {
   const submit = async (e: Event) => {
     e.preventDefault();
     if (busy()) return;
+    if (mode() === "up" && !token()) return setError("One moment: finish the check above the button, then create the account.");
     setBusy(true);
     setError("");
     const mail = email().trim();
@@ -57,8 +79,9 @@ export function SignIn() {
               email: mail,
               password: password(),
               name: mail.split("@")[0] || mail,
-              fetchOptions: { headers: code().trim() ? { "x-invite-code": code().trim() } : {} },
+              fetchOptions: { headers: { "x-turnstile-token": token() } },
             });
+      if (mode() === "up") freshCheck();
       if (res.error) setError(explain(res.error));
       else {
         announceSignIn();
@@ -76,7 +99,7 @@ export function SignIn() {
       <div class="auth-card">
         <div class="auth-head">
           <h1>{mode() === "in" ? "Sign in" : "Create an account"}</h1>
-          <p class="muted">{mode() === "in" ? "Your fonts are on every device you sign in on." : "create is invite-only for now."}</p>
+          <p class="muted">{mode() === "in" ? "Your fonts are on every device you sign in on." : "Free. Your fonts on every device, with history."}</p>
         </div>
         <div class="seg auth-seg" data-mode={mode()} role="group" aria-label="Account">
           <button type="button" aria-pressed={mode() === "in"} onClick={() => switchTo("in")}>Sign in</button>
@@ -104,10 +127,7 @@ export function SignIn() {
             </Reveal>
           </label>
           <Reveal open={mode() === "up"} gap={14}>
-            <label class="auth-field">
-              <span class="label">Invite code</span>
-              <input class="input mono" name="invite" autocomplete="off" spellcheck={false} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />
-            </label>
+            <div class="auth-challenge" ref={challenge} />
           </Reveal>
           <Show when={error()}>
             <p class="auth-error" role="alert">{error()}</p>

@@ -4,10 +4,20 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 export interface AuthEnv {
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
-  /** comma-separated emails that may create an account without an invite code */
-  ALLOWED_EMAILS?: string;
-  /** anyone with this code may create an account */
-  INVITE_CODE?: string;
+  /** Cloudflare Turnstile secret: sign-up needs a solved challenge */
+  TURNSTILE_SECRET?: string;
+}
+
+/** Asks Cloudflare whether the Turnstile token from the sign-up form is real, fresh and unused. */
+async function humanCheck(secret: string, token: string, ip: string | null): Promise<boolean> {
+  const body = new URLSearchParams({ secret, response: token });
+  if (ip) body.set("remoteip", ip);
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    return ((await r.json()) as { success?: boolean }).success === true;
+  } catch {
+    return false;
+  }
 }
 
 const enc = new TextEncoder();
@@ -37,13 +47,7 @@ async function verifyPassword({ hash, password }: { hash: string; password: stri
   return sameBytes(digest, Uint8Array.fromHex(expected));
 }
 
-function codeMatches(given: string, expected: string) {
-  return sameBytes(enc.encode(given.trim()), enc.encode(expected.trim()));
-}
-
 function makeAuth(env: AuthEnv, origin: string) {
-  const inviteCode = env.INVITE_CODE;
-  const allowed = new Set((env.ALLOWED_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
   return betterAuth({
     appName: "create",
     baseURL: origin,
@@ -85,13 +89,11 @@ function makeAuth(env: AuthEnv, origin: string) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-up/email") return;
-        const email = String(ctx.body?.email ?? "").trim().toLowerCase();
-        const code = ctx.headers?.get("x-invite-code") ?? "";
-        const invited = !!inviteCode && !!code && codeMatches(code, inviteCode);
-        if (!allowed.has(email) && !invited) {
-          throw new APIError("FORBIDDEN", {
-            message: code ? "That invite code doesn't work." : "create is invite-only. Enter an invite code to make an account.",
-          });
+        // anyone can make an account, after a Turnstile check; without a secret configured, nobody can
+        if (!env.TURNSTILE_SECRET) throw new APIError("SERVICE_UNAVAILABLE", { message: "Making accounts isn't available right now." });
+        const token = ctx.headers?.get("x-turnstile-token") ?? "";
+        if (!token || !(await humanCheck(env.TURNSTILE_SECRET, token, ctx.headers?.get("cf-connecting-ip") ?? null))) {
+          throw new APIError("FORBIDDEN", { message: "The check didn't go through. Try it again, then create the account." });
         }
       }),
     },
