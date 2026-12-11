@@ -1,4 +1,4 @@
-import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { OAuthProvider, insufficientScope, type OAuthHelpers, type OAuthResourceAuth } from "@cloudflare/workers-oauth-provider";
 import { getAuth, type AuthEnv } from "./auth";
 import { capture, proxyIngest } from "./analytics";
 import { authorize, FONT_SCOPE } from "./authorize";
@@ -17,14 +17,29 @@ export interface Env extends AuthEnv, RateLimitEnv {
 
 type AppEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 
+/** One MCP request: generous for a batch of glyphs, small enough that a single call can't stall the editor. */
+const MCP_MAX_BODY = 1_000_000;
+
+const AUTH_ROUTES = new Set(["/sign-in/email", "/sign-up/email", "/sign-out", "/get-session", "/ok", "/error"]);
+
 async function respond(request: Request, env: AuthEnv & RateLimitEnv & Partial<AppEnv>, url: URL, ctx?: ExecutionContext): Promise<Response> {
   try {
     const auth = getAuth(env, url.origin);
-    if (url.pathname.startsWith("/api/auth/")) return await auth.handler(request);
+    if (url.pathname.startsWith("/api/auth/")) {
+      // only what the app uses; Better Auth's other built-in routes stay off
+      if (!AUTH_ROUTES.has(url.pathname.slice("/api/auth".length))) throw new HttpError(404, "Not found");
+      return await auth.handler(request);
+    }
+    // writes only from create's own pages (a cookie alone doesn't prove that); tools without an Origin are fine
+    const from = request.headers.get("Origin");
+    if (request.method !== "GET" && request.method !== "HEAD" && from !== null && from !== url.origin) throw new HttpError(403, "Not allowed from this page");
 
     // Check D1 every time so signing out elsewhere revokes font access immediately.
     const session = await auth.api.getSession({ headers: request.headers, query: { disableCookieCache: true } });
     if (!session) throw new HttpError(401, "Sign in to continue");
+    // the tab says which account it works for: another tab switching accounts must not redirect its requests
+    const expected = request.headers.get("x-create-account");
+    if (expected && expected !== session.user.id) throw new HttpError(403, "You're signed in to a different account in another tab. Reload this page.");
     if (!(await allowed(request, env.RL_USER, session.user.id))) return tooManyRequests();
     if (request.method !== "GET" && !(await allowed(request, env.RL_WRITE, session.user.id))) return tooManyRequests();
 
@@ -35,6 +50,7 @@ async function respond(request: Request, env: AuthEnv & RateLimitEnv & Partial<A
       if (request.headers.get("Origin") !== url.origin) throw new HttpError(403, "Not allowed from this page");
       const headers = new Headers(request.headers);
       headers.set("x-session-ends", String(new Date(session.session.expiresAt).getTime()));
+      headers.set("x-session-id", session.session.id);
       return env.LIVE.get(env.LIVE.idFromName(session.user.id)).fetch(new Request(request, { headers }));
     }
 
@@ -53,6 +69,7 @@ async function respond(request: Request, env: AuthEnv & RateLimitEnv & Partial<A
     return await route({ request, db: env.DB, owner: session.user.id, id });
   } catch (error) {
     if (error instanceof HttpError) return json({ error: error.message }, error.status);
+    if (error instanceof Error && error.message.includes("storage_quota")) return json({ error: "This account has reached its storage limit. Delete some fonts or versions first." }, 409);
     console.error(error);
     return json({ error: "Something went wrong on the server" }, 500);
   }
@@ -115,15 +132,18 @@ async function clientName(env: Env, clientId?: string): Promise<string> {
 
 /** /mcp: reached only with a valid access token; the token's props say whose fonts these are. */
 const mcp = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext & { props: McpProps; auth: { clientId?: string } }) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext & { props: McpProps; auth: OAuthResourceAuth }) {
     const origin = new URL(request.url).origin;
     // stateless: no event stream to resume and no session to end
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
     // browsers send Origin; a page on another site must not drive this with a stolen token (MCP transport spec)
     const from = request.headers.get("Origin");
     if (from && from !== origin) return json({ error: "Origin not allowed" }, 403);
+    if (Number(request.headers.get("content-length") ?? 0) > MCP_MAX_BODY) return json({ error: "Request too large" }, 413);
     const props = ctx.props;
     if (!props?.userId) return json({ error: "Missing grant" }, 401);
+    // the provider advertises the required scope; enforcing it is ours
+    if (!ctx.auth.scope.includes(FONT_SCOPE)) return insufficientScope(ctx.auth, [FONT_SCOPE]);
     if (!(await allowed(request, env.RL_MCP, props.userId))) return tooManyRequests();
     const client = props.client ?? (await clientName(env, ctx.auth.clientId));
     const track = (event: string, properties: Record<string, unknown>) => capture(ctx, origin, props.userId, event, { client, ...properties });

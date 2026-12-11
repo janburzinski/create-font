@@ -58,7 +58,9 @@ try {
         console.log("PASS " + name + " screenshot byte-identical");
         return;
       }
-      const result = await page.evaluate(async (images) => {
+      // compared on a blank page: the app's Content-Security-Policy rightly blocks fetching data: URLs
+      const scratch = await page.context().newPage();
+      const result = await scratch.evaluate(async (images) => {
         const [a, b] = await Promise.all(images.map(async (url) => {
           const image = await createImageBitmap(await (await fetch(url)).blob());
           const canvas = new OffscreenCanvas(image.width, image.height);
@@ -75,6 +77,7 @@ try {
         }
         return { pixels, maxDelta };
       }, [before, output].map((png) => "data:image/png;base64," + png.toString("base64")));
+      await scratch.close();
       // Chromium can round a few dozen antialiased edge pixels differently on a fresh server; a real
       // change moves far more pixels or by far more than 6 of 255.
       check(`${name} screenshot (${result.pixels} pixels differ, max channel delta ${result.maxDelta})`,

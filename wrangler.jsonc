@@ -4,13 +4,14 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_als", "global_fetch_strictly_public"],
-  "observability": { "enabled": true },
+  // console output only: request logs could carry the invite code header
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // the app's address; create.janburzinski.workers.dev keeps working for existing MCP connections
   "routes": [{ "pattern": "font-create.janburzinski.de", "custom_domain": true }],
   "workers_dev": true,
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/authorize", "/oauth/*", "/.well-known/*", "/ingest/*"]
+    "run_worker_first": ["/api", "/api/*", "/mcp", "/mcp/*", "/authorize", "/oauth/*", "/.well-known/*", "/ingest/*"]
   },
   // each account's open create tabs; MCP tool calls are relayed to them
   "durable_objects": {

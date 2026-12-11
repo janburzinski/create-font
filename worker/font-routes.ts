@@ -38,6 +38,10 @@ export const fontRoutes: Record<string, FontRoute | undefined> = {
   async "PUT /fonts/:id"({ request, db, owner, id }) {
     const { body, doc, preview } = await readDocument(request);
     const base = typeof body.baseUpdatedAt === "number" ? body.baseUpdatedAt : null;
+    // a malformed revision must not turn into an unconditional overwrite
+    if (body.baseUpdatedAt !== undefined && body.baseUpdatedAt !== null && !(base !== null && Number.isSafeInteger(base) && base > 0)) {
+      throw new HttpError(400, "Invalid revision");
+    }
     // Keep revisions increasing even if two saves land in the same millisecond.
     const saved = await db
       .prepare(`UPDATE fonts SET name = ?, doc = ?, preview = ?, glyph_count = ?, updated_at = max(?, updated_at + 1)

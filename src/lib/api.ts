@@ -9,6 +9,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The account this tab works for; the server refuses requests if the browser's sign-in has become someone else's. */
+let requestAccount: string | null = null;
+export function setRequestAccount(id: string | null) {
+  if (id !== requestAccount) forgetPrefetchedFonts();
+  requestAccount = id;
+}
+
 async function request<T>(path: string, method = "GET", data?: unknown): Promise<T> {
   const body = JSON.stringify(data);
   let res: Response;
@@ -16,7 +23,7 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
     res = await fetch("/api" + path, {
       method,
       body,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(requestAccount ? { "x-create-account": requestAccount } : {}) },
     });
   } catch {
     throw new ApiError(0, "You're offline. Changes stay on this device until the connection is back.");

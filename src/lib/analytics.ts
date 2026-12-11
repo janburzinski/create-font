@@ -43,12 +43,12 @@ export function track(event: string, properties?: Record<string, unknown>) {
 
 /** A page view for the current hash route, named by section and view (no font ids). */
 export function trackPage(screen: string, view?: string) {
-  later((posthog) => posthog.capture("$pageview", { $current_url: location.href, screen, ...(view ? { view } : {}) }));
+  later((posthog) => posthog.capture("$pageview", { $current_url: location.origin + location.pathname + location.hash, screen, ...(view ? { view } : {}) }));
 }
 
 /** Signed in: the same person on every device, matching the server's MCP events. */
-export function identify(id: string, email: string) {
-  later((posthog) => { if (posthog.get_distinct_id() !== id) posthog.identify(id, { email }); });
+export function identify(id: string) {
+  later((posthog) => { if (posthog.get_distinct_id() !== id) posthog.identify(id); });
 }
 
 /** Signed out: later events belong to nobody until the next sign-in. */

@@ -26,7 +26,10 @@ export interface TextImage {
 }
 
 const f = (v: number) => String(Math.round(v * 100) / 100);
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Text for an XML title: markup escaped, and characters XML can't hold (pasted control characters) replaced. */
+const escape = (s: string) => s
+  .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "\uFFFD")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Width of a run in CSS pixels, with the font's kerning and the tracking after each letter. */
 function runWidth(doc: FontDoc, text: string, scale: number, track: number) {
