@@ -6,8 +6,10 @@ import { parseEnv } from "node:util";
 const origin = process.argv[2] ?? process.env.API_ORIGIN ?? "http://localhost:5201";
 const password = "localtestpassword";
 const config = Bun.file(".dev.vars");
-const invite = Bun.env.INVITE_CODE ?? (await config.exists() ? parseEnv(await config.text()).INVITE_CODE : undefined);
-assert(invite, "Set INVITE_CODE in .dev.vars or in your environment");
+const turnstileSecret = Bun.env.TURNSTILE_SECRET ?? (await config.exists() ? parseEnv(await config.text()).TURNSTILE_SECRET : undefined);
+assert(turnstileSecret?.startsWith("1x"), "Use Cloudflare's always-passing Turnstile test secret (see .dev.vars.example) for local checks");
+// any token passes with the test secret
+const human = { "x-turnstile-token": "XXXX.DUMMY.TOKEN.XXXX" };
 
 const ip = "10." + crypto.getRandomValues(new Uint8Array(3)).join(".");
 const tag = crypto.randomUUID();
@@ -60,12 +62,11 @@ async function run() {
     body: JSON.stringify(credentials),
   });
   assert([200, 401].includes(existing.status), "Expected the allowlisted fixture account or a clean local DB");
-  const a = sessionCookies(existing.ok ? existing : await request(200, "POST", "/auth/sign-up/email", { body: credentials }));
+  const a = sessionCookies(existing.ok ? existing : await request(200, "POST", "/auth/sign-up/email", { body: credentials, headers: human }));
   const bCredentials = { ...credentials, email: `api-check-${tag}@example.test`, name: "Account B" };
+  // no Turnstile token, no account
   await request(403, "POST", "/auth/sign-up/email", { body: bCredentials });
-  const b = sessionCookies(await request(200, "POST", "/auth/sign-up/email", {
-    body: bCredentials, headers: { "x-invite-code": invite! },
-  }));
+  const b = sessionCookies(await request(200, "POST", "/auth/sign-up/email", { body: bCredentials, headers: human }));
   const aToken = a.split("; ").find((pair) => pair.startsWith("better-auth.session_token="))!;
   const tampered = a.replace(aToken, aToken.replace(/=(.)/, (_, char) => `=${char === "x" ? "y" : "x"}`));
   await request(401, "GET", "/fonts", { cookie: tampered });
@@ -182,7 +183,7 @@ async function run() {
   await request(429, "POST", "/auth/sign-in/email", { headers: rateHeaders, body: credentials });
   for (let i = 0; i < 5; i++) await request(403, "POST", "/auth/sign-up/email", { headers: rateHeaders, body: bCredentials });
   await request(429, "POST", "/auth/sign-up/email", { headers: rateHeaders, body: bCredentials });
-  console.log("API checks passed: auth, isolation, invite gate, rate limits, sign-out, revalidation, concurrency, body errors, and retention.");
+  console.log("API checks passed: auth, isolation, Turnstile gate, rate limits, sign-out, revalidation, concurrency, body errors, and retention.");
 }
 
 await run();

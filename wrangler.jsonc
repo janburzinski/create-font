@@ -4,7 +4,7 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_als", "global_fetch_strictly_public"],
-  // console output only: request logs could carry the invite code header
+  // console output only: request logs would carry headers such as the Turnstile token
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // the app's address; create.janburzinski.workers.dev keeps working for existing MCP connections
   "routes": [{ "pattern": "font-create.janburzinski.de", "custom_domain": true }],

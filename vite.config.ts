@@ -23,7 +23,9 @@ export default defineConfig({
           const csp = [
             "default-src 'self'",
             // Cloudflare Web Analytics injects its beacon in production
-            ["script-src 'self'", ...hashes, "https://static.cloudflareinsights.com"].join(" "),
+            ["script-src 'self'", ...hashes, "https://static.cloudflareinsights.com", "https://challenges.cloudflare.com"].join(" "),
+            // Turnstile's sign-up check runs in Cloudflare's frame
+            "frame-src https://challenges.cloudflare.com",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' blob: data:",
             "font-src 'self' data:",

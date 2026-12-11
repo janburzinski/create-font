@@ -43,9 +43,9 @@ Interface sounds are short cuts of real CC0 recordings (`public/sounds`, credits
 
 Sign-in uses [Better Auth](https://better-auth.com) (email + password) on the Worker, with its tables in the same D1 database. Fonts belong to the signed-in account, so the same library shows up on every device you sign in on. Each font belongs to exactly one account: the database enforces it (deleting an account deletes its fonts and their history), every query is scoped to the signed-in account, and unsynced drafts on a device are filed per account.
 
-Sign-up is invite-only: emails listed in `ALLOWED_EMAILS` can make an account directly; anyone else needs `INVITE_CODE`. Without either, nobody can sign up (signed-out use still works).
+Anyone can make an account. Sign-up is protected by [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/): the form shows the check, and the Worker verifies the token with Cloudflare before the account is created (`worker/auth.ts`). The sitekey is in `src/constants/turnstile.ts`; on localhost the app uses Cloudflare's always-passing test key. Without `TURNSTILE_SECRET`, nobody can sign up (signed-out use still works).
 
-Secrets (`.dev.vars` locally, copied from `.dev.vars.example`; `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ALLOWED_EMAILS`.
+Secrets (`.dev.vars` locally, copied from `.dev.vars.example`; `wrangler secret put` in production): `BETTER_AUTH_SECRET`, `TURNSTILE_SECRET`.
 
 Edits are also kept in localStorage until the server confirms them, so nothing is lost offline.
 
@@ -76,7 +76,7 @@ bun scripts/smoke.ts       # compile every glyph for every preset
 
 ## Deploy
 
-To run your own copy on Cloudflare, create the D1 database and the KV namespace (`wrangler d1 create create`, `wrangler kv namespace create OAUTH_KV`), put their ids into `wrangler.jsonc`, replace the custom domain under `routes` with yours (or remove it to use workers.dev), and set the three secrets with `wrangler secret put`. Analytics only report from the hosts in `src/constants/analytics.ts`.
+To run your own copy on Cloudflare, create the D1 database and the KV namespace (`wrangler d1 create create`, `wrangler kv namespace create OAUTH_KV`), put their ids into `wrangler.jsonc`, replace the custom domain under `routes` with yours (or remove it to use workers.dev), create a Turnstile widget for your domain (put its sitekey in `src/constants/turnstile.ts`), and set the two secrets with `wrangler secret put`. Analytics only report from the hosts in `src/constants/analytics.ts`.
 
 ```sh
 bun run db:migrate:remote
