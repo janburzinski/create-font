@@ -80,6 +80,8 @@ export function WriteView(props: { doc: FontDoc }) {
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey) return;
+      // Tab switches letters only from the page or the pad; on a control it moves focus as usual
+      if (e.key === "Tab" && t !== document.body && !t.classList.contains("editor")) return;
       if (e.key === "ArrowRight" || e.key === "Tab" && !e.shiftKey) { e.preventDefault(); step(1); }
       else if (e.key === "ArrowLeft" || e.key === "Tab" && e.shiftKey) { e.preventDefault(); step(-1); }
     };

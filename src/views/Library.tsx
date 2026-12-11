@@ -119,7 +119,7 @@ export function Library(props: { accountId: string; preloadFont: () => void }) {
                   <div class="card-body">
                     <div class="title">{f.name}</div>
                     <div class="sub">{f.glyphCount} {f.glyphCount === 1 ? "glyph" : "glyphs"} · edited {timeAgo(f.updatedAt)}</div>
-                    <button class="btn btn-ghost btn-icon btn-sm" title="Duplicate" aria-label={`Duplicate ${f.name}`} onClick={(e) => { e.stopPropagation(); void duplicate(f); }}>
+                    <button class="btn btn-ghost btn-icon btn-sm" title="Duplicate" aria-label={`Duplicate ${f.name}`} onClick={(e) => { e.stopPropagation(); void duplicate(f); }} onKeyDown={(e) => e.stopPropagation()}>
                       <Icon name="copy" />
                     </button>
                     <button

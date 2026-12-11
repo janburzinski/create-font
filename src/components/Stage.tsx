@@ -1,5 +1,5 @@
 import { batch, For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
-import { capture, createSnapGuides, dragDelta, lockDragAxis } from "../lib/pointer";
+import { capture, createSnapGuides, dragDelta, keyTakenElsewhere, lockDragAxis } from "../lib/pointer";
 import { frameUpdate } from "../lib/frame";
 import type { FontDoc, Glyph, GlyphPath, Metrics, Vec } from "../types/font";
 import type { StageEdit } from "../types/editor";
@@ -72,6 +72,8 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const begin = (e: PointerEvent, edit: StageEdit) => {
     e.preventDefault();
     e.stopPropagation();
+    // keys go to the drawing now, not to the last button or slider used
+    host.focus({ preventScroll: true });
     moves.flush();
     capture(host, e.pointerId);
     setGesture({ id: e.pointerId, origin: [e.clientX, e.clientY], edit });
@@ -114,8 +116,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   };
 
   const onKey = (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (keyTakenElsewhere(e)) return;
     const idx = selIdx();
     if (idx == null) return;
     if (e.key === "Escape") return setSelIdx(null);
@@ -255,6 +256,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     <div
       ref={host}
       class="stage"
+      tabIndex={-1}
       classList={{ dragging: dragStarted() }}
       onPointerDown={(e) => {
         // a press on empty canvas lets go of the selection

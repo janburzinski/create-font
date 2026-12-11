@@ -49,10 +49,10 @@ export function RulerSlider(props: RulerProps) {
   let startX = 0;
   let startVal = 0;
   let fine = false;
+  // a finger only drags once it moves sideways; up and down scrolls the panel
+  let touch: { id: number; x: number; y: number } | null = null;
 
-  const onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
+  const start = (e: PointerEvent) => {
     input.focus({ preventScroll: true });
     capture(track, e.pointerId);
     dragging = true;
@@ -65,7 +65,24 @@ export function RulerSlider(props: RulerProps) {
       if (v !== props.value) emit(v);
     }
   };
+  const onDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    if (e.pointerType === "touch") {
+      touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
+    e.preventDefault();
+    start(e);
+  };
   const onMove = (e: PointerEvent) => {
+    if (touch?.id === e.pointerId) {
+      const dx = Math.abs(e.clientX - touch.x), dy = Math.abs(e.clientY - touch.y);
+      if (dx > 6 && dx > dy) {
+        touch = null;
+        start(e);
+      } else if (dy > 6) touch = null;
+      return;
+    }
     if (!dragging) return;
     let v: number;
     if (fine) {
@@ -74,10 +91,19 @@ export function RulerSlider(props: RulerProps) {
     } else v = fromPointer(e.clientX);
     if (v !== props.value) emit(v);
   };
-  const onUp = () => {
+  const onUp = (e: PointerEvent) => {
+    // a tap sets the value like a click
+    if (touch?.id === e.pointerId) {
+      touch = null;
+      start(e);
+    }
     if (!dragging) return;
     dragging = false;
     props.onCommit?.();
+  };
+  const onCancel = (e: PointerEvent) => {
+    if (touch?.id === e.pointerId) touch = null;
+    else if (dragging) onUp(e);
   };
 
   return (
@@ -96,7 +122,7 @@ export function RulerSlider(props: RulerProps) {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={onUp}
+        onPointerCancel={onCancel}
         onDblClick={() => {
           if (props.def != null) {
             props.onInput(props.def);

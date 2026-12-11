@@ -96,7 +96,7 @@ export function FontActions() {
           <span class="tab-label">History</span>
         </button>
       }>
-        <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} aria-label={versions().length ? `History, ${versions().length} versions` : "History"} title="Versions of this font">
+        <button class="btn btn-sm" aria-pressed={historyOpen()} onClick={() => setHistoryOpen(!historyOpen())} aria-label={versions().length ? `History, ${versions().length} ${versions().length === 1 ? "version" : "versions"}` : "History"} title="Versions of this font">
           <Icon name="history" />
           <span class="tab-label">History</span>
           <Show when={versions().length}>

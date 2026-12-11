@@ -34,8 +34,11 @@ export function GlyphsView(props: { doc: FontDoc }) {
   /** Adds any character: typed, pasted, or as its code point (U+2192). */
   const addChar = (raw: string) => {
     const text = raw.trim();
-    const code = /^(?:u\+|0x)?([0-9a-f]{4,6})$/i.exec(text);
-    const c = code ? String.fromCodePoint(parseInt(code[1], 16)) : Array.from(text.normalize("NFC"))[0];
+    // a code point only with its prefix, so "cafe" or "1234" stay words
+    const code = /^(?:u\+|0x)([0-9a-f]{1,6})$/i.exec(text);
+    const n = code ? parseInt(code[1], 16) : -1;
+    const chars = Array.from(text.normalize("NFC"));
+    const c = code ? (n <= 0x10ffff ? String.fromCodePoint(n) : "") : chars.length === 1 ? chars[0] : "";
     if (!c || /^[\p{C}\p{Z}]$/u.test(c)) {
       toast("Type or paste one character, or its code like U+2192", "error");
       return false;
@@ -87,7 +90,9 @@ export function GlyphsView(props: { doc: FontDoc }) {
     setSel([]);
   };
 
-  const setBearing = (key: "lsb" | "rsb", v: number, transient = false) => {
+  const setBearing = (key: "lsb" | "rsb", value: number, transient = false) => {
+    // a wider advance than 32767 units wouldn't fit the font file
+    const v = Math.max(-1000, Math.min(2000, value));
     mutate((d) => {
       const g = d.glyphs[char()];
       if (!g || g[key] === v) return d;
@@ -208,11 +213,11 @@ export function GlyphsView(props: { doc: FontDoc }) {
           <Show when={glyph()}>
             <div class="insp-row">
               <span>Left side</span>
-              <input class="input num-input" type="number" value={glyph()!.lsb} step={5} onChange={(e) => setBearing("lsb", Number(e.currentTarget.value) || 0)} aria-label="Left sidebearing adjustment" />
+              <input class="input num-input" type="number" value={glyph()!.lsb} min={-1000} max={2000} step={5} onChange={(e) => { setBearing("lsb", Number(e.currentTarget.value) || 0); e.currentTarget.value = String(glyph()!.lsb); }} aria-label="Left sidebearing adjustment" />
             </div>
             <div class="insp-row">
               <span>Right side</span>
-              <input class="input num-input" type="number" value={glyph()!.rsb} step={5} onChange={(e) => setBearing("rsb", Number(e.currentTarget.value) || 0)} aria-label="Right sidebearing adjustment" />
+              <input class="input num-input" type="number" value={glyph()!.rsb} min={-1000} max={2000} step={5} onChange={(e) => { setBearing("rsb", Number(e.currentTarget.value) || 0); e.currentTarget.value = String(glyph()!.rsb); }} aria-label="Right sidebearing adjustment" />
             </div>
           </Show>
           <div class="stack">

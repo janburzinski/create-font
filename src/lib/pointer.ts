@@ -12,6 +12,12 @@ export function capture(el: Element | null | undefined, pointerId: number) {
   }
 }
 
+/** A key already handled, or meant for a field, menu or dialog rather than the canvas behind it. */
+export function keyTakenElsewhere(e: KeyboardEvent) {
+  const t = e.target;
+  return e.defaultPrevented || (t instanceof HTMLElement && (t.isContentEditable || !!t.closest("input, textarea, select, dialog, [role=menu], [role=dialog]")));
+}
+
 /** Screen moves are measured in pixels; font space is scaled and y-up. */
 export function dragDelta(origin: Vec, point: Vec, scale: number): Vec {
   return [(point[0] - origin[0]) / scale, -(point[1] - origin[1]) / scale];
