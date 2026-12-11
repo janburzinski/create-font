@@ -3,12 +3,13 @@ import { Dynamic } from "solid-js/web";
 import { ChromeBar } from "./components/AppChrome";
 import { DEVICE_FONT_ID, hasDeviceFont } from "./lib/device-font";
 import { signOut } from "./lib/account";
-import { accountId, forgetPreAccountData, session, userEmail } from "./lib/auth";
+import { accountId, forgetPreAccountData, session } from "./lib/auth";
 import { forgetIdentity, identify, startAnalytics, trackPage } from "./lib/analytics";
 import { navigate, rememberReturn, route, takeReturn } from "./lib/router";
 import { installInterfaceSounds } from "./lib/sound";
 import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/toasts";
 import { linkAccount } from "./lib/live-link";
+import { setRequestAccount } from "./lib/api";
 import { theme } from "./lib/theme";
 import { Icon } from "./components/ui/Icon";
 import { canDock, historyOpen, previewDocked, previewOpen, setHistoryOpen, setPreviewOpen, setSelectedChar } from "./lib/ui-state";
@@ -98,11 +99,12 @@ export function App() {
   // and a font made on this device before signing in moves into the account.
   // Agents connected over MCP work in this tab while you're signed in.
   createEffect(() => linkAccount(readyAccount()));
+  createEffect(() => setRequestAccount(user() ?? null));
   // Analytics: one page view per section, and events tied to the account while signed in.
   onMount(startAnalytics);
   createEffect(on(route, (r) => trackPage(r.name, r.name === "font" ? r.view : undefined)));
   createEffect(on(user, (id, previous) => {
-    if (id) identify(id, userEmail());
+    if (id) identify(id);
     else if (previous) forgetIdentity();
   }));
   // Signed in on the way to connecting an app: back to its consent page.

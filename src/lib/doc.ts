@@ -1,6 +1,6 @@
 import { CHARSET } from "../constants/charset";
 import { DEFAULT_METRICS, DEFAULT_PARAMS } from "../constants/defaults";
-import type { FontDoc, FontMetadata, Glyph, GlyphPath, FontInfo } from "../types/font";
+import type { FontDoc, FontMetadata, Glyph, GlyphPath, FontInfo, PathNode } from "../types/font";
 import type { SavePayload } from "./api";
 import { compileGlyph, textPreview } from "./compile";
 import { pairKern } from "./kerning";
@@ -34,7 +34,7 @@ export function newDoc(name: string, start: "template" | "blank"): FontDoc {
 /** Repairs documents from older versions or partial saves. */
 export function normalizeDoc(raw: unknown): FontDoc {
   const d = (raw ?? {}) as Partial<FontDoc> & { v?: number };
-  const glyphs = d.glyphs ?? {};
+  const glyphs = validGlyphs(d.glyphs);
   return {
     v: 3,
     name: typeof d.name === "string" && d.name ? d.name : "Untitled",
@@ -45,6 +45,21 @@ export function normalizeDoc(raw: unknown): FontDoc {
     ...(validKerning(d.kerning) ? { kerning: d.kerning } : {}),
     ...(cleanInfo(d.info) ? { info: cleanInfo(d.info)! } : {}),
   };
+}
+
+const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const okNode = (n: unknown) => !!n && typeof n === "object" && finite((n as PathNode).x) && finite((n as PathNode).y);
+const okPath = (p: unknown) => !!p && typeof p === "object" && Array.isArray((p as GlyphPath).nodes) && (p as GlyphPath).nodes.every(okNode);
+
+/** Drops glyphs a damaged save or draft would otherwise crash every view on: one character keys, and paths of finite points. */
+function validGlyphs(raw: unknown): Record<string, Glyph> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, Glyph> = {};
+  for (const [ch, g] of Object.entries(raw as Record<string, Glyph>)) {
+    if (Array.from(ch).length !== 1 || !g || typeof g !== "object" || !Array.isArray(g.paths) || !g.paths.every(okPath)) continue;
+    out[ch] = { ...g, lsb: finite(g.lsb) ? g.lsb : 0, rsb: finite(g.rsb) ? g.rsb : 0 };
+  }
+  return out;
 }
 
 const INFO_TEXT = ["family", "style", "version", "designer", "designerUrl", "manufacturer", "vendorUrl", "vendorId", "copyright", "trademark", "license", "licenseUrl", "description"] as const;

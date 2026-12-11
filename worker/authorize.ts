@@ -10,6 +10,12 @@ const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.
 function page(title: string, body: string, status = 200, headers = new Headers()) {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
+  // never inside another site's frame (clickjacking the Allow button), and nothing but its own inline styles;
+  // no form-action: Allow redirects to the app's own callback, which can be any scheme the client registered
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "no-referrer");
+  if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)} · create</title>

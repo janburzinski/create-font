@@ -1,4 +1,5 @@
 import { DEFAULT_SOUNDS } from "../constants/sound-defaults";
+import { SOUND_CANDIDATES } from "../constants/sounds";
 import type { SoundConfig, SoundName, SoundSetup } from "../types/sound";
 
 /**
@@ -23,7 +24,12 @@ function readOverrides(): Partial<SoundSetup> {
     const out: Partial<SoundSetup> = {};
     for (const name of Object.keys(DEFAULT_SOUNDS) as SoundName[]) {
       const c = raw[name];
-      if (c && typeof c.id === "string" && Number.isFinite(c.n) && Number.isFinite(c.gain)) out[name] = { ...DEFAULT_SOUNDS[name], ...c };
+      const pick = c && SOUND_CANDIDATES.find((s) => s.event === name && s.id === c.id);
+      if (!pick) continue;
+      const { gain, rate, hp, lp, start, end, variation } = { ...DEFAULT_SOUNDS[name], ...c };
+      const inRange = (v: unknown, lo: number, hi: number) => typeof v === "number" && v >= lo && v <= hi;
+      if (!(inRange(gain, -60, 6) && inRange(rate, 0.25, 4) && inRange(hp, 0, 22050) && inRange(lp, 0, 22050) && inRange(start, 0, 2000) && inRange(end, 0, 5000) && inRange(variation, 0, 1))) continue;
+      out[name] = { id: pick.id, n: pick.cuts.length, gain, rate, hp, lp, start, end, variation };
     }
     return out;
   } catch {

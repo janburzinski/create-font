@@ -26,8 +26,13 @@ interface Tab {
   focusAt: number;
   /** when the sign-in behind this connection ends */
   sessionEnds: number;
+  /** that sign-in, so signing out elsewhere (which deletes it) ends the link too */
+  sessionId?: string;
   connectedAt: number;
 }
+
+/** Calls waiting on tabs at once; more means a client is flooding the editor. */
+const MAX_PENDING = 8;
 
 const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { focusAt: 0, sessionEnds: 0, connectedAt: 0 };
 
@@ -36,11 +41,11 @@ const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { f
  * MCP tool calls are relayed to the tab used most recently, which runs them on its editor.
  * Only the Worker reaches this object, after checking the session and the page's origin.
  */
-export class LiveLink extends DurableObject {
+export class LiveLink extends DurableObject<{ DB: D1Database }> {
   private pending = new Map<string, Pending>();
 
-  constructor(ctx: DurableObjectState, env: unknown) {
-    super(ctx, env as never);
+  constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
+    super(ctx, env);
     // pings are answered without waking the object; their time tells which tabs are still there
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, '{"type":"pong"}'));
   }
@@ -48,10 +53,11 @@ export class LiveLink extends DurableObject {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const sessionEnds = Number(request.headers.get("x-session-ends")) || Date.now() + 60 * 60 * 1000;
+    const sessionId = request.headers.get("x-session-id") ?? undefined;
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     // a new connection only becomes the target once the user actually focuses that tab
-    server.serializeAttachment({ focusAt: 0, sessionEnds, connectedAt: Date.now() } satisfies Tab);
+    server.serializeAttachment({ focusAt: 0, sessionEnds, sessionId, connectedAt: Date.now() } satisfies Tab);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -121,6 +127,19 @@ export class LiveLink extends DurableObject {
     });
   }
 
+  /** Tabs whose sign-in still exists: signing out on any device deletes it, and the link closes with it. */
+  private async signedIn(tabs: WebSocket[]): Promise<WebSocket[]> {
+    const ids = [...new Set(tabs.map((ws) => tab(ws).sessionId).filter((id): id is string => !!id))];
+    const { results } = !ids.length ? { results: [] as { id: string }[] } : await this.env.DB.prepare(`SELECT id FROM "session" WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<{ id: string }>();
+    const valid = new Set(results.map((r) => r.id));
+    return tabs.filter((ws) => {
+      const id = tab(ws).sessionId;
+      if (id && valid.has(id)) return true;
+      try { ws.close(4001, "signed out"); } catch { /* gone */ }
+      return false;
+    });
+  }
+
   /** How many create tabs are connected for this account. */
   tabs(): number {
     return this.liveTabs().length;
@@ -132,8 +151,9 @@ export class LiveLink extends DurableObject {
    * can't start before the agent stops waiting is skipped instead of running late.
    */
   async call(op: string, args: unknown, timeoutMs = 45_000): Promise<unknown> {
+    if (this.pending.size >= MAX_PENDING) throw new Error("The create tab is busy with other calls. Wait for them to finish, then try again.");
     const deadline = Date.now() + timeoutMs;
-    const tabs = this.liveTabs().sort((a, b) => tab(b).focusAt - tab(a).focusAt || this.lastSeen(b) - this.lastSeen(a));
+    const tabs = (await this.signedIn(this.liveTabs())).sort((a, b) => tab(b).focusAt - tab(a).focusAt || this.lastSeen(b) - this.lastSeen(a));
     for (const ws of tabs) {
       const attempt = await this.attempt(ws, op, args, deadline);
       if (attempt.answered) return attempt.value;

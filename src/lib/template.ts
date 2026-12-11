@@ -232,12 +232,63 @@ function composites(): Record<string, GlyphSpec> {
 const VAR_NAMES = ["w", "x", "c", "a", "d", "o", "h", "t"] as const;
 const exprCache = new Map<string, (...args: number[]) => number>();
 
+type Expr = (vars: number[]) => number;
+const MATH: Record<string, (...v: number[]) => number> = { "Math.max": Math.max, "Math.min": Math.min, "Math.abs": Math.abs };
+
+/** Arithmetic on numbers and named values (+ - * /, brackets, Math.max/min/abs), without eval, so the page can forbid it. */
+function parseExpr(src: string, names: string[]): Expr {
+  const toks = src.match(/Math\.\w+|[A-Za-z_]\w*|\d*\.?\d+(?:e[+-]?\d+)?|\S/gi) ?? [];
+  let i = 0;
+  const fail = (): never => { throw new Error(`Bad template formula: ${src}`); };
+  const take = (t: string) => (toks[i] === t ? (i++, true) : false);
+  const sum = (): Expr => {
+    let left = product();
+    for (;;) {
+      if (take("+")) { const a = left, b = product(); left = (v) => a(v) + b(v); }
+      else if (take("-")) { const a = left, b = product(); left = (v) => a(v) - b(v); }
+      else return left;
+    }
+  };
+  const product = (): Expr => {
+    let left = unary();
+    for (;;) {
+      if (take("*")) { const a = left, b = unary(); left = (v) => a(v) * b(v); }
+      else if (take("/")) { const a = left, b = unary(); left = (v) => a(v) / b(v); }
+      else return left;
+    }
+  };
+  const unary = (): Expr => {
+    if (take("-")) { const a = unary(); return (v) => -a(v); }
+    if (take("+")) return unary();
+    return atom();
+  };
+  const atom = (): Expr => {
+    const t = toks[i++] ?? fail();
+    if (t === "(") { const e = sum(); if (!take(")")) fail(); return e; }
+    if (t in MATH) {
+      if (!take("(")) fail();
+      const args: Expr[] = [];
+      if (!take(")")) { do args.push(sum()); while (take(",")); if (!take(")")) fail(); }
+      const f = MATH[t];
+      return (v) => f(...args.map((a) => a(v)));
+    }
+    const n = Number(t);
+    if (Number.isFinite(n)) return () => n;
+    const at = names.lastIndexOf(t);
+    if (at < 0) fail();
+    return (v) => v[at];
+  };
+  const e = sum();
+  if (i < toks.length) fail();
+  return e;
+}
+
 function compileExpr(expr: string, extra: string[]): (...args: number[]) => number {
   const key = extra.join(",") + "|" + expr;
   let fn = exprCache.get(key);
   if (!fn) {
-    // template strings are static and authored here, never user input
-    fn = new Function(...VAR_NAMES, ...extra, `return (${expr});`) as (...args: number[]) => number;
+    const e = parseExpr(expr, [...VAR_NAMES, ...extra]);
+    fn = (...args: number[]) => e(args);
     exprCache.set(key, fn);
   }
   return fn;

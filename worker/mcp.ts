@@ -93,7 +93,7 @@ export function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, 
           return result;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          track("mcp_tool_called", { tool: name, ok: false, duration_ms: Date.now() - started, no_editor: message.includes(NO_EDITOR), error: message.includes(NO_EDITOR) ? undefined : message.slice(0, 200) });
+          track("mcp_tool_called", { tool: name, ok: false, duration_ms: Date.now() - started, no_editor: message.includes(NO_EDITOR) });
           const text = message.includes(NO_EDITOR)
             ? `create isn't open. Ask the user to open ${origin} in a browser and sign in as ${props.email}; you work in that tab and they watch the changes live.`
             : message;
