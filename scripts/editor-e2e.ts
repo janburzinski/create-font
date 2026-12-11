@@ -59,7 +59,7 @@ try {
         return;
       }
       // compared on a blank page: the app's Content-Security-Policy rightly blocks fetching data: URLs
-      const scratch = await page.context().newPage();
+      const scratch = await page.context().browser()!.newPage();
       const result = await scratch.evaluate(async (images) => {
         const [a, b] = await Promise.all(images.map(async (url) => {
           const image = await createImageBitmap(await (await fetch(url)).blob());
