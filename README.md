@@ -1,3 +1,5 @@
+<img src="docs/brand/avatar.png" alt="" width="96" height="96">
+
 # create
 
 A font studio: shape a typeface with parameters, edit every point, or write it by hand on an iPad. Fonts save as you go, keep a version history, and export as OpenType (.otf), as WOFF2 for the web, or as a whole family of weights and italics.
