@@ -12,7 +12,7 @@ import { setSelectedChar } from "../../lib/app/ui-state";
 import { navigate } from "../../lib/app/router";
 import { Icon } from "../ui/Icon";
 import { boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle } from "../../lib/glyphs/transform";
-import type { Handle, Guide } from "../../types/glyphs";
+import type { Handle, Guide, LineGuide } from "../../types/glyphs";
 import { MISSING_ADVANCE } from "../../constants/glyphs";
 import { HANDLES } from "../../constants/editor";
 
@@ -441,12 +441,12 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
             );
           })()}
         </Show>
-        <For each={guides()}>
+        <For each={guides().filter((g): g is LineGuide => g.axis === "y")}>
           {(g) => (
-            <Show when={g.axis === "y"}>
+            <>
               <line class="snap-guide" x1={0} x2={size().w} y1={Y(g.at)} y2={Y(g.at)} />
               <text class="snap-label" x={size().w - 12} y={Y(g.at) - 6} text-anchor="end">{g.label}</text>
-            </Show>
+            </>
           )}
         </For>
       </svg>

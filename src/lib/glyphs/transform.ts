@@ -1,6 +1,6 @@
 import type { Bounds, FontDoc, GlyphPath, NodeRef, Params, PathNode, Vec } from "../../types/font";
 import { flattenPath, forwardPoint, inversePoint, roundTenth } from "./geometry";
-import type { Handle, Cand, Guide, SnapSet } from "../../types/glyphs";
+import type { Handle, Cand, Guide, LineGuide, SnapSet } from "../../types/glyphs";
 import { MIN_SIZE } from "../../constants/editor";
 
 const w = (b: Bounds) => b.maxX - b.minX;
@@ -28,8 +28,71 @@ function snapValue(v: number, cands: Cand[], thr: number): { v: number; cand: Ca
   return s ? { v: v + s.d, cand: s.cand } : null;
 }
 
-/** Point probes only use lines, keeping the same tie-break as box probes. */
+/** The spot on a polyline closest to p, and the segment it's on. */
+function nearestOnLine(line: Vec[], p: Vec): { at: Vec; d: number } {
+  if (line.length === 1) return { at: line[0], d: Math.hypot(p[0] - line[0][0], p[1] - line[0][1]) };
+  let best = { at: line[0], d: Infinity };
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1];
+    const vx = b[0] - a[0], vy = b[1] - a[1];
+    const l2 = vx * vx + vy * vy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2)) : 0;
+    const at: Vec = [a[0] + t * vx, a[1] + t * vy];
+    const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+    if (d < best.d) best = { at, d };
+  }
+  return best;
+}
+
+/** Where a line crosses a nearby guide (a metric, another point's x or y), if one is close: the most useful spot on it. */
+function crossing(line: Vec[], p: Vec, snap: SnapSet, reach: number): { at: Vec; guide: LineGuide } | null {
+  let best: { at: Vec; guide: LineGuide; d: number } | null = null;
+  const consider = (axis: "x" | "y", cands: Cand[]) => {
+    const i = axis === "x" ? 0 : 1, j = 1 - i;
+    for (const c of cands) {
+      if (c.middleOnly || Math.abs(c.at - p[i]) > snap.threshold) continue;
+      for (let k = 0; k < line.length - 1; k++) {
+        const a = line[k], b = line[k + 1];
+        if ((a[i] - c.at) * (b[i] - c.at) > 0 || a[i] === b[i]) continue;
+        const t = (c.at - a[i]) / (b[i] - a[i]);
+        const at: Vec = [0, 0];
+        at[i] = c.at;
+        at[j] = a[j] + t * (b[j] - a[j]);
+        const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+        if (d <= reach && (!best || d < best.d)) best = { at, guide: { axis, at: c.at, label: c.label }, d };
+      }
+    }
+  };
+  consider("y", snap.ys);
+  consider("x", snap.xs);
+  return best;
+}
+
+/**
+ * Where a point being dragged or placed lands: exactly on another point, else on a centre line (where it crosses a
+ * guide, if one is near), else on the nearest guide on each axis.
+ */
 export function snapPointDelta([x, y]: Vec, [dx, dy]: Vec, snap: SnapSet): { delta: Vec; guides: Guide[] } {
+  const p: Vec = [x + dx, y + dy];
+  const reach = snap.pointThreshold ?? snap.threshold;
+  let node: { at: Vec; path: number; d: number } | null = null;
+  for (const q of snap.points ?? []) {
+    const d = Math.hypot(q.at[0] - p[0], q.at[1] - p[1]);
+    if (d <= reach && (!node || d < node.d)) node = { ...q, d };
+  }
+  if (node) return { delta: [node.at[0] - x, node.at[1] - y], guides: [{ axis: "point", x: node.at[0], y: node.at[1], on: "node", path: node.path }] };
+  let onLine: { at: Vec; d: number; path: number; points: Vec[] } | null = null;
+  for (const line of snap.lines ?? []) {
+    const n = nearestOnLine(line.points, p);
+    if (n.d <= reach && (!onLine || n.d < onLine.d)) onLine = { ...n, path: line.path, points: line.points };
+  }
+  if (onLine) {
+    const cross = crossing(onLine.points, p, snap, reach * 2);
+    const at = cross?.at ?? onLine.at;
+    const guides: Guide[] = [{ axis: "point", x: at[0], y: at[1], on: "path", path: onLine.path }];
+    if (cross) guides.push(cross.guide);
+    return { delta: [at[0] - x, at[1] - y], guides };
+  }
   const sy = bestSnap([{ v: y + dy, middle: false }], snap.ys, snap.threshold);
   const sx = bestSnap([{ v: x + dx, middle: false }], snap.xs, snap.threshold);
   const guides: Guide[] = [];

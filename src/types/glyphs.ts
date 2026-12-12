@@ -48,11 +48,23 @@ export interface Cand {
   middleOnly?: boolean;
 }
 
-export interface Guide {
+/** A metric or alignment line a point or box snapped to. */
+export interface LineGuide {
   axis: "x" | "y";
   at: number;
   label?: string;
 }
+
+/** A spot a point landed on exactly: another point, or anywhere along a stroke's centre line (`path` is its index). */
+export interface PointGuide {
+  axis: "point";
+  x: number;
+  y: number;
+  on: "node" | "path";
+  path: number;
+}
+
+export type Guide = LineGuide | PointGuide;
 
 export interface SnapSet {
   xs: Cand[];
@@ -61,6 +73,12 @@ export interface SnapSet {
   threshold: number;
   /** thin parts (a bar, a dot) may also put their middle on a line */
   middleToLines?: boolean;
+  /** other points a point can land on exactly */
+  points?: { at: Vec; path: number }[];
+  /** centre lines a point can land anywhere along, flattened */
+  lines?: { points: Vec[]; path: number }[];
+  /** how near (in the same units) a point or line has to be; defaults to threshold */
+  pointThreshold?: number;
 }
 
 export interface LaidGlyph {
