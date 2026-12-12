@@ -101,6 +101,51 @@ export function snapPointDelta([x, y]: Vec, [dx, dy]: Vec, snap: SnapSet): { del
   return { delta: [sx ? sx.cand.at - x : dx, sy ? sy.cand.at - y : dy], guides };
 }
 
+/** The nearest of the eight directions 45° apart, and how far along it the drag goes (its projection). */
+export function lockAngle([dx, dy]: Vec): { delta: Vec; dir: Vec; t: number } {
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  const dir: Vec = [Math.round(Math.cos(a) * 1e12) / 1e12, Math.round(Math.sin(a) * 1e12) / 1e12];
+  const t = dx * dir[0] + dy * dir[1];
+  return { delta: [dir[0] * t, dir[1] * t], dir, t };
+}
+
+/**
+ * Snapping for a point Shift keeps on a line through (x, y): only spots on that line count. Where it meets a guide, a
+ * stroke, or passes through another point.
+ */
+export function snapAlongRay([x, y]: Vec, dir: Vec, t: number, snap: SnapSet): { t: number; guides: Guide[] } {
+  const reach = snap.pointThreshold ?? snap.threshold;
+  let best: { t: number; d: number; guides: Guide[] } | null = null;
+  const offer = (tc: number, limit: number, guides: Guide[]) => {
+    const d = Math.abs(tc - t);
+    if (d <= limit && (!best || d < best.d)) best = { t: tc, d, guides };
+  };
+  const at = (tc: number): Vec => [x + dir[0] * tc, y + dir[1] * tc];
+  for (const q of snap.points ?? []) {
+    const rel: Vec = [q.at[0] - x, q.at[1] - y];
+    const along = rel[0] * dir[0] + rel[1] * dir[1];
+    if (Math.abs(rel[0] * dir[1] - rel[1] * dir[0]) < 0.5) { const p = at(along); offer(along, reach, [{ axis: "point", x: p[0], y: p[1], on: "node", path: q.path }]); }
+  }
+  for (const line of snap.lines ?? []) {
+    const pts = line.points;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const ex = b[0] - a[0], ey = b[1] - a[1];
+      const den = dir[0] * ey - dir[1] * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const tc = ((a[0] - x) * ey - (a[1] - y) * ex) / den;
+      const s = ((a[0] - x) * dir[1] - (a[1] - y) * dir[0]) / den;
+      if (s < 0 || s > 1) continue;
+      const p = at(tc);
+      offer(tc, reach, [{ axis: "point", x: p[0], y: p[1], on: "path", path: line.path }]);
+    }
+  }
+  if (Math.abs(dir[1]) > 1e-9) for (const c of snap.ys) if (!c.middleOnly) offer((c.at - y) / dir[1], snap.threshold, [{ axis: "y", at: c.at, label: c.label }]);
+  if (Math.abs(dir[0]) > 1e-9) for (const c of snap.xs) if (!c.middleOnly) offer((c.at - x) / dir[0], snap.threshold, [{ axis: "x", at: c.at, label: c.label }]);
+  const found = best as { t: number; guides: Guide[] } | null;
+  return { t: found?.t ?? t, guides: [{ axis: "ray", x, y, dx: dir[0], dy: dir[1] }, ...(found?.guides ?? [])] };
+}
+
 /**
  * The box after dragging a handle by (dx, dy), with snapping.
  * Corners keep proportions unless free is set; edges stretch unless proportional is set.
@@ -115,12 +160,29 @@ export function dragBox(
 ): { box: Bounds; guides: Guide[] } {
   const guides: Guide[] = [];
   if (handle === "move") {
-    let box = { minX: b0.minX + dx, maxX: b0.maxX + dx, minY: b0.minY + dy, maxY: b0.maxY + dy };
     if (opts.shift) {
-      // shift keeps the move on one axis
-      if (Math.abs(dx) > Math.abs(dy)) box = { ...box, minY: b0.minY, maxY: b0.maxY };
-      else box = { ...box, minX: b0.minX, maxX: b0.maxX };
+      // shift keeps the move at 0°, 45° or 90°; snapping only slides it along that line
+      const { dir, t } = lockAngle([dx, dy]);
+      let move = t, best = Infinity;
+      if (snap) {
+        const probes = (lo: number, hi: number) => [{ v: lo, middle: false }, { v: hi, middle: false }, { v: (lo + hi) / 2, middle: true }];
+        const along = (k: 0 | 1, probe: { v: number; middle: boolean }[], cands: Cand[], label: "x" | "y") => {
+          if (Math.abs(dir[k]) < 1e-9) return;
+          for (const p of probe) for (const c of cands) {
+            if (!!c.middleOnly !== p.middle && !(p.middle && snap.middleToLines)) continue;
+            const tc = (c.at - p.v) / dir[k];
+            const d = Math.abs(tc - t);
+            if (d <= snap.threshold && d < best) { best = d; move = tc; guides.length = 0; guides.push({ axis: label, at: c.at, label: c.label }); }
+          }
+        };
+        along(1, probes(b0.minY, b0.maxY), snap.ys, "y");
+        along(0, probes(b0.minX, b0.maxX), snap.xs, "x");
+      }
+      guides.unshift({ axis: "ray", x: (b0.minX + b0.maxX) / 2, y: (b0.minY + b0.maxY) / 2, dx: dir[0], dy: dir[1] });
+      const mx = dir[0] * move, my = dir[1] * move;
+      return { box: { minX: b0.minX + mx, maxX: b0.maxX + mx, minY: b0.minY + my, maxY: b0.maxY + my }, guides };
     }
+    let box = { minX: b0.minX + dx, maxX: b0.maxX + dx, minY: b0.minY + dy, maxY: b0.maxY + dy };
     if (snap) {
       const sy = bestSnap(
         [{ v: box.minY, middle: false }, { v: box.maxY, middle: false }, { v: (box.minY + box.maxY) / 2, middle: true }],

@@ -1,5 +1,5 @@
 import { batch, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
-import { capture, createSnapGuides, dragDelta, keyTakenElsewhere, lockDragAxis } from "../../lib/app/pointer";
+import { capture, createSnapGuides, dragDelta, keyTakenElsewhere } from "../../lib/app/pointer";
 import { frameUpdate } from "../../lib/app/frame";
 import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../../types/font";
 import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../../types/editor";
@@ -11,7 +11,7 @@ import { penOnly, setPenOnly } from "../../lib/app/ui-state";
 import { uid } from "../../lib/glyphs/id";
 import { play } from "../../lib/sound/sound";
 import { createRoundingHandles } from "./RoundingHandles";
-import { boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle, partCands, pathFragment, pathsInkBounds, snapPointDelta } from "../../lib/glyphs/transform";
+import { boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle, partCands, pathFragment, pathsInkBounds, snapPointDelta, lockAngle, snapAlongRay } from "../../lib/glyphs/transform";
 import type { Handle, Cand, Guide, SnapSet } from "../../types/glyphs";
 import { HANDLES } from "../../constants/editor";
 
@@ -211,9 +211,15 @@ export function GlyphEditor(props: GlyphEditorProps) {
       if (!moved && Math.hypot(pt[0] - start[0], pt[1] - start[1]) < 3) return;
       moved = true;
       let delta = dragDelta(start, pt, view().s);
-      if (event.shiftKey) delta = lockDragAxis(delta);
+      // ⇧ keeps it at 0°, 45° or 90° from where it started, snapping only along that line
+      if (event.shiftKey) {
+        const { dir, t } = lockAngle(delta);
+        const ray: Guide[] = node ? [{ axis: "ray", x: node.x, y: node.y, dx: dir[0], dy: dir[1] }] : [];
+        const along = node && !event.altKey ? snapAlongRay([node.x, node.y], dir, t, snap) : { t, guides: ray };
+        setGuides(along.guides);
+        delta = [dir[0] * along.t, dir[1] * along.t];
       // ⌥ drops the point exactly where the pointer is
-      if (node && !event.altKey) {
+      } else if (node && !event.altKey) {
         const snapped = snapPointDelta([node.x, node.y], delta, snap);
         setGuides(snapped.guides);
         delta = snapped.delta;
@@ -254,8 +260,17 @@ export function GlyphEditor(props: GlyphEditorProps) {
     if (!target.closest("[data-k]") && sel().length >= 2 && startBox(e, pt, "move", true)) return;
     if (k === "hi" || k === "ho") {
       const base = basePaths();
+      const shown = glyph()?.skeleton[p]?.nodes[n]?.[k] ?? [0, 0];
       begin(e, { kind: "edit", framed: true, apply: (event, next) => {
-        const delta = inverseDelta(props.doc.params, ...dragDelta(pt, next, view().s));
+        let moved = dragDelta(pt, next, view().s);
+        // ⇧ keeps the handle level, upright or at 45°, as drawn
+        if (event.shiftKey) {
+          const locked = lockAngle([shown[0] + moved[0], shown[1] + moved[1]]);
+          moved = [locked.delta[0] - shown[0], locked.delta[1] - shown[1]];
+          const at = glyph()?.skeleton[p]?.nodes[n];
+          setGuides(at ? [{ axis: "ray", x: at.x, y: at.y, dx: locked.dir[0], dy: locked.dir[1] }] : []);
+        } else setGuides([]);
+        const delta = inverseDelta(props.doc.params, ...moved);
         transient(editNodeAt(base, { p, n }, (node) => moveHandle(node, k, delta, "tenth", !event.altKey)));
       } });
       return;
@@ -382,7 +397,7 @@ export function GlyphEditor(props: GlyphEditorProps) {
     if (!m || (m.kind !== "pinch" && m.id !== e.pointerId)) {
       // a finger left down after a pinch: keep it current, so the next pinch starts where it is
       if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
-      else if (!m && props.tool === "pen" && e.pointerType !== "touch") setHoverGuides(penSpot(local(e), e.altKey).guides);
+      else if (!m && props.tool === "pen" && e.pointerType !== "touch") setHoverGuides(penSpot(local(e), e.altKey, e.shiftKey).guides);
       return;
     }
     if (m.kind === "box" || (m.kind === "edit" && m.framed)) moves.schedule({ active: m, event: e });
@@ -463,16 +478,25 @@ export function GlyphEditor(props: GlyphEditorProps) {
   };
 
   /** Where the Pen puts a point for the pointer at pt, in display units, and what it snapped to. */
-  const penSpot = (pt: Vec, free: boolean): { at: Vec; guides: Guide[] } => {
+  const penSpot = (pt: Vec, free: boolean, shift = false): { at: Vec; guides: Guide[] } => {
     const at = toUnits(pt);
+    const active = penPath();
+    const nodes = active === null ? undefined : glyph()?.skeleton[active]?.nodes;
+    const prev = nodes?.[nodes.length - 1];
+    // ⇧ puts the next point at 0°, 45° or 90° from the last one
+    if (shift && prev) {
+      const { dir, t } = lockAngle([at[0] - prev.x, at[1] - prev.y]);
+      const along = free ? { t, guides: [{ axis: "ray", x: prev.x, y: prev.y, dx: dir[0], dy: dir[1] } as Guide] } : snapAlongRay([prev.x, prev.y], dir, t, pointSnap(active ?? -1));
+      return { at: [prev.x + dir[0] * along.t, prev.y + dir[1] * along.t], guides: along.guides };
+    }
     if (free) return { at, guides: [] };
-    const { delta, guides } = snapPointDelta(at, [0, 0], pointSnap(penPath() ?? -1));
+    const { delta, guides } = snapPointDelta(at, [0, 0], pointSnap(active ?? -1));
     return { at: [at[0] + delta[0], at[1] + delta[1]], guides };
   };
 
   const penDown = (e: PointerEvent, pt: Vec) => {
     setHoverGuides([]);
-    const spot = penSpot(pt, e.altKey);
+    const spot = penSpot(pt, e.altKey, e.shiftKey);
     setGuides(spot.guides);
     const active = penPath();
     const paths = basePaths();
@@ -496,9 +520,15 @@ export function GlyphEditor(props: GlyphEditorProps) {
     "edit", { transient: true });
     if (!path) setPenPath(p);
     setSel([{ p, n }]);
-    begin(e, { kind: "edit", framed: false, apply: (_, next) => {
+    begin(e, { kind: "edit", framed: false, apply: (event, next) => {
       if (Math.hypot(next[0] - pt[0], next[1] - pt[1]) < 4) return;
-      const [kx, ky] = inverseDelta(props.doc.params, ...dragDelta(pt, next, view().s));
+      let out = dragDelta(pt, next, view().s);
+      if (event.shiftKey) {
+        const locked = lockAngle(out);
+        out = locked.delta;
+        setHoverGuides([{ axis: "ray", x: spot.at[0], y: spot.at[1], dx: locked.dir[0], dy: locked.dir[1] }]);
+      } else setHoverGuides([]);
+      const [kx, ky] = inverseDelta(props.doc.params, ...out);
       editPaths(props.char, (ps) => editNodeAt(ps, { p, n }, (node) => ({
         ...node, ho: [kx, ky], hi: [-kx, -ky], corner: false,
       })), "edit", { transient: true });
@@ -756,6 +786,8 @@ export function GlyphEditor(props: GlyphEditorProps) {
                 </Show>
                 <circle class={g.on === "node" ? "snap-point snap-node" : "snap-point"} cx={X(g.x)} cy={Y(g.y)} r={g.on === "node" ? 8 : 6} />
               </>
+            ) : g.axis === "ray" ? (
+              <line class="snap-ray" x1={X(g.x - g.dx * 5000)} y1={Y(g.y - g.dy * 5000)} x2={X(g.x + g.dx * 5000)} y2={Y(g.y + g.dy * 5000)} />
             ) : g.axis === "y" ? (
               <>
                 <line class="snap-guide" x1={0} x2={size().w} y1={Y(g.at)} y2={Y(g.at)} />

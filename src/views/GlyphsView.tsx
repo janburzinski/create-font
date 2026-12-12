@@ -273,7 +273,7 @@ export function GlyphsView(props: { doc: FontDoc }) {
         <div class="help">
           <p><span class="kbd">V</span> select · <span class="kbd">P</span> pen · <span class="kbd">D</span> draw · <span class="kbd">E</span> erase</p>
           <p>Click any stroke (a bar, a bowl, a dot) to grab all of it; shift-click adds more. A selected stroke shows blue dots: drag one inside a corner to round every corner of the letter, or one on a curve to make the curves rounder or squarer (on a template letter that is the font-wide Roundness). Hold <span class="kbd">⇧</span> as you start dragging to change just that one corner or curve. Hold <span class="kbd">⌘</span> and drag to resize or move the whole letter; it snaps to the guide lines and the rest of the letter. Corners keep proportions (shift frees them), <span class="kbd">⌥</span> resizes from the centre.</p>
-          <p>A dragged point, and the Pen's next point, snaps onto other points and onto other strokes (where they cross a guide line, if one is near); hold <span class="kbd">⌥</span> to place it freely.</p>
+          <p>A dragged point, and the Pen's next point, snaps onto other points and onto other strokes (where they cross a guide line, if one is near); hold <span class="kbd">⌥</span> to place it freely. Hold <span class="kbd">⇧</span> to keep a drag, a handle or the Pen's next point at 0°, 45° or 90°.</p>
           <p>Arrows nudge (shift for 10) · <span class="kbd">⌫</span> deletes points · space-drag or two fingers pan · pinch or ⌘-scroll zooms.</p>
           <p>Strokes follow the pen settings in Design. “Expand to outline” turns them into fixed outlines you can edit point by point.</p>
         </div>

@@ -34,6 +34,8 @@
 .snap-guide { stroke: var(--snap); stroke-width: 1; pointer-events: none; }
 /* the stroke a point snapped onto, and the spot it landed on */
 .snap-path { fill: none; stroke: var(--snap); stroke-width: 2; opacity: 0.55; pointer-events: none; }
+/* the line Shift locks a drag to */
+.snap-ray { stroke: var(--snap); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.6; pointer-events: none; }
 .snap-point { fill: none; stroke: var(--snap); stroke-width: 1.5; pointer-events: none; }
 .snap-node { stroke-width: 2; }
 .snap-label { font-family: var(--mono); font-size: 10.5px; fill: var(--snap); paint-order: stroke fill; stroke: var(--bg-sunk); stroke-width: 4px; pointer-events: none; }
