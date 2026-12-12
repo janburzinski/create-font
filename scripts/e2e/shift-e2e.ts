@@ -89,6 +89,20 @@ const ho2 = (await hitAt("ho", lp2, 0))!;
 const a5 = angle(hn, ho2);
 ok("handle dragged at exactly 45°", a5.off < 0.8 && Math.abs(a5.deg - 45) < 1.5, { a5 });
 
+// 6. Two points selected and moved together with ⇧ at about 50°: both move by the same 45° step
+await openGlyph("H");
+await page.mouse.click(60, 860);
+const m0 = (await nodeAt(0, 0))!, m1 = (await nodeAt(0, 1))!;
+await page.mouse.click(m0[0], m0[1]);
+await page.keyboard.down("Shift"); await page.mouse.click(m1[0], m1[1]); await page.keyboard.up("Shift");
+await page.mouse.move(m0[0], m0[1]); await page.mouse.down(); await page.keyboard.down("Shift");
+await page.mouse.move(m0[0] - 80, m0[1] - 96, { steps: 12 }); await page.waitForTimeout(150);
+await page.mouse.up(); await page.keyboard.up("Shift"); await page.waitForTimeout(300);
+const m0b = (await nodeAt(0, 0))!, m1b = (await nodeAt(0, 1))!;
+const a6 = angle(m0, m0b);
+ok("selection moves together at 45°", a6.off < 0.6 && Math.abs(a6.deg - 135) < 1 && Math.abs((m1b[0] - m1[0]) - (m0b[0] - m0[0])) < 0.6 && Math.abs((m1b[1] - m1[1]) - (m0b[1] - m0[1])) < 0.6, { a6, m0, m0b, m1, m1b });
+
 ok("no page errors", errs.length === 0, errs);
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+if (Object.values(results).some((v) => v !== "PASS")) process.exitCode = 1;

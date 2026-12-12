@@ -85,8 +85,9 @@ assert.equal(s8.t, 400, "nothing near: stays where dragged");
 
 // 9. a box moved with ⇧ stays on the line, even when it snaps
 const b = { minX: 0, maxX: 100, minY: 0, maxY: 40 };
-const moved = dragBox(b, "move", 120, 112, { shift: true, fromCenter: false }, { xs: [], ys: [{ at: 250, label: "x-height" }], threshold: 6 });
-assert.equal(moved.box.minX - b.minX, moved.box.minY - b.minY, "moved at 45°");
+const moved = dragBox(b, "move", 120, 112, { shift: true, fromCenter: false }, { xs: [], ys: [{ at: 160, label: "x-height" }], threshold: 6 });
+assert.ok(Math.abs(moved.box.maxY - 160) < 1e-9 && moved.guides.some((g) => g.axis === "y"), "top edge snaps to the guide " + JSON.stringify(moved.box));
+assert.ok(Math.abs((moved.box.minX - b.minX) - (moved.box.minY - b.minY)) < 1e-9, "moved at 45°");
 const flat = dragBox(b, "move", 150, 4, { shift: true, fromCenter: false }, { xs: [], ys: [{ at: 0 }, { at: 48 }], threshold: 6 });
 assert.equal(flat.box.minY, 0, "a level move isn't pulled off its line by a guide above");
 

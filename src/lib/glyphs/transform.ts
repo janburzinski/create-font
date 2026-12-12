@@ -124,7 +124,7 @@ export function snapAlongRay([x, y]: Vec, dir: Vec, t: number, snap: SnapSet): {
   for (const q of snap.points ?? []) {
     const rel: Vec = [q.at[0] - x, q.at[1] - y];
     const along = rel[0] * dir[0] + rel[1] * dir[1];
-    if (Math.abs(rel[0] * dir[1] - rel[1] * dir[0]) < 0.5) offer(along, reach, [{ axis: "point", x: q.at[0], y: q.at[1], on: "node", path: q.path }]);
+    if (Math.abs(rel[0] * dir[1] - rel[1] * dir[0]) < 0.5) { const p = at(along); offer(along, reach, [{ axis: "point", x: p[0], y: p[1], on: "node", path: q.path }]); }
   }
   for (const line of snap.lines ?? []) {
     const pts = line.points;

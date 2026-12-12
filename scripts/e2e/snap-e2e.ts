@@ -111,3 +111,4 @@ await page.keyboard.press("Meta+z"); await page.waitForTimeout(200);
 ok("no page errors", errs.length === 0, errs);
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+if (Object.values(results).some((v) => v !== "PASS")) process.exitCode = 1;
