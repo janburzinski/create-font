@@ -31,7 +31,8 @@ export function lockDragAxis([dx, dy]: Vec): Vec {
 export function createSnapGuides() {
   const [guides, setGuides] = createSignal<Guide[]>([]);
   createEffect(on(guides, (next, previous) => {
-    const key = (list: Guide[] = []) => list.map((g) => g.axis + g.at).join("|");
+    // sliding along a stroke it snapped to is one snap, not a new one at every step
+    const key = (list: Guide[] = []) => list.map((g) => g.axis === "point" ? (g.on === "path" ? `path${g.path}` : `node${g.x},${g.y}`) : g.axis + g.at).join("|");
     if (next.length && key(next) !== key(previous)) play("snap");
   }, { defer: true }));
   return [guides, setGuides] as const;

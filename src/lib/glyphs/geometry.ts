@@ -111,22 +111,23 @@ function hash01(seed: number) {
   return s - Math.floor(s);
 }
 
+/** The fixed jitter Wobble gives node ni of path pi in this letter. */
+function wobbleAt(params: Params, char: string, pi: number, ni: number): Vec {
+  if (params.wobble <= 0) return [0, 0];
+  const seed = (char.codePointAt(0) ?? 0) * 131 + pi * 17 + ni * 7;
+  return [(hash01(seed) - 0.5) * 2 * params.wobble, (hash01(seed + 0.5) - 0.5) * 2 * params.wobble];
+}
+
 /** Width, wobble and slant: the affine-ish part of the parameters, applied to the skeleton. */
 export function transformSkeleton(paths: GlyphPath[], params: Params, char: string): GlyphPath[] {
   const sx = params.width;
   const k = Math.tan((params.slant * Math.PI) / 180);
-  const wob = params.wobble;
-  const cc = char.codePointAt(0) ?? 0;
   return paths.map((path, pi) => ({
     ...path,
     nodes: path.nodes.map((n, ni) => {
-      let x = n.x * sx;
-      let y = n.y;
-      if (wob > 0) {
-        const seed = cc * 131 + pi * 17 + ni * 7;
-        x += (hash01(seed) - 0.5) * 2 * wob;
-        y += (hash01(seed + 0.5) - 0.5) * 2 * wob;
-      }
+      const [wx, wy] = wobbleAt(params, char, pi, ni);
+      const x = n.x * sx + wx;
+      const y = n.y + wy;
       const out: PathNode = { ...n, x: x + y * k, y };
       if (n.hi) out.hi = [n.hi[0] * sx + n.hi[1] * k, n.hi[1]];
       if (n.ho) out.ho = [n.ho[0] * sx + n.ho[1] * k, n.ho[1]];
@@ -143,6 +144,12 @@ export function inverseDelta(params: Params, dx: number, dy: number): Vec {
 
 export function inversePoint(params: Params, x: number, y: number): Vec {
   return inverseDelta(params, x, y);
+}
+
+/** Where node ni of path pi has to be stored so it's drawn at (x, y), its wobble included. */
+export function inverseNode(params: Params, char: string, pi: number, ni: number, x: number, y: number): Vec {
+  const [wx, wy] = wobbleAt(params, char, pi, ni);
+  return [inversePoint(params, x - wx, y)[0], y - wy];
 }
 
 export function forwardPoint(params: Params, x: number, y: number): Vec {

@@ -4,7 +4,7 @@ import { frameUpdate } from "../../lib/app/frame";
 import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../../types/font";
 import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../../types/editor";
 import { bearings, compileGlyph, contoursToD, editablePaths, skeletonToD } from "../../lib/glyphs/compile";
-import { distToPolyline, flattenPath, inverseDelta, inversePoint, pointInPolygons, roundTenth } from "../../lib/glyphs/geometry";
+import { distToPolyline, flattenPath, inverseDelta, inverseNode, inversePoint, pointInPolygons, roundTenth } from "../../lib/glyphs/geometry";
 import { strokeFromInk } from "../../lib/glyphs/fit";
 import { commit, editPaths } from "../../lib/data/store";
 import { penOnly, setPenOnly } from "../../lib/app/ui-state";
@@ -12,7 +12,7 @@ import { uid } from "../../lib/glyphs/id";
 import { play } from "../../lib/sound/sound";
 import { createRoundingHandles } from "./RoundingHandles";
 import { boxMap, dragBox, editNodeAt, handleCursor, handlePosition, mapPaths, metricCands, moveHandle, partCands, pathFragment, pathsInkBounds, snapPointDelta } from "../../lib/glyphs/transform";
-import type { Handle, Cand } from "../../types/glyphs";
+import type { Handle, Cand, Guide, SnapSet } from "../../types/glyphs";
 import { HANDLES } from "../../constants/editor";
 
 const nodeKey = (p: number, n: number) => p + ":" + n;
@@ -26,6 +26,9 @@ export function GlyphEditor(props: GlyphEditorProps) {
   const [spaceDown, setSpaceDown] = createSignal(false);
   const [metaDown, setMetaDown] = createSignal(false);
   const [guides, setGuides] = createSnapGuides();
+  // where the Pen would place its next point; shown without a sound, since nothing changes yet
+  const [hoverGuides, setHoverGuides] = createSignal<Guide[]>([]);
+  createEffect(on(() => props.tool, () => setHoverGuides([]), { defer: true }));
   const touches = new Map<number, Vec>();
   const sel = () => props.mode === "edit" ? props.selection() : [];
   const setSel = (next: NodeRef[]) => {
@@ -177,16 +180,30 @@ export function GlyphEditor(props: GlyphEditorProps) {
         : node),
     }));
 
+  /**
+   * What a single point snaps to: other points (exactly), other strokes' centre lines, the metric lines, and the x or y
+   * of other points. Strokes in `skip` move with the point, so it doesn't snap to them.
+   */
+  const pointSnap = (skip: number, self?: NodeRef): SnapSet => {
+    const xs: Cand[] = [], ys: Cand[] = metricCands(props.doc);
+    const points: NonNullable<SnapSet["points"]> = [], lines: NonNullable<SnapSet["lines"]> = [];
+    glyph()?.skeleton.forEach((path, p) => {
+      if (path.id.startsWith("mark")) return;
+      path.nodes.forEach(({ x, y }, n) => {
+        if (self && p === self.p && n === self.n) return;
+        xs.push({ at: x });
+        ys.push({ at: y });
+        points.push({ at: [x, y], path: p });
+      });
+      if (p !== skip && path.kind === "stroke" && path.nodes.length >= 2) lines.push({ points: flattenPath(path), path: p });
+    });
+    return { xs, ys, points, lines, threshold: 6 / view().s, pointThreshold: 9 / view().s };
+  };
+
   const startPoint = (e: PointerEvent, start: Vec, ref: NodeRef, next: NodeRef[]) => {
     const g = glyph();
     const node = g?.skeleton[ref.p]?.nodes[ref.n];
-    const xs: Cand[] = [], ys: Cand[] = metricCands(props.doc);
-    g?.skeleton.forEach((path, p) => path.nodes.forEach(({ x, y }, n) => {
-      if (p === ref.p && n === ref.n) return;
-      xs.push({ at: x });
-      ys.push({ at: y });
-    }));
-    const snap = { xs, ys, threshold: 6 / view().s };
+    const snap = pointSnap(ref.p, ref);
     const keys = new Set(next.map(({ p, n }) => nodeKey(p, n)));
     const base = basePaths();
     let moved = false;
@@ -195,11 +212,12 @@ export function GlyphEditor(props: GlyphEditorProps) {
       moved = true;
       let delta = dragDelta(start, pt, view().s);
       if (event.shiftKey) delta = lockDragAxis(delta);
-      if (node) {
+      // ⌥ drops the point exactly where the pointer is
+      if (node && !event.altKey) {
         const snapped = snapPointDelta([node.x, node.y], delta, snap);
         setGuides(snapped.guides);
         delta = snapped.delta;
-      }
+      } else setGuides([]);
       transient(translate(base, keys, inverseDelta(props.doc.params, ...delta)));
     } });
   };
@@ -364,6 +382,7 @@ export function GlyphEditor(props: GlyphEditorProps) {
     if (!m || (m.kind !== "pinch" && m.id !== e.pointerId)) {
       // a finger left down after a pinch: keep it current, so the next pinch starts where it is
       if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
+      else if (!m && props.tool === "pen" && e.pointerType !== "touch") setHoverGuides(penSpot(local(e), e.altKey).guides);
       return;
     }
     if (m.kind === "box" || (m.kind === "edit" && m.framed)) moves.schedule({ active: m, event: e });
@@ -443,12 +462,24 @@ export function GlyphEditor(props: GlyphEditorProps) {
     setSel([]);
   };
 
+  /** Where the Pen puts a point for the pointer at pt, in display units, and what it snapped to. */
+  const penSpot = (pt: Vec, free: boolean): { at: Vec; guides: Guide[] } => {
+    const at = toUnits(pt);
+    if (free) return { at, guides: [] };
+    const { delta, guides } = snapPointDelta(at, [0, 0], pointSnap(penPath() ?? -1));
+    return { at: [at[0] + delta[0], at[1] + delta[1]], guides };
+  };
+
   const penDown = (e: PointerEvent, pt: Vec) => {
-    const [x, y] = toSkel(pt);
-    const node: PathNode = { x: Math.round(x), y: Math.round(y) };
+    setHoverGuides([]);
+    const spot = penSpot(pt, e.altKey);
+    setGuides(spot.guides);
     const active = penPath();
     const paths = basePaths();
     const path = active === null ? undefined : paths[active];
+    // stored so it's drawn exactly at the spot, Wobble's jitter for its index included
+    const [x, y] = inverseNode(props.doc.params, props.char, path && active !== null ? active : paths.length, path?.nodes.length ?? 0, ...spot.at);
+    const node: PathNode = spot.guides.length ? { x: roundTenth(x), y: roundTenth(y) } : { x: Math.round(x), y: Math.round(y) };
     if (path && path.nodes.length >= 2) {
       const [first] = path.nodes;
       if (Math.hypot(X(first.x) - pt[0], Y(first.y) - pt[1]) < 12) {
@@ -601,6 +632,7 @@ export function GlyphEditor(props: GlyphEditorProps) {
       onPointerMove={pointerMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onPointerLeave={() => setHoverGuides([])}
       onContextMenu={(e) => e.preventDefault()}
     >
       <svg>
@@ -715,9 +747,16 @@ export function GlyphEditor(props: GlyphEditorProps) {
             );
           }}
         </Show>
-        <For each={guides()}>
+        <For each={[...guides(), ...hoverGuides()]}>
           {(g) =>
-            g.axis === "y" ? (
+            g.axis === "point" ? (
+              <>
+                <Show when={g.on === "path" && glyph()?.skeleton[g.path]}>
+                  {(path) => <path class="snap-path" d={skeletonToD([path()], (x, y) => [X(x), Y(y)])} />}
+                </Show>
+                <circle class={g.on === "node" ? "snap-point snap-node" : "snap-point"} cx={X(g.x)} cy={Y(g.y)} r={g.on === "node" ? 8 : 6} />
+              </>
+            ) : g.axis === "y" ? (
               <>
                 <line class="snap-guide" x1={0} x2={size().w} y1={Y(g.at)} y2={Y(g.at)} />
                 <Show when={g.label}><text class="snap-label" x={size().w - 10} y={Y(g.at) - 6} text-anchor="end">{g.label}</text></Show>
