@@ -64,7 +64,16 @@ export interface PointGuide {
   path: number;
 }
 
-export type Guide = LineGuide | PointGuide;
+/** The direction Shift locked a drag to, through where it started. */
+export interface RayGuide {
+  axis: "ray";
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+
+export type Guide = LineGuide | PointGuide | RayGuide;
 
 export interface SnapSet {
   xs: Cand[];
