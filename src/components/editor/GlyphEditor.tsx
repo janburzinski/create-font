@@ -526,8 +526,8 @@ export function GlyphEditor(props: GlyphEditorProps) {
       if (event.shiftKey) {
         const locked = lockAngle(out);
         out = locked.delta;
-        setHoverGuides([{ axis: "ray", x: spot.at[0], y: spot.at[1], dx: locked.dir[0], dy: locked.dir[1] }]);
-      } else setHoverGuides([]);
+        setGuides([{ axis: "ray", x: spot.at[0], y: spot.at[1], dx: locked.dir[0], dy: locked.dir[1] }]);
+      } else setGuides([]);
       const [kx, ky] = inverseDelta(props.doc.params, ...out);
       editPaths(props.char, (ps) => editNodeAt(ps, { p, n }, (node) => ({
         ...node, ho: [kx, ky], hi: [-kx, -ky], corner: false,
