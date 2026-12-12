@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { snapPointDelta } from "../../src/lib/glyphs/transform";
 import type { SnapSet } from "../../src/types/glyphs";
 import type { Vec } from "../../src/types/font";
+import { inverseNode, transformSkeleton } from "../../src/lib/glyphs/geometry";
+import { DEFAULT_PARAMS } from "../../src/constants/defaults";
 
 // a diagonal stem from (0,0) to (200,400), a node at (300,100), the x-height at 250 and the baseline at 0
 const diagonal: Vec[] = Array.from({ length: 21 }, (_, i) => [i * 10, i * 20]);
@@ -51,5 +53,15 @@ assert.deepEqual(r.guides.map((g) => g.axis), ["y"]);
 // 5. free: no points or lines given behaves like the old axis-only snap
 const { delta } = snapPointDelta([0, 0], [302, 98], { xs: snap.xs, ys: snap.ys, threshold: 6 });
 assert.deepEqual(delta, [300, 100]);
+
+// 6. a placed point is drawn where it was placed, with width, slant and wobble all on
+const params = { ...DEFAULT_PARAMS, width: 0.9, slant: 12, wobble: 18 };
+for (const [pi, ni] of [[0, 0], [2, 3], [5, 1]]) {
+  const target: Vec = [321.5, 187.25];
+  const [x, y] = inverseNode(params, "H", pi, ni, ...target);
+  const paths = Array.from({ length: pi + 1 }, (_, p) => ({ id: "p" + p, kind: "stroke" as const, closed: false, nodes: Array.from({ length: ni + 1 }, () => ({ x, y })) }));
+  const drawn = transformSkeleton(paths, params, "H")[pi].nodes[ni];
+  assert.ok(Math.hypot(drawn.x - target[0], drawn.y - target[1]) < 1e-9, `round trip at ${pi},${ni}`);
+}
 
 console.log("snap check ok");

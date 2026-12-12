@@ -4,7 +4,7 @@ import { frameUpdate } from "../../lib/app/frame";
 import type { Bounds, GlyphPath, NodeRef, PathNode, Vec } from "../../types/font";
 import type { CanvasView, GlyphAction, GlyphEditorProps, GlyphGesture } from "../../types/editor";
 import { bearings, compileGlyph, contoursToD, editablePaths, skeletonToD } from "../../lib/glyphs/compile";
-import { distToPolyline, flattenPath, inverseDelta, inversePoint, pointInPolygons, roundTenth } from "../../lib/glyphs/geometry";
+import { distToPolyline, flattenPath, inverseDelta, inverseNode, inversePoint, pointInPolygons, roundTenth } from "../../lib/glyphs/geometry";
 import { strokeFromInk } from "../../lib/glyphs/fit";
 import { commit, editPaths } from "../../lib/data/store";
 import { penOnly, setPenOnly } from "../../lib/app/ui-state";
@@ -474,11 +474,12 @@ export function GlyphEditor(props: GlyphEditorProps) {
     setHoverGuides([]);
     const spot = penSpot(pt, e.altKey);
     setGuides(spot.guides);
-    const [x, y] = inversePoint(props.doc.params, ...spot.at);
-    const node: PathNode = spot.guides.length ? { x: roundTenth(x), y: roundTenth(y) } : { x: Math.round(x), y: Math.round(y) };
     const active = penPath();
     const paths = basePaths();
     const path = active === null ? undefined : paths[active];
+    // stored so it's drawn exactly at the spot, Wobble's jitter for its index included
+    const [x, y] = inverseNode(props.doc.params, props.char, path && active !== null ? active : paths.length, path?.nodes.length ?? 0, ...spot.at);
+    const node: PathNode = spot.guides.length ? { x: roundTenth(x), y: roundTenth(y) } : { x: Math.round(x), y: Math.round(y) };
     if (path && path.nodes.length >= 2) {
       const [first] = path.nodes;
       if (Math.hypot(X(first.x) - pt[0], Y(first.y) - pt[1]) < 12) {
