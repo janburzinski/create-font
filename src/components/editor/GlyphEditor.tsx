@@ -520,14 +520,16 @@ export function GlyphEditor(props: GlyphEditorProps) {
     "edit", { transient: true });
     if (!path) setPenPath(p);
     setSel([{ p, n }]);
+    // what the point snapped to stays shown while its handles are dragged out
+    const anchor = spot.guides.filter((g) => g.axis !== "ray");
     begin(e, { kind: "edit", framed: false, apply: (event, next) => {
       if (Math.hypot(next[0] - pt[0], next[1] - pt[1]) < 4) return;
       let out = dragDelta(pt, next, view().s);
       if (event.shiftKey) {
         const locked = lockAngle(out);
         out = locked.delta;
-        setHoverGuides([{ axis: "ray", x: spot.at[0], y: spot.at[1], dx: locked.dir[0], dy: locked.dir[1] }]);
-      } else setHoverGuides([]);
+        setGuides([...anchor, { axis: "ray", x: spot.at[0], y: spot.at[1], dx: locked.dir[0], dy: locked.dir[1] }]);
+      } else setGuides(anchor);
       const [kx, ky] = inverseDelta(props.doc.params, ...out);
       editPaths(props.char, (ps) => editNodeAt(ps, { p, n }, (node) => ({
         ...node, ho: [kx, ky], hi: [-kx, -ky], corner: false,
