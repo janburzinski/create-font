@@ -74,8 +74,10 @@ const t0 = [900, 600];
 await page.mouse.move(t0[0], t0[1]); await page.mouse.down(); await page.keyboard.down("Shift");
 await page.mouse.move(t0[0] + 80, t0[1] + 12, { steps: 10 });
 const outDuring = await page.locator(".editor .snap-ray").count();
-await page.mouse.up(); await page.keyboard.up("Shift"); await page.waitForTimeout(200);
-ok("pen drag-out line shows while dragging and clears on release", outDuring === 1 && (await page.locator(".editor .snap-ray").count()) === 0, { outDuring });
+await page.mouse.up();
+const outAfter = await page.locator(".editor .snap-ray").count();
+await page.keyboard.up("Shift");
+ok("pen drag-out line shows while dragging and clears on release", outDuring === 1 && outAfter === 0, { outDuring, outAfter });
 await page.keyboard.press("Escape"); await page.keyboard.press("v"); await page.waitForTimeout(300);
 const lp2 = await lastPath();
 await page.mouse.click((await nodeAt(lp2, 0))![0], (await nodeAt(lp2, 0))![1]); await page.waitForTimeout(200);
@@ -90,6 +92,18 @@ await page.mouse.up(); await page.keyboard.up("Shift"); await page.waitForTimeou
 const ho2 = (await hitAt("ho", lp2, 0))!;
 const a5 = angle(hn, ho2);
 ok("handle dragged at exactly 45°", a5.off < 0.8 && Math.abs(a5.deg - 45) < 1.5, { a5 });
+
+// 5b. a Pen point snapped onto a stem keeps its snap ring while its handle is dragged out, with or without ⇧
+await page.keyboard.press("Escape"); await page.keyboard.press("v"); await page.waitForTimeout(200);
+const stem = await page.evaluate(() => { const el = document.querySelector('.editor path[data-k="path"][data-p="0"]') as SVGPathElement; const m = el.getScreenCTM()!; const q = el.getPointAtLength(el.getTotalLength() * 0.3); return [q.x * m.a + m.e, q.y * m.d + m.f]; });
+await page.keyboard.press("p"); await page.waitForTimeout(200);
+await page.mouse.move(stem[0] + 5, stem[1]); await page.mouse.down();
+await page.mouse.move(stem[0] + 60, stem[1] - 30, { steps: 8 });
+const ringFree = await page.locator(".editor .snap-point").count();
+await page.keyboard.down("Shift"); await page.mouse.move(stem[0] + 70, stem[1] - 35, { steps: 4 });
+const ringShift = await page.locator(".editor .snap-point").count(), rayShift = await page.locator(".editor .snap-ray").count();
+await page.mouse.up(); await page.keyboard.up("Shift"); await page.keyboard.press("Escape"); await page.keyboard.press("v"); await page.waitForTimeout(200);
+ok("pen drag-out keeps the anchor's snap shown", ringFree === 1 && ringShift === 1 && rayShift === 1, { ringFree, ringShift, rayShift });
 
 // 6. Two points selected and moved together with ⇧ at about 50°: both move by the same 45° step
 await openGlyph("H");
