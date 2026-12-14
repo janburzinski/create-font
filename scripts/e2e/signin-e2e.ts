@@ -11,6 +11,8 @@ const email = process.argv[3], password = process.argv[4];
 const doSignUp = process.argv[5] === "signup";
 const browser = await chromium.launch({ executablePath: (await Bun.file(import.meta.dir + "/exe.txt").text()).trim() });
 const results: Record<string, unknown> = {};
+// done: the sign-in card is gone (signed in) or it shows an error
+const settled = (page: any) => page.waitForFunction(() => !document.querySelector(".auth-card") || !!document.querySelector(".auth-error"), null, { timeout: 20000 }).catch(() => {});
 async function attempt(name: string, fill: (page: any) => Promise<void>) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   await ctx.addInitScript(() => localStorage.setItem("create:welcomed", "1"));
@@ -22,7 +24,7 @@ async function attempt(name: string, fill: (page: any) => Promise<void>) {
   await page.goto(base + "/#/sign-in"); await page.locator('input[name="email"]').waitFor({ timeout: 20000 });
   await fill(page);
   await page.locator(".auth-submit").click();
-  await page.waitForTimeout(3500);
+  await settled(page);
   const alert = await page.locator(".auth-error").textContent().catch(() => null);
   const url = page.url();
   const stillOnSignIn = await page.locator(".auth-card").count();
@@ -34,9 +36,10 @@ if (doSignUp) {
   const page = await ctx.newPage(); await page.goto(base + "/#/sign-in");
   await page.getByRole("button", { name: "Create account" }).first().click();
   await page.locator('input[name="email"]').fill(email); await page.locator('input[name="password"]').fill(password);
-  await page.waitForTimeout(4000);
-  await page.locator(".auth-submit").click(); await page.waitForTimeout(4000);
-  results.signup = { url: page.url().replace(base, ""), alert: await page.locator(".auth-error").textContent().catch(() => null) };
+  // Turnstile's token lands in a hidden field once the check passes
+  await page.waitForFunction(() => !!(document.querySelector('input[name="cf-turnstile-response"]') as HTMLInputElement | null)?.value, null, { timeout: 20000 });
+  await page.locator(".auth-submit").click(); await settled(page);
+  results.signup = { url: page.url().replace(base, ""), signedIn: (await page.locator(".auth-card").count()) === 0, alert: await page.locator(".auth-error").textContent().catch(() => null) };
   await ctx.close();
 }
 // typed like a person
@@ -53,7 +56,7 @@ const verdict: Record<string, string> = {};
 for (const k of ["typed", "autofill-input-events", "autofill-change-only", "autofill-no-events"]) { const v = results[k] as any; verdict[k + " signs in"] = !v.stillOnSignIn && !v.alert ? "PASS" : "FAIL " + JSON.stringify(v); }
 const w = results["wrong-password-no-events"] as any;
 verdict["wrong password says so"] = w.stillOnSignIn && /don't match/.test(w.alert ?? "") ? "PASS" : "FAIL " + JSON.stringify(w);
-if (doSignUp) verdict["sign-up works"] = (results.signup as any).alert === null ? "PASS" : "FAIL " + JSON.stringify(results.signup);
+if (doSignUp) verdict["sign-up works"] = (results.signup as any).signedIn && (results.signup as any).alert === null ? "PASS" : "FAIL " + JSON.stringify(results.signup);
 console.log(JSON.stringify(verdict, null, 1));
 if (Object.values(verdict).some((v) => v !== "PASS")) process.exitCode = 1;
 await browser.close();
