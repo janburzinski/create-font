@@ -64,9 +64,14 @@ export function SignIn() {
     setError("");
   };
 
-  const submit = async (e: Event) => {
+  const submit = async (e: SubmitEvent & { currentTarget: HTMLFormElement }) => {
     e.preventDefault();
     if (busy()) return;
+    // Password managers and browser autofill can fill the fields without an input event, so what's
+    // in the fields now is what counts.
+    const form = new FormData(e.currentTarget);
+    setEmail(String(form.get("email") ?? ""));
+    setPassword(String(form.get("password") ?? ""));
     if (mode() === "up" && !token()) return setError("One moment: finish the check above the button, then create the account.");
     setBusy(true);
     setError("");
@@ -108,7 +113,7 @@ export function SignIn() {
         <form class="auth-form" onSubmit={submit}>
           <label class="auth-field">
             <span class="label">Email</span>
-            <input class="input" type="email" name="email" autocomplete="email" required value={email()} onInput={(e) => setEmail(e.currentTarget.value)} />
+            <input class="input" type="email" name="email" autocomplete="username" required value={email()} onInput={(e) => setEmail(e.currentTarget.value)} />
           </label>
           <label class="auth-field">
             <span class="label">Password</span>
