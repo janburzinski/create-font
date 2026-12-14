@@ -4,6 +4,8 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_als", "global_fetch_strictly_public"],
+  // agents export whole font families on the server when create isn't open: up to 18 styles in one call
+  "limits": { "cpu_ms": 120000 },
   // console output only: request logs would carry headers such as the Turnstile token
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // the app's address; create.janburzinski.workers.dev keeps working for existing MCP connections
