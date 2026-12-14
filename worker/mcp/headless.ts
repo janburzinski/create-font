@@ -94,7 +94,7 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           console.error("agent checkpoint not saved", id, reason);
-          note = `Saved, but the version from before your changes couldn't be kept (${reason}). save_version can make one now; undo still works.`;
+          note = `Saved, but the version from before your changes couldn't be kept (${reason}). ` + (reason.includes("limit of saved versions") ? "Ask the user to delete old versions in History before saving more; undo still works." : "save_version can make one now; undo still works.");
         }
       }
       state.pushStep(id, cur.raw, JSON.stringify(next), cur.rev, rev, STEPS_KEPT);

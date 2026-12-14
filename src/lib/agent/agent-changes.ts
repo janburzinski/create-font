@@ -40,7 +40,8 @@ async function handle(changes: AgentChangeNote[]) {
   const open = store.fontId();
   // the font open here catches up whether or not another tab already told the user
   const here = valid.find((c) => c.font === open);
-  const result = here ? await store.reloadIfChanged(here.font) : undefined;
+  // bounded, so one stuck request can't hold up the notices queued behind it
+  const result = here ? await Promise.race([store.reloadIfChanged(here.font), new Promise<"failed">((done) => setTimeout(() => done("failed"), 10_000))]) : undefined;
   const fresh = valid.filter((c) => isFresh(c) && !(c === here && result === "failed"));
   if (!fresh.length) return;
   markSeen(fresh);

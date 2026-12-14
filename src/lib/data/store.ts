@@ -608,7 +608,10 @@ export async function reloadIfChanged(id: string): Promise<"reloaded" | "current
   } catch (error) {
     // gone, not unreachable: say so like a save would, instead of retrying on every notice
     if (error instanceof ApiError && error.status === 404 && isOpen(font)) {
-      markDeleted(font);
+      // a save that started meanwhile would mark it saved when it lands: let it land first
+      const inFlight: Promise<boolean> | undefined = (font as OpenFont).saving;
+      await inFlight?.catch(() => false);
+      if (isOpen(font) && saveState() !== "deleted") markDeleted(font);
       return "deleted";
     }
     return "failed";
