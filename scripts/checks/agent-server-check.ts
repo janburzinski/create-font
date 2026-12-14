@@ -184,6 +184,33 @@ await check("an existing font gets a version from before the agent's first chang
   assert.equal((await call("list_versions")).json.length, 1, "one checkpoint per stretch of work");
 });
 
+await check("a version that can't be saved before the agent's change is reported, not dropped", async () => {
+  const fresh = await call("create_font", { name: "Unlucky" });
+  db.query("UPDATE fonts SET updated_at = 2 WHERE id = ?").run(fresh.json.id);
+  // make it look like the user's font, due for a checkpoint, while saving versions fails
+  store.query("DELETE FROM kv WHERE key = ?").run(`checkpoint:Claude:${fresh.json.id}`);
+  db.exec("ALTER TABLE versions RENAME TO versions_away");
+  let r: Awaited<ReturnType<typeof call>>;
+  try { r = await call("update_font", { params: { weight: 90 } }); } finally { db.exec("ALTER TABLE versions_away RENAME TO versions"); }
+  assert.match(r.summary!, /couldn't be kept/);
+  assert.equal(r.json.saved, true);
+  // and the next change tries again
+  await call("update_font", { params: { weight: 91 } });
+  assert.equal((await call("list_versions")).json[0].label, "Before Claude's changes");
+  await call("open_font", { fontId: "userfont" });
+});
+
+await check("with the version quota full, the note says to delete versions first", async () => {
+  const id2 = (await call("create_font", { name: "Quota" })).json.id;
+  db.query("UPDATE fonts SET updated_at = 3 WHERE id = ?").run(id2);
+  store.query("DELETE FROM kv WHERE key = ?").run(`checkpoint:Claude:${id2}`);
+  db.exec("CREATE TEMP TRIGGER full_quota BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, 'storage_quota'); END");
+  let r: Awaited<ReturnType<typeof call>>;
+  try { r = await call("update_font", { params: { weight: 95 } }); } finally { db.exec("DROP TRIGGER full_quota"); }
+  assert.match(r.summary!, /delete old versions in History/);
+  await call("open_font", { fontId: "userfont" });
+});
+
 await check("save_version and restore_version", async () => {
   const v = await call("save_version", { label: "Thin" });
   await call("update_font", { params: { weight: 200 } });

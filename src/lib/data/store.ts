@@ -592,20 +592,33 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
  * Loads the saved copy of the open font if it's newer than what this tab has (an agent changed it
  * while the tab was away) and nothing here is unsaved. Resolves whether it did.
  */
-export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "failed"> {
+let reloadRun = 0;
+export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "deleted" | "failed"> {
   const font = opened();
   if (!font || font.id !== id || !isOpen(font) || onDevice(font)) return "current";
   if (hasDraft() || font.saving) return "busy";
   const base = font.baseUpdatedAt;
+  // only the latest reload may install what it fetched: an older one answering late would bring an older copy
+  const run = ++reloadRun;
   try {
     const record = await api.getFont(id);
+    if (run !== reloadRun) return "busy";
     // a save that landed meanwhile moved the base on: this copy may be older than it
     if (!isOpen(font) || hasDraft() || font.saving || font.baseUpdatedAt !== base) return "busy";
     if (record.updatedAt === base) return "current";
     installCopy(font, record.doc, record.updatedAt, "saved");
     void loadVersions();
     return "reloaded";
-  } catch {
+  } catch (error) {
+    // gone, not unreachable: say so like a save would, instead of retrying on every notice
+    if (run !== reloadRun) return "busy";
+    if (error instanceof ApiError && error.status === 404 && isOpen(font)) {
+      // a save that started meanwhile would mark it saved when it lands: let it land first
+      const inFlight: Promise<boolean> | undefined = (font as OpenFont).saving;
+      await inFlight?.catch(() => false);
+      if (isOpen(font) && saveState() !== "deleted") markDeleted(font);
+      return "deleted";
+    }
     return "failed";
   }
 }

@@ -254,6 +254,35 @@ try {
     const info = await call("get_basic_info");
     assert.match(info.json.working, /live in the user's open create tab/);
   });
+
+  await step("two notices at once: one reload, one toast; a deleted open font shows as deleted", async () => {
+    const result = await (await harness("/eval", `(async () => {
+      const store = await import("/src/lib/data/store.ts");
+      const { noteAgentChanges } = await import("/src/lib/agent/agent-changes.ts");
+      const id = store.fontId();
+      // the font changes on the server, as an agent working without this tab would change it
+      const record = await (await fetch("/api/fonts/" + id)).json();
+      await fetch("/api/fonts/" + id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: record.name, doc: { ...record.doc, sample: "Changed by Twin" }, preview: record.preview, glyphCount: record.glyphCount, baseUpdatedAt: record.updatedAt }) });
+      const change = [{ font: id, name: "MCP E2E", by: "Twin", at: Date.now() }];
+      await Promise.all([noteAgentChanges(change), noteAgentChanges(change)]);
+      await new Promise((r) => setTimeout(r, 1000));
+      const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent).filter((t) => t.includes("Twin"));
+      return { toasts, sample: store.doc().sample };
+    })()`)).json();
+    assert.equal(result.sample, "Changed by Twin", "the tab shows the new copy");
+    assert.equal(result.toasts.length, 1, JSON.stringify(result.toasts));
+    assert.match(result.toasts[0], /seeing the new version/);
+    const deleted = await (await harness("/eval", `(async () => {
+      const store = await import("/src/lib/data/store.ts");
+      const { noteAgentChanges } = await import("/src/lib/agent/agent-changes.ts");
+      const id = store.fontId();
+      await fetch("/api/fonts/" + id, { method: "DELETE" });
+      await noteAgentChanges([{ font: id, name: "MCP E2E", by: "Twin", at: Date.now() + 1 }]);
+      return store.saveState();
+    })()`)).json();
+    assert.equal(deleted, "deleted");
+    fontId = "";
+  });
   console.log(`\n${passed.length} checks passed`);
 } finally {
   if (fontId) await harness(`/delete?id=${fontId}`);
