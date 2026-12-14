@@ -4,6 +4,8 @@
  * 4 sub-scanlines and exact horizontal coverage for antialiasing.
  */
 export type Rgba = readonly [number, number, number, number];
+/** An opaque colour: backgrounds, since pictures are PNGs without alpha. */
+export type Rgb = readonly [number, number, number];
 type Pt = readonly [number, number];
 
 const SUB = 4;
@@ -16,8 +18,7 @@ export class Raster {
   private rgb: Float32Array;
   private clipRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
-  /** The background is opaque: pictures are PNGs without alpha. */
-  constructor(width: number, height: number, background: Rgba) {
+  constructor(width: number, height: number, background: Rgb) {
     this.width = Math.max(1, Math.ceil(width));
     this.height = Math.max(1, Math.ceil(height));
     this.rgb = new Float32Array(this.width * this.height * 3);
@@ -189,6 +190,12 @@ export function base64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+/** An opaque colour from hex (#rgb, #rrggbb). */
+export function rgb(hex: string): Rgb {
+  const [r, g, b] = rgba(hex);
+  return [r, g, b];
 }
 
 /** A CSS-ish colour: hex (#rgb, #rrggbb) with an optional alpha. */

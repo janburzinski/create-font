@@ -3,13 +3,13 @@ import type { OpResult } from "../../types/agent";
 import { compileGlyph, layoutText } from "../glyphs/compile";
 import { pairKern } from "../glyphs/kerning";
 import { newDoc, normalizeDoc } from "../font/doc";
-import { Raster, base64, rgba, type Rgba } from "./raster";
+import { Raster, base64, rgb, rgba, type Rgba } from "./raster";
 
 /** Pictures for agents: text set in the font, and letters with their skeletons. Pure, so the server can draw them too. */
 
 const INK = {
-  dark: { bg: rgba("#111111"), ink: rgba("#f2f2f2"), soft: rgba("#f2f2f2", 0.78), guide: rgba("#6e8cff", 0.55), label: rgba("#96aaff", 0.95), skel: rgba("#5b7cff"), node: rgba("#ffffff") },
-  paper: { bg: rgba("#fbfaf7"), ink: rgba("#141414"), soft: rgba("#141414", 0.72), guide: rgba("#3c5adc", 0.45), label: rgba("#2846c8", 0.95), skel: rgba("#2f55e0"), node: rgba("#141414") },
+  dark: { bg: rgb("#111111"), ink: rgba("#f2f2f2"), soft: rgba("#f2f2f2", 0.78), guide: rgba("#6e8cff", 0.55), label: rgba("#96aaff", 0.95), skel: rgba("#5b7cff"), node: rgba("#ffffff") },
+  paper: { bg: rgb("#fbfaf7"), ink: rgba("#141414"), soft: rgba("#141414", 0.72), guide: rgba("#3c5adc", 0.45), label: rgba("#2846c8", 0.95), skel: rgba("#2f55e0"), node: rgba("#141414") },
 };
 type Colors = typeof INK.dark;
 

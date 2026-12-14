@@ -592,7 +592,7 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
  * Loads the saved copy of the open font if it's newer than what this tab has (an agent changed it
  * while the tab was away) and nothing here is unsaved. Resolves whether it did.
  */
-export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "failed"> {
+export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "deleted" | "failed"> {
   const font = opened();
   if (!font || font.id !== id || !isOpen(font) || onDevice(font)) return "current";
   if (hasDraft() || font.saving) return "busy";
@@ -605,7 +605,12 @@ export async function reloadIfChanged(id: string): Promise<"reloaded" | "current
     installCopy(font, record.doc, record.updatedAt, "saved");
     void loadVersions();
     return "reloaded";
-  } catch {
+  } catch (error) {
+    // gone, not unreachable: say so like a save would, instead of retrying on every notice
+    if (error instanceof ApiError && error.status === 404 && isOpen(font)) {
+      markDeleted(font);
+      return "deleted";
+    }
     return "failed";
   }
 }

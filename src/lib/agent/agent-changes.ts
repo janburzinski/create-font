@@ -24,7 +24,15 @@ function markSeen(changes: AgentChangeNote[]) {
   try { localStorage.setItem(SEEN, JSON.stringify(Object.fromEntries(Object.entries(all).filter(([font, at]) => font === "*" || at > cutoff)))); } catch { /* storage blocked */ }
 }
 
-export async function noteAgentChanges(changes: AgentChangeNote[]) {
+/** Notices are handled one at a time: two arriving together would both reload and both say so. */
+let handling: Promise<unknown> = Promise.resolve();
+export function noteAgentChanges(changes: AgentChangeNote[]): Promise<void> {
+  const run = handling.then(() => handle(changes));
+  handling = run.catch(() => undefined);
+  return run;
+}
+
+async function handle(changes: AgentChangeNote[]) {
   const valid = changes.filter((c) => typeof c.font === "string" && typeof c.at === "number");
   const known = seen();
   // "*": everything up to then counts as seen (a browser can say so for all fonts at once)
@@ -36,7 +44,7 @@ export async function noteAgentChanges(changes: AgentChangeNote[]) {
   const fresh = valid.filter((c) => isFresh(c) && !(c === here && result === "failed"));
   if (!fresh.length) return;
   markSeen(fresh);
-  if (here && fresh.includes(here)) {
+  if (here && fresh.includes(here) && result !== "deleted") {
     toast(
       result === "reloaded" ? `${here.by} changed this font. You're seeing the new version; the one from before is in History.` : `${here.by} changed this font. The version from before is in History.`,
       "info",

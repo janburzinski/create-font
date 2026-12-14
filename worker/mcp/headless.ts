@@ -86,12 +86,20 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
       const rev = await write(id, next, cur.rev);
       if (rev === null) continue;
       // the write proved cur was the font just before it: that's the version to keep
+      let note: string | undefined;
       if (state.checkpointDue(id)) {
-        await addVersion(id, cur.doc, `Before ${client}'s changes`, false).then(() => state.checkpointed(id), () => {});
+        try {
+          await addVersion(id, cur.doc, `Before ${client}'s changes`, false);
+          state.checkpointed(id);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          console.error("agent checkpoint not saved", id, reason);
+          note = `Saved, but the version from before your changes couldn't be kept (${reason}). save_version can make one now; undo still works.`;
+        }
       }
       state.pushStep(id, cur.raw, JSON.stringify(next), cur.rev, rev, STEPS_KEPT);
       state.changed(id, next.name, client);
-      return { doc: next, rev };
+      return { doc: next, rev, note };
     }
     return fail(attempts === 1 ? "The font changed while this ran, so nothing was restored. Check it with get_font and try again." : "The font kept changing while this ran (someone is editing it). Check it with get_font and try again.");
   }
@@ -116,9 +124,9 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
     },
     async edit(id, fn) {
       const fid = await resolve(id);
-      const { doc } = await change(fid, fn);
+      const { doc, note } = await change(fid, fn);
       state.setCurrent(fid);
-      return { id: fid, doc, open: false, saved: true };
+      return { id: fid, doc, open: false, saved: true, ...(note ? { note } : {}) };
     },
     async create(doc) {
       const s = stored(doc);
@@ -163,9 +171,9 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
       const v = await db.prepare("SELECT label, doc FROM versions WHERE id = ? AND font_id = ? AND owner = ?").bind(versionId, fid, owner).first<{ label: string; doc: string }>();
       if (!v) fail(`No version ${versionId} on this font (see list_versions)`);
       await addVersion(fid, (await load(fid)).doc, `Before restoring “${v.label}”`, true);
-      await change(fid, () => normalizeDoc(JSON.parse(v.doc)), 1);
+      const { note } = await change(fid, () => normalizeDoc(JSON.parse(v.doc)), 1);
       state.setCurrent(fid);
-      return { label: v.label, saved: true };
+      return { label: v.label, saved: true, ...(note ? { note } : {}) };
     },
     async step(id, direction, steps) {
       const fid = await resolve(id);
