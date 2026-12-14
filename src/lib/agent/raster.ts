@@ -16,11 +16,16 @@ export class Raster {
   private rgb: Float32Array;
   private clipRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
+  /** The background is opaque: pictures are PNGs without alpha. */
   constructor(width: number, height: number, background: Rgba) {
     this.width = Math.max(1, Math.ceil(width));
     this.height = Math.max(1, Math.ceil(height));
     this.rgb = new Float32Array(this.width * this.height * 3);
-    for (let i = 0; i < this.width * this.height; i++) this.rgb.set([background[0], background[1], background[2]], i * 3);
+    for (let i = 0; i < this.rgb.length; i += 3) {
+      this.rgb[i] = background[0];
+      this.rgb[i + 1] = background[1];
+      this.rgb[i + 2] = background[2];
+    }
     this.clip();
   }
 

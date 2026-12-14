@@ -491,8 +491,8 @@ export function createOps(b: AgentBackend): Ops {
         if (skipped.length === weights.length) fail(`None of those weights fit this font: heavier ones would close its counters. It can make ${possible.join(", ")}.`);
         const formats = [format] as ("otf" | "woff2")[];
         const members = familyMembers(d, { weights: weights as number[], italic: fam.italic === true, slant });
-        const fonts = [];
-        for (const member of members) fonts.push(await b.build(member, formats));
+        const fonts = b.buildMany ? await b.buildMany(members, formats) : [];
+        if (!b.buildMany) for (const member of members) fonts.push(await b.build(member, formats));
         const entries: ZipEntry[] = fonts.map((x) => ({ name: `${x.base}.${format}`, data: x[format]! }));
         entries.push({ name: `${familyFileName(d)}.css`, data: new TextEncoder().encode(fontFaceCss(fonts, formats)) });
         const data = await zip(entries);

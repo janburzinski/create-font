@@ -23,7 +23,8 @@ export interface AgentState {
   setCurrent(id: string): void;
   checkpointDue(fontId: string): boolean;
   checkpointed(fontId: string): void;
-  pushStep(fontId: string, before: string, after: string, rev: number, keep: number): void;
+  /** revBefore: the revision the change was made on; revAfter: the one it saved as */
+  pushStep(fontId: string, before: string, after: string, revBefore: number, revAfter: number, keep: number): void;
   /** the step undo (or redo) would apply: the document to write and the revision the font must be at */
   nextStep(fontId: string, direction: "undo" | "redo"): { seq: number; doc: string; rev: number } | null;
   moveStep(fontId: string, seq: number, direction: "undo" | "redo", rev: number): void;

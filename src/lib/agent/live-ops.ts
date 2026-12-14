@@ -79,9 +79,10 @@ const CHECKPOINT_GAP = 20 * 60 * 1000;
 const checkpointed = new Map<string, number>();
 async function checkpoint(id: string, client: string) {
   if (Date.now() - (checkpointed.get(id) ?? 0) < CHECKPOINT_GAP) return;
-  checkpointed.set(id, Date.now());
   const version = await store.snapshot(`Before ${client}'s changes`, false, true);
-  if (version) toast(`${client} is changing this font. The version from before is in History.`, "info", { label: "History", run: () => setHistoryOpen(true) });
+  if (!version) return;
+  checkpointed.set(id, Date.now());
+  toast(`${client} is changing this font. The version from before is in History.`, "info", { label: "History", run: () => setHistoryOpen(true) });
 }
 
 let exports: Promise<typeof import("../export/webfont-export")> | undefined;
@@ -100,6 +101,8 @@ function editorBackend(client: string): AgentBackend {
     async edit(id, change, select) {
       const f = await target(id, true);
       await checkpoint(f.id, client);
+      // the user may have opened another font while the version saved
+      if (store.fontId() !== f.id || !store.doc()) fail("The user switched to another font just now; nothing was changed. Check get_basic_info and try again.");
       store.mutate(change);
       if (select) setSelectedChar(select);
       return { id: f.id, doc: store.doc()!, open: true, ...(await saved()) };
@@ -149,22 +152,27 @@ function editorBackend(client: string): AgentBackend {
       return `Showing ${v}${char ? ` at “${char}”` : ""}.`;
     },
     async build(doc: FontDoc, formats: FontFormat[]) {
-      // off the main thread, so the editor stays responsive while it builds
+      return (await this.buildMany!([doc], formats))[0];
+    },
+    async buildMany(docs: FontDoc[], formats: FontFormat[]) {
+      // off the main thread, a few at a time, so the editor stays responsive while it builds
       const { ExportPool } = await (exports ??= import("../export/webfont-export"));
-      const pool = new ExportPool(1);
-      try { return await pool.build(doc, formats); } finally { pool.close(); }
+      const pool = new ExportPool(Math.max(1, Math.min(3, docs.length, (navigator.hardwareConcurrency ?? 2) - 1)));
+      try { return await Promise.all(docs.map((d) => pool.build(d, formats))); } finally { pool.close(); }
     },
     saveState: () => store.saveState(),
   };
 }
 
+/** One set of tools per signed-in account and app. */
 const opsByClient = new Map<string, Ops>();
 
 /** Runs one tool call from an agent on the open editor, one at a time. */
 let queue = Promise.resolve<unknown>(undefined);
 export function runOp(op: string, args: Record<string, unknown>, deadline = Infinity, client = "An agent"): Promise<OpResult> {
-  let ops = opsByClient.get(client);
-  if (!ops) opsByClient.set(client, (ops = createOps(editorBackend(client))));
+  const key = `${userEmail()}\n${client}`;
+  let ops = opsByClient.get(key);
+  if (!ops) opsByClient.set(key, (ops = createOps(editorBackend(client))));
   const fn = ops[op];
   if (!fn) return Promise.reject(new Error(`Unknown tool "${op}"`));
   const result = queue.then(() => {

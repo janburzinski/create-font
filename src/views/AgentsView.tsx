@@ -23,8 +23,8 @@ const ABILITIES = [
   { icon: "pen", title: "Draw letters", text: "Read and write any letter as paths. Accented letters follow their base letter." },
   { icon: "eye", title: "See their work", text: "Render words and single letters to check shapes, spacing and kerning." },
   { icon: "download", title: "Finish the font", text: "Adjust kerning, check language coverage and export the .otf." },
-  { icon: "history", title: "Stay undoable", text: "Every change is one undo step, and versions can be saved and restored." },
-  { icon: "hand", title: "Work alongside you", text: "Changes show up here as they happen, and you can keep editing while the agent works." },
+  { icon: "history", title: "Stay undoable", text: "Every change is one undo step, and before it changes a font you made, it saves the version from before." },
+  { icon: "hand", title: "Work alongside you", text: "With create open, changes show up here as they happen and you can keep editing while the agent works." },
 ];
 
 const PROMPTS = [
@@ -77,7 +77,7 @@ export function AgentsView() {
         <div class="lib-hero">
           <div>
             <h1>Agents</h1>
-            <p>Let an AI agent design fonts with you. With create open, it works right here and you watch every change; with create closed, it keeps working on your saved fonts. Either way, a version from before its changes waits in History.</p>
+            <p>Let an AI agent design fonts with you. With create open, it works right here and you watch every change; with create closed, it keeps working on your saved fonts. Before it changes a font you made, it saves a version you can go back to in History.</p>
           </div>
         </div>
 

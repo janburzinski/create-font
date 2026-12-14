@@ -34,7 +34,7 @@ The user's editor
 - If a call times out, check the font before repeating a change: the tab may have been busy.`;
 const ALL_INSTRUCTIONS = INSTRUCTIONS + "\n" + INSTRUCTIONS_MORE;
 
-const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor (without an open editor: the last font you opened, created or changed). Reading another font leaves the editor alone; changing it opens it there.");
+const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor (without an open editor: the last font you opened, created, changed or undid, or the one the user last had open). Reading another font leaves the editor alone; changing it opens it there.");
 const node = z.object({
   x: z.number(), y: z.number(),
   hi: z.tuple([z.number(), z.number()]).optional().describe("Incoming handle, relative to the point."),
@@ -229,7 +229,7 @@ function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin:
   tool("redo", { title: "Redo", description: "Redoes steps taken back with undo (1–50), as long as nothing new was changed since.", input: { fontId, steps: z.number().optional() } });
   tool("show", {
     title: "Show in editor",
-    description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing. Only when create is open; otherwise it says so and changes nothing.",
+    description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing. Without create open there's nothing to move: it says so, and a fontId makes that font the one later calls use.",
     input: { fontId, view: z.enum(["design", "glyphs", "write", "test"]).optional(), char: z.string().optional() },
   });
 

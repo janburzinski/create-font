@@ -242,11 +242,11 @@ try {
   await step("when the tab comes back it tells the user and shows the agent's changes", async () => {
     await harness("/online");
     let text = "";
-    for (let i = 0; i < 30 && !/while create was closed/.test(text); i++) {
+    for (let i = 0; i < 30 && !/while it wasn't open here/.test(text); i++) {
       await Bun.sleep(300);
       text = await (await harness("/eval", "document.querySelector('[data-sonner-toaster]')?.textContent ?? ''")).json();
     }
-    assert.match(text, /changed “MCP E2E” while create was closed/);
+    assert.match(text, /changed “MCP E2E” while it wasn't open here/);
     // back in the editor: tools run in the tab again, and the font has the agent's letter
     await call("open_font", { fontId });
     assert.equal((await (await harness("/state?char=x")).json()).glyph.mode, "custom");

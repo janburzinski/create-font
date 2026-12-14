@@ -32,7 +32,7 @@ const store = new Database(":memory:");
 const sql = { exec: (q: string, ...b: unknown[]) => { const rows = /^\s*SELECT/i.test(q) ? store.query(q).all(...(b as never[])) : (store.query(q).run(...(b as never[])), []); return { toArray: () => rows }; } } as unknown as SqlStorage;
 initAgentTables(sql);
 const told: string[] = [];
-const state = agentState(sql, (m) => told.push(m));
+const state = agentState(sql, "Claude", (m) => told.push(m));
 const ops = serverOps(d1, { userId: "u1", email: "jan@example.com", origin: "https://create.test", client: "Claude" }, state);
 const call = async (name: string, args: Record<string, unknown> = {}): Promise<OpResult & { json: any }> => {
   const r = await ops[name](args);
@@ -152,6 +152,24 @@ await check("undo refuses to step over an edit made elsewhere", async () => {
   assert.match(u.summary!, /changed since/);
 });
 
+await check("undo stops at an edit made elsewhere between two of the agent's steps", async () => {
+  await call("set_glyphs", { glyphs: [{ char: "H", lsb: 10 }] });
+  db.query("UPDATE fonts SET updated_at = updated_at + 5 WHERE id = ?").run(id);
+  await call("set_glyphs", { glyphs: [{ char: "H", lsb: 20 }] });
+  assert.equal((await call("undo")).json.steps, 1, "its own last step");
+  const second = await call("undo");
+  assert.equal(second.json.steps, 0, "not past the outside edit");
+  assert.match(second.summary!, /changed since/);
+  assert.equal((await call("redo")).json.steps, 1);
+});
+
+await check("another app on the account keeps its own current font and undo steps", async () => {
+  const other = serverOps(d1, { userId: "u1", email: "jan@example.com", origin: "https://create.test", client: "Cursor" }, agentState(sql, "Cursor", () => {}));
+  await assert.rejects(() => other.get_font({}), /No font chosen yet/);
+  const u = await other.undo({ fontId: id });
+  assert.equal((u.data as { steps: number }).steps, 0, "Claude's steps aren't Cursor's to undo");
+});
+
 await check("an existing font gets a version from before the agent's first change", async () => {
   // a font the user made: open it, change it, and History has "Before Claude's changes"
   const mine = await call("create_font", { name: "Mine" });
@@ -184,6 +202,7 @@ await check("show and open explain there's no editor; bad ids fail", async () =>
 
 await check("tabs are told which fonts changed, and new tabs hear it too", async () => {
   const messages = told.map((m) => JSON.parse(m));
+  assert.ok(messages.length > 10, "tabs were told");
   assert.ok(messages.every((m) => m.type === "agent-changes" && m.changes[0].by === "Claude"));
   const recent = recentChanges(sql);
   assert.ok(recent.some((c) => c.font === id && c.name === "Scratch Sans" && c.count > 5));

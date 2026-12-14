@@ -25,17 +25,20 @@ function markSeen(changes: AgentChangeNote[]) {
 }
 
 export async function noteAgentChanges(changes: AgentChangeNote[]) {
+  const valid = changes.filter((c) => typeof c.font === "string" && typeof c.at === "number");
   const known = seen();
   // "*": everything up to then counts as seen (a browser can say so for all fonts at once)
-  const fresh = changes.filter((c) => typeof c.font === "string" && typeof c.at === "number" && c.at > Math.max(known[c.font] ?? 0, known["*"] ?? 0));
+  const isFresh = (c: AgentChangeNote) => c.at > Math.max(known[c.font] ?? 0, known["*"] ?? 0);
+  const open = store.fontId();
+  // the font open here catches up whether or not another tab already told the user
+  const here = valid.find((c) => c.font === open);
+  const result = here ? await store.reloadIfChanged(here.font) : undefined;
+  const fresh = valid.filter((c) => isFresh(c) && !(c === here && result === "failed"));
   if (!fresh.length) return;
   markSeen(fresh);
-  const open = store.fontId();
-  const here = fresh.find((c) => c.font === open);
-  if (here) {
-    const reloaded = await store.reloadIfChanged(here.font);
+  if (here && fresh.includes(here)) {
     toast(
-      reloaded ? `${here.by} changed this font. You're seeing the new version; the one from before is in History.` : `${here.by} changed this font. The version from before is in History.`,
+      result === "reloaded" ? `${here.by} changed this font. You're seeing the new version; the one from before is in History.` : `${here.by} changed this font. The version from before is in History.`,
       "info",
       { label: "History", run: () => setHistoryOpen(true) },
     );
@@ -43,9 +46,9 @@ export async function noteAgentChanges(changes: AgentChangeNote[]) {
   const elsewhere = fresh.filter((c) => c !== here);
   if (elsewhere.length === 1) {
     const c = elsewhere[0];
-    toast(`${c.by} changed “${c.name}” while create was closed.`, "info", { label: "Open", run: () => navigate({ name: "font", id: c.font, view: "design" }) });
+    toast(`${c.by} changed “${c.name}” while it wasn't open here.`, "info", { label: "Open", run: () => navigate({ name: "font", id: c.font, view: "design" }) });
   } else if (elsewhere.length > 1) {
     const by = [...new Set(elsewhere.map((c) => c.by))].join(" and ");
-    toast(`${by} changed ${elsewhere.length} fonts while create was closed: ${elsewhere.slice(0, 3).map((c) => `“${c.name}”`).join(", ")}${elsewhere.length > 3 ? "…" : ""}.`, "info", { label: "Library", run: () => navigate({ name: "library" }) });
+    toast(`${by} changed ${elsewhere.length} fonts while they weren't open here: ${elsewhere.slice(0, 3).map((c) => `“${c.name}”`).join(", ")}${elsewhere.length > 3 ? "…" : ""}.`, "info", { label: "Library", run: () => navigate({ name: "library" }) });
   }
 }

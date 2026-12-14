@@ -592,17 +592,21 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
  * Loads the saved copy of the open font if it's newer than what this tab has (an agent changed it
  * while the tab was away) and nothing here is unsaved. Resolves whether it did.
  */
-export async function reloadIfChanged(id: string): Promise<boolean> {
+export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "failed"> {
   const font = opened();
-  if (!font || font.id !== id || !isOpen(font) || onDevice(font) || hasDraft() || font.saving) return false;
+  if (!font || font.id !== id || !isOpen(font) || onDevice(font)) return "current";
+  if (hasDraft() || font.saving) return "busy";
+  const base = font.baseUpdatedAt;
   try {
     const record = await api.getFont(id);
-    if (!isOpen(font) || hasDraft() || record.updatedAt === font.baseUpdatedAt) return false;
+    // a save that landed meanwhile moved the base on: this copy may be older than it
+    if (!isOpen(font) || hasDraft() || font.saving || font.baseUpdatedAt !== base) return "busy";
+    if (record.updatedAt === base) return "current";
     installCopy(font, record.doc, record.updatedAt, "saved");
     void loadVersions();
-    return true;
+    return "reloaded";
   } catch {
-    return false;
+    return "failed";
   }
 }
 

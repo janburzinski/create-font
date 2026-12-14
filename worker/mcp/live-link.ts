@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { OpResult } from "../../src/types/agent";
 import type { AgentMeta, AgentState } from "../types/mcp";
 import { runServerOp } from "./headless";
-import { agentState, initAgentTables, recentChanges } from "./agent-state";
+import { agentState, initAgentTables, recentChanges, setTabFont } from "./agent-state";
 
 /** A tab must confirm a call this fast, or it's treated as gone (a sleeping laptop, a dropped network). */
 const ACK_MS = 4000;
@@ -57,8 +57,8 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
   }
 
   /** What survives between an agent's calls on the saved fonts; changes are told to every tab. */
-  private state(): AgentState {
-    return agentState(this.ctx.storage.sql, (message) => {
+  private state(client: string): AgentState {
+    return agentState(this.ctx.storage.sql, client, (message) => {
       for (const ws of this.ctx.getWebSockets()) { try { ws.send(message); } catch { /* gone */ } }
     });
   }
@@ -85,7 +85,7 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
       return;
     }
     if (data.type === "focus") ws.serializeAttachment({ ...tab(ws), focusAt: Date.now() } satisfies Tab);
-    else if (data.type === "font" && typeof (data as { id?: unknown }).id === "string") this.state().setCurrent((data as { id: string }).id.slice(0, 40));
+    else if (data.type === "font" && typeof (data as { id?: unknown }).id === "string") setTabFont(this.ctx.storage.sql, (data as { id: string }).id.slice(0, 40));
     else if (data.type === "ping") ws.send('{"type":"pong"}');
     else if (typeof data.id !== "string") return;
     const waiting = this.pending.get(data.id!);
@@ -93,6 +93,8 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
     if (data.type === "ack") {
       waiting.acked = true;
       clearTimeout(waiting.ackTimer);
+      // the tab runs the call only after this, so a call given up on (and run here instead) never runs twice
+      ws.send(JSON.stringify({ type: "go", id: data.id }));
     } else if (data.type === "result") {
       this.finish(data.id!, waiting);
       if (data.ok) waiting.settle({ answered: true, value: data.result });
@@ -171,7 +173,7 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
   async call(op: string, args: Record<string, unknown>, meta: AgentMeta, timeoutMs = 45_000): Promise<{ where: "editor" | "server"; result: OpResult }> {
     const value = await this.inTab(op, args, meta, timeoutMs);
     if (value !== NO_TAB) return { where: "editor", result: value as OpResult };
-    const run = this.serverQueue.then(() => runServerOp(this.env.DB, meta, this.state(), op, args));
+    const run = this.serverQueue.then(() => runServerOp(this.env.DB, meta, this.state(meta.client || "An agent"), op, args));
     this.serverQueue = run.catch(() => undefined);
     return { where: "server", result: await run };
   }

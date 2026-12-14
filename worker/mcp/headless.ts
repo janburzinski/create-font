@@ -73,23 +73,27 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
     return { id: vid, label: label.slice(0, 80), preview: s.preview, auto, createdAt: now };
   }
 
-  /** Applies a change on the latest revision; retried if the font moved on in between. */
-  async function change(id: string, fn: (d: FontDoc) => FontDoc, record = true) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+  /**
+   * Applies a change on the latest revision, retried if the font moved on in between (a change is a
+   * function of the font, so it applies cleanly to the newer one). attempts: 1 for changes that don't
+   * look at the font, like restoring a version, which must not land on top of an edit they never saw.
+   */
+  async function change(id: string, fn: (d: FontDoc) => FontDoc, attempts = 3) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const cur = await load(id);
       const next = fn(cur.doc);
       if (next === cur.doc) return { doc: cur.doc, rev: cur.rev };
-      if (record && state.checkpointDue(id)) {
-        await addVersion(id, cur.doc, `Before ${client}'s changes`, false);
-        state.checkpointed(id);
-      }
       const rev = await write(id, next, cur.rev);
       if (rev === null) continue;
-      if (record) state.pushStep(id, cur.raw, JSON.stringify(next), rev, STEPS_KEPT);
+      // the write proved cur was the font just before it: that's the version to keep
+      if (state.checkpointDue(id)) {
+        await addVersion(id, cur.doc, `Before ${client}'s changes`, false).then(() => state.checkpointed(id), () => {});
+      }
+      state.pushStep(id, cur.raw, JSON.stringify(next), cur.rev, rev, STEPS_KEPT);
       state.changed(id, next.name, client);
       return { doc: next, rev };
     }
-    return fail("The font kept changing while this ran (someone is editing it). Check it with get_font and try again.");
+    return fail(attempts === 1 ? "The font changed while this ran, so nothing was restored. Check it with get_font and try again." : "The font kept changing while this ran (someone is editing it). Check it with get_font and try again.");
   }
 
   const backend: AgentBackend = {
@@ -159,7 +163,7 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
       const v = await db.prepare("SELECT label, doc FROM versions WHERE id = ? AND font_id = ? AND owner = ?").bind(versionId, fid, owner).first<{ label: string; doc: string }>();
       if (!v) fail(`No version ${versionId} on this font (see list_versions)`);
       await addVersion(fid, (await load(fid)).doc, `Before restoring “${v.label}”`, true);
-      await change(fid, () => normalizeDoc(JSON.parse(v.doc)));
+      await change(fid, () => normalizeDoc(JSON.parse(v.doc)), 1);
       state.setCurrent(fid);
       return { label: v.label, saved: true };
     },
@@ -181,6 +185,7 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
         state.moveStep(fid, step.seq, direction, rev);
         state.changed(fid, doc.name, client);
       }
+      state.setCurrent(fid);
       return { steps: done, saved: true, ...(reason ? { reason } : {}) };
     },
     async show(id) {

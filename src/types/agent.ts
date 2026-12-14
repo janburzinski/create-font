@@ -42,6 +42,8 @@ export interface AgentBackend {
   /** moves the editor; returns what happened */
   show(id: string | undefined, view: View | undefined, char: string | undefined): Promise<string>;
   build(doc: FontDoc, formats: FontFormat[]): Promise<BuiltFont>;
+  /** several fonts at once (a family), where that's faster than one after another */
+  buildMany?(docs: FontDoc[], formats: FontFormat[]): Promise<BuiltFont[]>;
   saveState?(): string;
 }
 
