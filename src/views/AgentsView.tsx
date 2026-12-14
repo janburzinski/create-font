@@ -77,7 +77,7 @@ export function AgentsView() {
         <div class="lib-hero">
           <div>
             <h1>Agents</h1>
-            <p>Let an AI agent design fonts with you. It works in this tab, so you see every change and can undo anything you don't like.</p>
+            <p>Let an AI agent design fonts with you. With create open, it works right here and you watch every change; with create closed, it keeps working on your saved fonts. Either way, a version from before its changes waits in History.</p>
           </div>
         </div>
 

@@ -5,18 +5,16 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { LiveLink } from "./live-link";
 import type { McpProps, Track } from "../types/mcp";
-import { NO_EDITOR } from "../constants/mcp";
+import type { OpResult } from "../../src/types/agent";
 
-interface OpResult {
-  summary?: string;
-  data?: unknown;
-  images?: { data: string; mimeType: string }[];
-  files?: { name: string; mimeType: string; data: string }[];
-}
+const INSTRUCTIONS = `create is a font editor. These tools work on the user's fonts with or without create open:
+- If create is open in a browser tab, they work live in that tab: every change appears in the editor as you make it, takes one undo step, and saves to the account like any edit the user makes.
+- If it isn't, they work on the saved fonts directly, with the same results; undo and redo still work for your changes. The user sees them when they open create, with a version from before your changes in History.
+Either way, your first change to a font in a while saves a version from before it ("Before <your app>'s changes"), so the user can always go back. save_version adds named checkpoints they can restore.
 
-const INSTRUCTIONS = `create is a font editor. These tools work live in the user's open create tab: every change appears in their editor as you make it, takes one undo step, and saves to their account like any edit they make. If no tab is open, tools tell you so; ask the user to open create and sign in.
+Start with get_basic_info: it says where you're working. Then open_font (or create_font) and get_font.`;
 
-Start with get_basic_info. Then open_font (or create_font) and get_font.
+const INSTRUCTIONS_MORE = `
 
 How a font is built
 - Letters are drawn as pen strokes: each glyph is a skeleton of centre-line paths, and the pen (params: weight, contrast, penAngle, cap, join, ...) draws ink along them. Change the pen with update_font and every letter follows. kind:"fill" paths are solid shapes instead (dots, filled forms).
@@ -34,8 +32,9 @@ The user's editor
 - Reading a font that isn't open (fontId) doesn't move the user's editor. Changing one opens it there, so they can watch.
 - Every change reports saved:true once it's stored in the account. undo/redo cover the font open in the editor since it was opened.
 - If a call times out, check the font before repeating a change: the tab may have been busy.`;
+const ALL_INSTRUCTIONS = INSTRUCTIONS + "\n" + INSTRUCTIONS_MORE;
 
-const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor. Reading another font leaves the editor alone; changing it opens it there.");
+const fontId = z.string().optional().describe("Font to work on. Omit to use the font open in the editor (without an open editor: the last font you opened, created or changed). Reading another font leaves the editor alone; changing it opens it there.");
 const node = z.object({
   x: z.number(), y: z.number(),
   hi: z.tuple([z.number(), z.number()]).optional().describe("Incoming handle, relative to the point."),
@@ -62,7 +61,7 @@ function toResult(result: OpResult): CallToolResult {
 function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin: string, track: Track = () => {}) {
   const server = new McpServer(
     { name: "create", title: "create: font editor", version: "1.0.0", websiteUrl: origin },
-    { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator(), capabilities: { tools: {} } },
+    { instructions: ALL_INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator(), capabilities: { tools: {} } },
   );
 
   const tool = <Shape extends z.ZodRawShape>(
@@ -80,16 +79,13 @@ function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin:
       (async (args: Record<string, unknown>): Promise<CallToolResult> => {
         const started = Date.now();
         try {
-          const result = toResult((await live.call(name, args)) as OpResult);
-          track("mcp_tool_called", { tool: name, ok: true, duration_ms: Date.now() - started });
-          return result;
+          const { where, result } = await live.call(name, args, { userId: props.userId, email: props.email, origin, client: props.client });
+          track("mcp_tool_called", { tool: name, ok: true, where, duration_ms: Date.now() - started });
+          return toResult(result);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          track("mcp_tool_called", { tool: name, ok: false, duration_ms: Date.now() - started, no_editor: message.includes(NO_EDITOR) });
-          const text = message.includes(NO_EDITOR)
-            ? `create isn't open. Ask the user to open ${origin} in a browser and sign in as ${props.email}; you work in that tab and they watch the changes live.`
-            : message;
-          return { isError: true, content: [{ type: "text", text }] };
+          track("mcp_tool_called", { tool: name, ok: false, duration_ms: Date.now() - started });
+          return { isError: true, content: [{ type: "text", text: message }] };
         }
       }) as never,
     );
@@ -97,14 +93,14 @@ function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin:
 
   tool("get_basic_info", {
     title: "Get basic info",
-    description: "Call this first. Returns the signed-in account, the font open in the editor (id, name, view, selected letter, save state), the user's fonts, the presets and the editor views. The user sees and controls the open editor; it can change between calls.",
+    description: "Call this first. Returns the signed-in account, where tools work right now (live in the user's open create tab, or on the saved fonts when create isn't open), the font open in the editor (id, name, view, selected letter, save state) or the one you're working on, the user's fonts, the presets and the editor views. The user sees and controls the open editor; it can change between calls.",
     input: {},
     readOnly: true,
   });
   tool("list_fonts", { title: "List fonts", description: "Lists the user's fonts with id, name, glyph count and last change, newest first. Use an id with open_font or as fontId.", input: {}, readOnly: true });
   tool("open_font", {
     title: "Open font",
-    description: "Opens a font in the user's editor (they see it switch) and returns its details like get_font, without the ranges. Optional view: design, glyphs, write or test.",
+    description: "Opens a font in the user's editor if create is open (they see it switch); without an open editor it becomes the font tools use when fontId is omitted. Returns its details like get_font, without the ranges. Optional view: design, glyphs, write or test.",
     input: { fontId: z.string().describe("Font id from list_fonts."), view: z.enum(["design", "glyphs", "write", "test"]).optional() },
   });
   tool("create_font", {
@@ -227,13 +223,13 @@ function buildServer(props: McpProps, live: DurableObjectStub<LiveLink>, origin:
     readOnly: true,
   });
   tool("list_versions", { title: "List versions", description: "Saved versions of the font, newest first: id, label, whether it was taken automatically, and when. Use an id with restore_version.", input: { fontId }, readOnly: true });
-  tool("save_version", { title: "Save version", description: "Saves a named checkpoint of the font that the user can restore from History. Save one before large changes.", input: { fontId, label: z.string().max(80).optional() } });
+  tool("save_version", { title: "Save version", description: "Saves a named checkpoint of the font that the user can restore from History, e.g. \"Rounder bowls\" before a big change or when a stage is done. (Your first change to a font in a while already saves one from before it.)", input: { fontId, label: z.string().max(80).optional() } });
   tool("restore_version", { title: "Restore version", description: "Restores a saved version (see list_versions). The font first checkpoints itself, and undo brings back what was there.", input: { fontId, versionId: z.string() }, destructive: true });
-  tool("undo", { title: "Undo", description: "Undoes the last steps in the editor, 1–50. The editor has one history for the open font, since it was opened: your changes and the user's are undone in the order they were made.", input: { fontId, steps: z.number().optional() } });
+  tool("undo", { title: "Undo", description: "Undoes the last steps, 1–50. With create open: the editor's history for the open font since it was opened, your changes and the user's in the order they were made. Without: your own changes made since, as long as the font wasn't changed elsewhere in between (otherwise use restore_version).", input: { fontId, steps: z.number().optional() } });
   tool("redo", { title: "Redo", description: "Redoes steps taken back with undo (1–50), as long as nothing new was changed since.", input: { fontId, steps: z.number().optional() } });
   tool("show", {
     title: "Show in editor",
-    description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing.",
+    description: "Moves the user's editor to a view (design: pen and metrics; glyphs: one letter's points; write: drawing by hand; test: type and kerning) and/or selects a letter, so they can follow what you're doing. Only when create is open; otherwise it says so and changes nothing.",
     input: { fontId, view: z.enum(["design", "glyphs", "write", "test"]).optional(), char: z.string().optional() },
   });
 

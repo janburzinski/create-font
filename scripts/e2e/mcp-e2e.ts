@@ -13,6 +13,8 @@ import { gposOf, readKern } from "../../src/lib/export/gpos";
 
 const [origin = "http://localhost:5199", dir = "/private/var/folders/b2/sk0c065j5kzg4n9k5fqwsktw0000gn/T/opencode", harnessPort = "5300"] = process.argv.slice(2);
 const harness = (path: string, script?: string) => fetch(`http://localhost:${harnessPort}${path}`, script ? { method: "POST", body: script } : undefined);
+// a run that stopped halfway may have left the editor tab closed
+await harness("/online");
 const client = new Client({ name: "create-e2e", version: "1.0.0" });
 await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { authProvider: new FileAuthProvider(join(dir, "mcp-auth.json"), "http://127.0.0.1:53682/callback") }));
 
@@ -31,6 +33,7 @@ const step = async (label: string, run: () => Promise<void>) => {
   console.log("PASS " + label);
 };
 let fontId = "";
+let userFont = "";
 
 try {
   await step("21 tools, each described, reads marked read-only", async () => {
@@ -201,18 +204,59 @@ try {
     await harness("/eval", "location.hash = '#/'");
   });
 
-  await step("without an open create tab, tools say so; they work again once it's back", async () => {
+  await step("an agent's first change to a font it didn't make saves a version from before, and says so in the tab", async () => {
+    const made = await (await harness("/eval", `fetch("/api/fonts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "User's font", doc: { v: 3, name: "User's font", metrics: { ascender: 760, capHeight: 700, xHeight: 500, descender: -230, upm: 1000 }, params: {}, glyphs: {}, sample: "Hi" }, glyphCount: 0 }) }).then((r) => r.json())`)).json();
+    userFont = made.id;
+    await call("open_font", { fontId: userFont });
+    await call("set_glyphs", { glyphs: [{ char: "l", paths: "M0 0 L0 700" }] });
+    const versions = (await call("list_versions")).json;
+    assert.match(versions[0].label, /^Before .+'s changes$/);
+    const toasts = await (await harness("/eval", "document.querySelector('[data-sonner-toaster]')?.textContent ?? ''")).json();
+    assert.match(toasts, /is changing this font/);
+    await call("set_glyphs", { glyphs: [{ char: "i", paths: "M0 0 L0 500" }] });
+    assert.equal((await call("list_versions")).json.length, 1, "one version per stretch of work");
+    await call("open_font", { fontId });
+  });
+
+  await step("without an open tab, every tool works on the saved fonts", async () => {
     await harness("/offline");
-    const r = await call("get_basic_info");
-    assert.equal(r.error, true);
-    assert.match(r.text, /create isn't open/);
+    const info = await call("get_basic_info");
+    assert.equal(info.error, false, info.text);
+    assert.match(info.json.working, /saved fonts/);
+    assert.equal(info.json.currentFont?.id, fontId, "carries on with the font that was open");
+    const xBefore = (await call("get_glyphs", { chars: "x", paths: false })).json.glyphs[0].status;
+    const w = await call("set_glyphs", { glyphs: [{ char: "x", paths: ["M0 0 L400 500", "M0 500 L400 0"] }] });
+    assert.equal(w.error, false, w.text);
+    assert.equal(w.json.saved, true);
+    const r = await call("render_text", { text: "xo" });
+    assert.ok(r.parts.some((p) => p.type === "image"), "renders without a browser");
+    const e = await call("export_font", { format: "woff2" });
+    assert.equal(e.parts.find((p) => p.type === "resource")?.resource?.mimeType, "font/woff2");
+    assert.equal((await call("undo")).json.steps, 1);
+    assert.equal((await call("get_glyphs", { chars: "x", paths: false })).json.glyphs[0].status, xBefore);
+    assert.equal((await call("redo")).json.steps, 1);
+    assert.match((await call("show", { view: "glyphs" })).text, /isn't open/);
+    await call("save_version", { label: "x drawn by the agent" });
+  });
+
+  await step("when the tab comes back it tells the user and shows the agent's changes", async () => {
     await harness("/online");
-    let back = await call("get_basic_info");
-    for (let i = 0; i < 20 && back.error; i++) { await Bun.sleep(500); back = await call("get_basic_info"); }
-    assert.equal(back.error, false, back.text);
+    let text = "";
+    for (let i = 0; i < 30 && !/while create was closed/.test(text); i++) {
+      await Bun.sleep(300);
+      text = await (await harness("/eval", "document.querySelector('[data-sonner-toaster]')?.textContent ?? ''")).json();
+    }
+    assert.match(text, /changed “MCP E2E” while create was closed/);
+    // back in the editor: tools run in the tab again, and the font has the agent's letter
+    await call("open_font", { fontId });
+    assert.equal((await (await harness("/state?char=x")).json()).glyph.mode, "custom");
+    assert.ok((await call("list_versions")).json.some((v: { label: string }) => v.label === "x drawn by the agent"));
+    const info = await call("get_basic_info");
+    assert.match(info.json.working, /live in the user's open create tab/);
   });
   console.log(`\n${passed.length} checks passed`);
 } finally {
   if (fontId) await harness(`/delete?id=${fontId}`);
+  if (userFont) await harness(`/delete?id=${userFont}`);
   await client.close();
 }

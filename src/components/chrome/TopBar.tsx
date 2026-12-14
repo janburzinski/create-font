@@ -236,7 +236,7 @@ export function FontOutputs() {
     const current = doc();
     if (!current) return;
     try {
-      const { downloadFont } = await import("../../lib/export/otf");
+      const { downloadFont } = await import("../../lib/export/download-font");
       downloadFont(current);
       play("success");
     } catch {

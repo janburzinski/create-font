@@ -20,7 +20,7 @@ src/
     font/              the font document: normalising, metadata, live font payloads
     export/            files out: OTF tables, GPOS, WOFF2 + Brotli, zip, families, CSS, text images, workers
     data/              accounts and saving: store (open font, undo, autosave), API client, drafts, device font, auth
-    agent/             MCP live link and the tools agents run in the tab
+    agent/             agent tools (ops.ts, written once), where they run (live-ops.ts in the tab, worker/mcp/headless.ts on the server), the live link, and the rasterizer for their pictures
     sound/             interface sounds and the Sound lab engine
     app/               app plumbing: router, theme, toasts, UI state, analytics, Turnstile, formatting
   types/               every shared type and interface, by domain (font, glyphs, export, api, agent, ui, sound, editor)
@@ -31,7 +31,7 @@ worker/
   auth.ts              Better Auth (email + password, Turnstile on sign-up)
   analytics.ts         PostHog capture and the /ingest proxy
   routes/              fonts API, OAuth consent page
-  mcp/                 MCP server and the LiveLink Durable Object
+  mcp/                 MCP server, the LiveLink Durable Object (relays tools to open tabs, or runs them itself), headless.ts (tools on the saved fonts)
   types/ constants/ utils/
 migrations/            D1 schema, numbered
 scripts/
@@ -52,7 +52,7 @@ Rules:
 
 ```sh
 npx tsc --noEmit -p . && npx tsc --noEmit -p worker
-bun scripts/checks/smoke.ts && bun scripts/checks/kern-check.ts && bun scripts/checks/export-check.ts && bun scripts/checks/webfont-check.ts
+bun scripts/checks/smoke.ts && bun scripts/checks/kern-check.ts && bun scripts/checks/export-check.ts && bun scripts/checks/webfont-check.ts && bun scripts/checks/agent-server-check.ts
 npx vite build && npx vite preview --port 5201      # then, one preview at a time:
 bun scripts/e2e/api-check.ts http://localhost:5201
 ```
