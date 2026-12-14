@@ -30,7 +30,7 @@ export function Intro() {
       </header>
       <div class="ds-tiles">
         <Tile slug="button" title="Button">
-          <Button variant="primary" icon="download">Export .otf</Button>
+          <Button variant="primary" icon="download">Export</Button>
           <Button icon="eye">Preview</Button>
         </Tile>
         <Tile slug="ruler" title="Ruler slider" wide>
