@@ -399,7 +399,7 @@ function saveOnDevice(font: OpenFont): boolean {
     warnedStorageFull = true;
     toast("This browser's storage is full, so your latest changes aren't kept here. Export the font, or sign in to move it into your account.", "error", {
       label: "Export .otf",
-      run: () => { const latest = doc(); if (latest) void import("../export/otf").then(({ downloadFont }) => downloadFont(latest)); },
+      run: () => { const latest = doc(); if (latest) void import("../export/download-font").then(({ downloadFont }) => downloadFont(latest)); },
     });
   }
   return false;
@@ -588,6 +588,28 @@ async function resolveCopy(font: OpenFont, keepLocal: boolean) {
   }
 }
 
+/**
+ * Loads the saved copy of the open font if it's newer than what this tab has (an agent changed it
+ * while the tab was away) and nothing here is unsaved. Resolves whether it did.
+ */
+export async function reloadIfChanged(id: string): Promise<"reloaded" | "current" | "busy" | "failed"> {
+  const font = opened();
+  if (!font || font.id !== id || !isOpen(font) || onDevice(font)) return "current";
+  if (hasDraft() || font.saving) return "busy";
+  const base = font.baseUpdatedAt;
+  try {
+    const record = await api.getFont(id);
+    // a save that landed meanwhile moved the base on: this copy may be older than it
+    if (!isOpen(font) || hasDraft() || font.saving || font.baseUpdatedAt !== base) return "busy";
+    if (record.updatedAt === base) return "current";
+    installCopy(font, record.doc, record.updatedAt, "saved");
+    void loadVersions();
+    return "reloaded";
+  } catch {
+    return "failed";
+  }
+}
+
 // ---- saved versions ----------------------------------------------------------
 
 export async function loadVersions() {
@@ -603,8 +625,8 @@ export async function loadVersions() {
 }
 
 /** Saves a version now; without a label it's numbered. Returns it, or null when it couldn't be saved. */
-export async function snapshot(label?: string, auto = false): Promise<VersionSummary | null> {
-  if (!auto) track("version_saved");
+export async function snapshot(label?: string, auto = false, quiet = false): Promise<VersionSummary | null> {
+  if (!auto && !quiet) track("version_saved");
   const font = opened();
   const current = doc();
   if (!font || !current || !isOpen(font) || onDevice(font)) return null;
@@ -616,7 +638,7 @@ export async function snapshot(label?: string, auto = false): Promise<VersionSum
     font.changedSinceSnapshot = doc() !== current;
     font.versionRevision++;
     setVersions((list) => [version, ...list.filter((item) => item.id !== version.id)]);
-    if (!auto) {
+    if (!auto && !quiet) {
       play("success");
       toast(`Saved version “${version.label}”`);
     }

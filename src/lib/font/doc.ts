@@ -112,8 +112,12 @@ export function glyphCount(d: FontDoc) {
 }
 
 function previewOf(d: FontDoc) {
-  const text = Array.from(d.name).filter((c) => c === " " || compileGlyph(d, c)?.contours.length).join("").trim();
-  const sample = text.length >= 2 ? text.slice(0, 18) : "Aa Gg";
+  const inked = (c: string) => !!compileGlyph(d, c)?.contours.length;
+  // the name, or the sample, if every letter of it is drawn; else the letters there are (a font still being drawn)
+  const whole = [d.name, d.sample ?? ""].map((t) => t.trim().slice(0, 18)).find((t) => Array.from(t).filter((c) => c !== " ").length >= 2 && Array.from(t).every((c) => c === " " || inked(c)));
+  const drawn = () => CHARSET.filter((c) => /\p{L}/u.test(c) && (!TEMPLATES[c]?.ref || d.glyphs[c]?.mode === "custom") && inked(c)).slice(0, 14).join("");
+  const fallback = () => { const s = drawn(); return s.length >= 2 ? s : "Aa Gg"; };
+  const sample = whole ?? fallback();
   const { d: path, width } = textPreview(d, sample, pairKern);
   if (!path) return null;
   return JSON.stringify({ d: path, w: Math.round(width), t: d.metrics.ascender, b: d.metrics.descender });

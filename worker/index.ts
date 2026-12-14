@@ -163,7 +163,7 @@ const mcp = {
     if (!(await allowed(request, env.RL_MCP, props.userId))) return tooManyRequests();
     const client = props.client ?? (await clientName(env, ctx.auth.clientId));
     const track = (event: string, properties: Record<string, unknown>) => capture(ctx, origin, props.userId, event, { client, ...properties });
-    return handleMcp(request, props, env.LIVE.get(env.LIVE.idFromName(props.userId)), origin, track);
+    return handleMcp(request, { ...props, client: client === "unknown" ? undefined : client }, env.LIVE.get(env.LIVE.idFromName(props.userId)), origin, track);
   },
 };
 

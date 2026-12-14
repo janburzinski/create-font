@@ -1,4 +1,3 @@
-import { track } from "../app/analytics";
 import { Font, Glyph, Path } from "opentype.js";
 import type { FontDoc, Vec } from "../../types/font";
 import { CHARSET } from "../../constants/charset";
@@ -189,16 +188,3 @@ export function buildFont(doc: FontDoc, familyOverride?: string): ArrayBuffer {
 
 /** The exported file's name: the PostScript name, e.g. GuestSans-Regular.otf */
 export const fileName = (doc: FontDoc) => `${fontNames(doc).postScript}.otf`;
-
-export function downloadFont(doc: FontDoc) {
-  const buffer = buildFont(doc);
-  track("font_exported", { glyphs: Object.keys(doc.glyphs).length, kb: Math.round(buffer.byteLength / 1024) });
-  const blob = new Blob([buffer], { type: "font/otf" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = fileName(doc);
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}

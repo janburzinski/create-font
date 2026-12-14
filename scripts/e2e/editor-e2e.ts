@@ -15,6 +15,8 @@ await mkdir(images, { recursive: true });
 const browser = await chromium.launch({ executablePath: exe, headless: true });
 let fixtureId = "";
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
+// the test account may have fonts an agent changed while create was closed; their notice isn't what's tested here
+await page.addInitScript(() => localStorage.setItem("create:agent-changes-seen", JSON.stringify({ "*": 8.64e15 })));
 try {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));

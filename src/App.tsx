@@ -8,7 +8,7 @@ import { forgetIdentity, identify, startAnalytics, trackPage } from "./lib/app/a
 import { navigate, rememberReturn, route, takeReturn } from "./lib/app/router";
 import { installInterfaceSounds } from "./lib/sound/sound";
 import { loadSonner, toast, toasterWanted, wantToaster } from "./lib/app/toasts";
-import { linkAccount } from "./lib/agent/live-link";
+import { linkAccount, tellOpenFont } from "./lib/agent/live-link";
 import { setRequestAccount } from "./lib/data/api";
 import { theme } from "./lib/app/theme";
 import { Icon } from "./components/ui/Icon";
@@ -103,6 +103,8 @@ export function App() {
   // and a font made on this device before signing in moves into the account.
   // Agents connected over MCP work in this tab while you're signed in.
   createEffect(() => linkAccount(readyAccount()));
+  // the account's font open here, so an agent can carry on with it after this tab closes
+  createEffect(() => tellOpenFont(readyAccount() ? store()?.fontId() ?? null : null));
   createEffect(() => setRequestAccount(user() ?? null));
   // Analytics: one page view per section, and events tied to the account while signed in.
   onMount(startAnalytics);

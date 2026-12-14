@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { NO_EDITOR } from "../constants/mcp";
+import type { OpResult } from "../../src/types/agent";
+import type { AgentMeta, AgentState } from "../types/mcp";
+import { runServerOp } from "./headless";
+import { agentState, initAgentTables, recentChanges, setTabFont } from "./agent-state";
 
 /** A tab must confirm a call this fast, or it's treated as gone (a sleeping laptop, a dropped network). */
 const ACK_MS = 4000;
@@ -31,6 +34,8 @@ interface Tab {
 
 /** Calls waiting on tabs at once; more means a client is flooding the editor. */
 const MAX_PENDING = 8;
+/** Tab answered: not a tab (the call ran on the saved fonts). */
+const NO_TAB = Symbol("no tab");
 
 const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { focusAt: 0, sessionEnds: 0, connectedAt: 0 };
 
@@ -41,11 +46,21 @@ const tab = (ws: WebSocket) => (ws.deserializeAttachment() as Tab | null) ?? { f
  */
 export class LiveLink extends DurableObject<{ DB: D1Database }> {
   private pending = new Map<string, Pending>();
+  /** calls run on the saved fonts go one at a time, like they do in a tab */
+  private serverQueue: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
     super(ctx, env);
     // pings are answered without waking the object; their time tells which tabs are still there
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, '{"type":"pong"}'));
+    initAgentTables(ctx.storage.sql);
+  }
+
+  /** What survives between an agent's calls on the saved fonts; changes are told to every tab. */
+  private state(client: string): AgentState {
+    return agentState(this.ctx.storage.sql, client, (message) => {
+      for (const ws of this.ctx.getWebSockets()) { try { ws.send(message); } catch { /* gone */ } }
+    });
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -56,6 +71,9 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
     this.ctx.acceptWebSocket(server);
     // a new connection only becomes the target once the user actually focuses that tab
     server.serializeAttachment({ focusAt: 0, sessionEnds, sessionId, connectedAt: Date.now() } satisfies Tab);
+    // what agents changed while no tab was open
+    const changes = recentChanges(this.ctx.storage.sql);
+    if (changes.length) server.send(JSON.stringify({ type: "agent-changes", changes }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -67,6 +85,7 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
       return;
     }
     if (data.type === "focus") ws.serializeAttachment({ ...tab(ws), focusAt: Date.now() } satisfies Tab);
+    else if (data.type === "font" && typeof (data as { id?: unknown }).id === "string") setTabFont(this.ctx.storage.sql, (data as { id: string }).id.slice(0, 40));
     else if (data.type === "ping") ws.send('{"type":"pong"}');
     else if (typeof data.id !== "string") return;
     const waiting = this.pending.get(data.id!);
@@ -74,6 +93,8 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
     if (data.type === "ack") {
       waiting.acked = true;
       clearTimeout(waiting.ackTimer);
+      // the tab runs the call only after this, so a call given up on (and run here instead) never runs twice
+      ws.send(JSON.stringify({ type: "go", id: data.id }));
     } else if (data.type === "result") {
       this.finish(data.id!, waiting);
       if (data.ok) waiting.settle({ answered: true, value: data.result });
@@ -146,20 +167,29 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
   /**
    * Runs a tool in the most recently focused tab and returns its result. A tab that doesn't confirm
    * the call quickly is dropped and the next one is tried. The tab gets the time left, so a call it
-   * can't start before the agent stops waiting is skipped instead of running late.
+   * can't start before the agent stops waiting is skipped instead of running late. With no tab open,
+   * the tool runs here, on the saved fonts.
    */
-  async call(op: string, args: unknown, timeoutMs = 45_000): Promise<unknown> {
+  async call(op: string, args: Record<string, unknown>, meta: AgentMeta, timeoutMs = 45_000): Promise<{ where: "editor" | "server"; result: OpResult }> {
+    const value = await this.inTab(op, args, meta, timeoutMs);
+    if (value !== NO_TAB) return { where: "editor", result: value as OpResult };
+    const run = this.serverQueue.then(() => runServerOp(this.env.DB, meta, this.state(meta.client || "An agent"), op, args));
+    this.serverQueue = run.catch(() => undefined);
+    return { where: "server", result: await run };
+  }
+
+  private async inTab(op: string, args: unknown, meta: AgentMeta, timeoutMs: number): Promise<unknown> {
     if (this.pending.size >= MAX_PENDING) throw new Error("The create tab is busy with other calls. Wait for them to finish, then try again.");
     const deadline = Date.now() + timeoutMs;
     const tabs = (await this.signedIn(this.liveTabs())).sort((a, b) => tab(b).focusAt - tab(a).focusAt || this.lastSeen(b) - this.lastSeen(a));
     for (const ws of tabs) {
-      const attempt = await this.attempt(ws, op, args, deadline);
+      const attempt = await this.attempt(ws, op, args, deadline, meta.client);
       if (attempt.answered) return attempt.value;
     }
-    throw new Error(NO_EDITOR);
+    return NO_TAB;
   }
 
-  private attempt(ws: WebSocket, op: string, args: unknown, deadline: number): Promise<Attempt> {
+  private attempt(ws: WebSocket, op: string, args: unknown, deadline: number, client?: string): Promise<Attempt> {
     const id = crypto.randomUUID();
     return new Promise<Attempt>((settle, reject) => {
       const timer = setTimeout(() => {
@@ -177,7 +207,7 @@ export class LiveLink extends DurableObject<{ DB: D1Database }> {
       this.pending.set(id, { settle, reject, timer, ackTimer, socket: ws, acked: false });
       try {
         // the tab must start the call well before the deadline, so its answer still arrives in time
-        ws.send(JSON.stringify({ type: "call", id, op, args, startWithin: Math.max(1000, deadline - Date.now() - 15_000) }));
+        ws.send(JSON.stringify({ type: "call", id, op, args, client, startWithin: Math.max(1000, deadline - Date.now() - 15_000) }));
       } catch {
         const waiting = this.pending.get(id);
         if (waiting) this.finish(id, waiting);

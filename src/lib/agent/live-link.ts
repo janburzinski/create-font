@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import type { AgentChangeNote } from "../../types/agent";
 
 /**
  * The link an agent uses to work in this tab (through the MCP server). While signed in, the tab
@@ -31,11 +32,23 @@ function loadOps() {
   });
 }
 
+let openFont: string | null = null;
 const send = (message: unknown) => {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 };
-// the tab you used last is the one an agent works in
-const focused = () => { if (document.visibilityState === "visible") send({ type: "focus" }); };
+/** The font open here: if the tab closes, an agent keeps working on it without naming it. */
+export function tellOpenFont(id: string | null) {
+  openFont = id;
+  if (id) send({ type: "font", id });
+}
+// the tab you used last is the one an agent works in, on the font open in it
+const focused = () => {
+  if (document.visibilityState !== "visible") return;
+  send({ type: "focus" });
+  if (openFont) send({ type: "font", id: openFont });
+};
+/** Calls this tab confirmed, waiting for the server to say go (it doesn't if it gave up and ran them itself). */
+const goAhead = new Map<string, () => void>();
 
 function connect() {
   if (!account || socket) return;
@@ -51,11 +64,24 @@ function connect() {
     idle(() => void loadOps());
   };
   ws.onmessage = async (event) => {
-    let message: { type?: string; id?: string; op?: string; args?: Record<string, unknown>; startWithin?: number };
+    let message: { type?: string; id?: string; op?: string; args?: Record<string, unknown>; startWithin?: number; client?: string; changes?: AgentChangeNote[] };
     try { message = JSON.parse(String(event.data)); } catch { return; }
+    if (message.type === "agent-changes" && Array.isArray(message.changes)) {
+      const changes = message.changes;
+      import("./agent-changes").then(({ noteAgentChanges }) => noteAgentChanges(changes)).catch(() => {});
+      return;
+    }
+    if (message.type === "go" && message.id) { goAhead.get(message.id)?.(); return; }
     if (message.type !== "call" || !message.id || !message.op) return;
     // confirm at once, before any queueing, so the server knows this tab is really here
     ws.send(JSON.stringify({ type: "ack", id: message.id }));
+    const id = message.id;
+    const allowed = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => { goAhead.delete(id); resolve(false); }, 10_000);
+      goAhead.set(id, () => { clearTimeout(timer); goAhead.delete(id); resolve(true); });
+    });
+    // no go: the server stopped waiting for this tab and ran the call itself
+    if (!allowed || ws.readyState !== WebSocket.OPEN) return;
     setAgentActive(true);
     clearTimeout(idleTimer);
     const deadline = Date.now() + (message.startWithin ?? 30_000);
@@ -64,7 +90,7 @@ function connect() {
     try {
       const ops = await loadOps();
       if (!ops) throw new Error(UPDATED);
-      reply({ ok: true, result: await ops.runOp(message.op, message.args ?? {}, deadline) });
+      reply({ ok: true, result: await ops.runOp(message.op, message.args ?? {}, deadline, message.client || undefined) });
     } catch (error) {
       reply({ ok: false, error: error instanceof Error ? error.message : String(error) });
     } finally {
