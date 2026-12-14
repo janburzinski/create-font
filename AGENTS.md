@@ -7,14 +7,15 @@ A font editor: SolidJS + Vite in `src/`, a Cloudflare Worker + D1 in `worker/`. 
 ```
 src/
   App.tsx, index.tsx   app shell and routing
-  views/               one file per page or section (Design, Glyphs, Write, Test, Library, SignIn, Agents, SoundLab)
+  views/               one file per page or section (Design, Glyphs, Write, Test, Library, SignIn, Agents, SoundLab, DesignSystem)
   components/
     chrome/            top bar and account menu
     editor/            canvases and editors used inside a font (Stage, GlyphEditor, GlyphSvg, KerningPanel, RoundingHandles)
     export/            export dialogs and buttons (Font info, Family, Web font, Image)
     library/           library dialogs
     panels/            Preview and History
-    ui/                generic controls (Icon, Menu, Modal, Popover, RulerSlider, Segmented)
+    ui/                generic controls (Button, Input, Kbd, Chip, Spinner, Icon, Menu, Modal, Popover, RulerSlider, Segmented)
+    catalog/           the design system at /design: Playground, Example, one file of pages per group, registry
   lib/
     glyphs/            how letters are drawn: templates, pen strokes, compile, geometry, snapping, rounding, kerning, fitting
     font/              the font document: normalising, metadata, live font payloads
@@ -46,6 +47,7 @@ Rules:
 - Import directly from the file that defines something; no `index.ts` barrels.
 - `constants/` and `types/` don't import from `lib/` or `components/`.
 - Code that only runs on demand (export, agent tools, sound engine, editor views) is loaded with `import()`; keep it out of the main bundle (about 104 KB today).
+- A new generic control goes in `components/ui/` and gets a page in the design system (`components/catalog/`, listed in `registry.ts`), with a Playground for its props and states. New code uses the ui components (`<Button>`, `<Input>`) rather than writing `class="btn …"` by hand.
 - The site sends a strict Content-Security-Policy (built into `_headers` by `vite.config.ts`): no `eval`/`new Function`, no inline scripts, third-party origins only where listed.
 
 ## Checking a change
@@ -57,7 +59,7 @@ npx vite build && npx vite preview --port 5201      # then, one preview at a tim
 bun scripts/e2e/api-check.ts http://localhost:5201
 ```
 
-The browser suites (`scripts/e2e/shell-e2e.ts`, `editor-e2e.ts`, `guest-e2e.ts`, `mcp-e2e.ts` with `mcp-harness.ts`) need Playwright; their headers say how to run them. Local sign-up uses Cloudflare's always-passing Turnstile test keys (`.dev.vars.example`).
+The browser suites (`scripts/e2e/shell-e2e.ts`, `editor-e2e.ts`, `guest-e2e.ts`, `design-e2e.ts`, `mcp-e2e.ts` with `mcp-harness.ts`) need Playwright; their headers say how to run them. Local sign-up uses Cloudflare's always-passing Turnstile test keys (`.dev.vars.example`).
 
 ## Deploying
 

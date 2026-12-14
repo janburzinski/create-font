@@ -42,8 +42,12 @@ const P: Record<string, () => JSX.Element> = {
   logOut: () => <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></>,
   bot: () => <><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M12 8V4H8" /><path d="M2 14h1M21 14h1M9 13v2M15 13v2" /></>,
   eye: () => <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  search: () => <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
+  menu: () => <path d="M4 7h16M4 12h16M4 17h16" />,
   inspector: () => <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M15 3v18" /></>,
 };
+
+export const ICON_NAMES = Object.keys(P);
 
 export function Icon(props: { name: keyof typeof P | string; size?: number; class?: string }) {
   return (

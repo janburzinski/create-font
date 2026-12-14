@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "./Icon";
-import type { MenuEntry } from "../../types/ui";
+import type { MenuEntry, MenuItem } from "../../types/ui";
 
 /** A small menu that drops down from a button, right-aligned to it, kept inside the window. */
 export function Menu(props: {
@@ -80,39 +80,46 @@ export function Menu(props: {
           else if (e.key === "Tab") closeAndFocus();
         }}
       >
-        <For each={props.items}>
-          {(entry) => {
-            if ("separator" in entry) return <div class="menu-sep" role="separator" />;
-            if ("heading" in entry) return <div class="menu-heading" role="presentation">{entry.heading}</div>;
-            const it = entry;
-            return (
-            <button
-              type="button"
-              role={it.checked === undefined ? "menuitem" : it.checkbox ? "menuitemcheckbox" : "menuitemradio"}
-              data-silent={it.silent ? "" : undefined}
-              aria-checked={it.checked === undefined ? undefined : it.checked}
-              class="menu-item"
-              disabled={it.disabled}
-              onClick={() => {
-                props.onClose();
-                it.onSelect();
-              }}
-            >
-              <Show when={it.icon}>
-                <Icon name={it.icon!} />
-              </Show>
-              <span>{it.label}</span>
-              <Show when={it.hint}>
-                <span class="menu-hint">{it.hint}</span>
-              </Show>
-              <Show when={it.checked}>
-                <span class="menu-check"><Icon name="check" /></span>
-              </Show>
-            </button>
-            );
-          }}
-        </For>
+        <MenuItems items={props.items} onPick={() => props.onClose()} />
       </div>
     </Portal>
+  );
+}
+
+/** The rows of a menu: items, separators and headings. Menu places them under a button. */
+export function MenuItems(props: { items: MenuEntry[]; onPick?: (item: MenuItem) => void }) {
+  return (
+    <For each={props.items}>
+        {(entry) => {
+          if ("separator" in entry) return <div class="menu-sep" role="separator" />;
+          if ("heading" in entry) return <div class="menu-heading" role="presentation">{entry.heading}</div>;
+          const it = entry;
+          return (
+          <button
+            type="button"
+            role={it.checked === undefined ? "menuitem" : it.checkbox ? "menuitemcheckbox" : "menuitemradio"}
+            data-silent={it.silent ? "" : undefined}
+            aria-checked={it.checked === undefined ? undefined : it.checked}
+            class="menu-item"
+            disabled={it.disabled}
+            onClick={() => {
+              props.onPick?.(it);
+              it.onSelect();
+            }}
+          >
+            <Show when={it.icon}>
+              <Icon name={it.icon!} />
+            </Show>
+            <span>{it.label}</span>
+            <Show when={it.hint}>
+              <span class="menu-hint">{it.hint}</span>
+            </Show>
+            <Show when={it.checked}>
+              <span class="menu-check"><Icon name="check" /></span>
+            </Show>
+          </button>
+          );
+        }}
+    </For>
   );
 }
