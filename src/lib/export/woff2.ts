@@ -30,6 +30,9 @@ const checksum = (bytes: Uint8Array, from: number, length: number) => {
  * null transform: the tables, sorted by tag, go into one Brotli stream back to back. Like fontTools,
  * the head table gets flag bit 11 ("losslessly transformed") and a new checkSumAdjustment for the font
  * a decoder rebuilds. No metadata or private block.
+ *
+ * Table boundaries are compression hints for the browser encoder. Native Brotli chooses
+ * its own block boundaries; both encoders must preserve the same concatenated table bytes.
  */
 export function woff2(font: ArrayBuffer, compress = brotliCompress): Uint8Array {
   const src = new Uint8Array(font);
