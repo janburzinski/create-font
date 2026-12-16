@@ -31,7 +31,7 @@ const checksum = (bytes: Uint8Array, from: number, length: number) => {
  * the head table gets flag bit 11 ("losslessly transformed") and a new checkSumAdjustment for the font
  * a decoder rebuilds. No metadata or private block.
  */
-export function woff2(font: ArrayBuffer): Uint8Array {
+export function woff2(font: ArrayBuffer, compress = brotliCompress): Uint8Array {
   const src = new Uint8Array(font);
   const view = new DataView(font);
   const flavor = view.getUint32(0);
@@ -88,7 +88,7 @@ export function woff2(font: ArrayBuffer): Uint8Array {
     stream.set(t.data, at);
     at += t.data.length;
   });
-  const compressed = brotliCompress(stream, { boundaries });
+  const compressed = compress(stream, { boundaries });
 
   const directory: number[] = [];
   for (const t of tables) {

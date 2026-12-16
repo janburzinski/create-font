@@ -3,6 +3,7 @@ import { CHARSET } from "../../constants/charset";
 import { compileGlyph } from "../glyphs/compile";
 import { ascii, fontNames } from "../font/font-info";
 import { buildFont } from "./otf";
+import type { brotliCompress } from "./brotli";
 import { woff2 } from "./woff2";
 import type { FontFormat, FamilyOptions, BuiltFont, PenPlan } from "../../types/export";
 import { WEIGHT_NAMES } from "../../constants/font-info";
@@ -155,14 +156,14 @@ export function fontFaceCss(fonts: Pick<BuiltFont, "names" | "base" | "unicodeRa
 export const familyFileName = (doc: FontDoc) => ascii(fontNames(doc).family).replace(/[^A-Za-z0-9]/g, "") || fontNames(doc).postScript.split("-")[0];
 
 /** Builds the font's files in the given formats. */
-export function buildFiles(doc: FontDoc, formats: FontFormat[]): BuiltFont {
+export function buildFiles(doc: FontDoc, formats: FontFormat[], compress?: typeof brotliCompress): BuiltFont {
   const names = fontNames(doc);
   const otf = buildFont(doc);
   return {
     base: names.postScript,
     names,
     otf: formats.includes("otf") ? new Uint8Array(otf) : undefined,
-    woff2: formats.includes("woff2") ? woff2(otf) : undefined,
+    woff2: formats.includes("woff2") ? woff2(otf, compress) : undefined,
     unicodeRange: unicodeRange(doc),
   };
 }
