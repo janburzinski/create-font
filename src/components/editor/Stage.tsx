@@ -30,7 +30,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const [size, setSize] = createSignal({ w: 800, h: 400 });
   const [points, setPoints] = createSignal(true);
   const [solid, setSolid] = createSignal(false);
-  const [gesture, setGesture] = createSignal<{ id: number; origin: Vec; edit: StageEdit } | null>(null);
+  const [gesture, setGesture] = createSignal<{ id: number; origin: Vec; edit: StageEdit; view: { s: number; ox: number; oy: number } } | null>(null);
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null);
   const [selIdx, setSelIdx] = createSignal<number | null>(null);
   const [guides, setGuides] = createSnapGuides();
@@ -55,16 +55,29 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
   const text = createMemo(() => props.doc.sample || "Handgloves");
   const layout = createMemo(() => layoutText(props.doc, text(), pairKern));
   const metrics = createMemo(() => props.doc.metrics);
-  const width = createMemo(() => Math.max(layout().width, 200));
   const view = createMemo(() => {
+    // Keep pointer deltas in the same coordinate system until release.
+    const active = gesture();
+    if (active) return active.view;
     const { w, h } = size();
     const m = metrics();
-    const top = Math.max(m.ascender, m.capHeight) + 140;
-    const bottom = m.descender - 60;
+    const sample = layout();
+    let top = Math.max(m.ascender, m.capHeight, m.xHeight) + 140;
+    let bottom = m.descender - 60;
+    let left = 0, right = Math.max(sample.width, 200);
+    // Custom outlines can extend beyond both the metrics and the advance box.
+    for (const { glyph, x } of sample.items) {
+      if (!glyph?.bounds) continue;
+      const b = glyph.bounds;
+      top = Math.max(top, b.maxY);
+      bottom = Math.min(bottom, b.minY);
+      left = Math.min(left, x + glyph.dx + b.minX);
+      right = Math.max(right, x + glyph.dx + b.maxX);
+    }
     const padL = 120, padR = 40, padT = 84, padB = 34;
-    const wUnits = width();
-    const s = Math.max(0.02, Math.min((w - padL - padR) / wUnits, (h - padT - padB) / (top - bottom)));
-    const ox = padL + (w - padL - padR - wUnits * s) / 2;
+    const wUnits = right - left;
+    const s = Math.min(Math.max(1, w - padL - padR) / wUnits, Math.max(1, h - padT - padB) / (top - bottom));
+    const ox = padL + (w - padL - padR - wUnits * s) / 2 - left * s;
     const oy = padT + top * s + (h - padT - padB - (top - bottom) * s) / 2;
     return { s, ox, oy };
   });
@@ -79,7 +92,7 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     host.focus({ preventScroll: true });
     moves.flush();
     capture(host, e.pointerId);
-    setGesture({ id: e.pointerId, origin: [e.clientX, e.clientY], edit });
+    setGesture({ id: e.pointerId, origin: [e.clientX, e.clientY], edit, view: view() });
   };
 
   const startXform = (e: PointerEvent, idx: number, handle: Handle) => {
@@ -214,14 +227,14 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     navigate({ name: "font", id: props.fontId, view: "glyphs" });
   };
 
-  /** Label positions, pushed apart so they never overlap. */
+  /** Work upwards so each label stays above its own guide. */
   const labelYs = createMemo(() => {
     const m = metrics();
-    const all = [...METRIC_LINES.map((l) => ({ key: l.key as string, y: Y(m[l.key]) - 5 })), { key: "baseline", y: Y(0) - 5 }].sort((a, b) => a.y - b.y);
+    const all = [...METRIC_LINES.map((l) => ({ key: l.key as string, y: Y(m[l.key]) - 5 })), { key: "baseline", y: Y(0) - 5 }].sort((a, b) => b.y - a.y);
     const out: Record<string, number> = {};
-    let prev = -Infinity;
+    let prev = Infinity;
     for (const l of all) {
-      const y = Math.max(l.y, prev + 13);
+      const y = Math.min(l.y, prev - 16);
       out[l.key] = y;
       prev = y;
     }
@@ -299,13 +312,18 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
               <line class="m-hit" x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])}
                 onPointerDown={(e) => metricDown(e, ml.key)} />
               <line class="m-line" classList={{ active: activeMetric() === ml.key }} x1={0} x2={size().w} y1={Y(metrics()[ml.key])} y2={Y(metrics()[ml.key])} />
-              <text class="m-label" x={14} y={labelYs()[ml.key]}>
-                {ml.label} {String(metrics()[ml.key]).replace("-", "−")}
-              </text>
             </g>
           )}
         </For>
         <line class="m-line base" x1={0} x2={size().w} y1={Y(0)} y2={Y(0)} />
+        {/* Paint the labels above every guide, including closely spaced neighbours. */}
+        <For each={METRIC_LINES}>
+          {(ml) => (
+            <text class="m-label" x={14} y={labelYs()[ml.key]}>
+              {ml.label} {String(metrics()[ml.key]).replace("-", "−")}
+            </text>
+          )}
+        </For>
         <text class="m-label" x={14} y={labelYs().baseline}>baseline 0</text>
 
         {/* advance lines */}
