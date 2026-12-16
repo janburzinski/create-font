@@ -15,4 +15,7 @@ window.addEventListener("vite:preloadError", (event) => {
   location.reload();
 });
 
-render(() => <App />, document.getElementById("root")!);
+const root = document.getElementById("root")!;
+// /design and /design/<page>: the design system, in its own chunk
+if (/^\/design(\/|$)/.test(location.pathname)) void import("./views/DesignSystem").then(({ DesignSystem }) => render(() => <DesignSystem />, root));
+else render(() => <App />, root);

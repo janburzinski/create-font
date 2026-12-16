@@ -1,3 +1,5 @@
+import type { JSX } from "solid-js";
+
 export type View = "design" | "glyphs" | "write" | "test";
 
 export type Route =
@@ -81,4 +83,27 @@ export interface ImageChoice {
   format: "svg" | "png";
   ink: string;
   background?: string;
+}
+
+export type ButtonVariant = "default" | "primary" | "ghost" | "danger" | "destructive";
+export type ButtonSize = "sm" | "md" | "lg";
+
+export interface ButtonProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-pressed"> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** an icon before the label */
+  icon?: string;
+  /** an icon after the label, drawn quieter (a chevron, an arrow) */
+  iconEnd?: string;
+  /** a square button showing only the icon; the label is kept for screen readers */
+  iconOnly?: boolean;
+  /** an on/off button: sets aria-pressed */
+  pressed?: boolean;
+  /** the menu or popover this button opens is open */
+  open?: boolean;
+}
+
+export interface InputProps extends JSX.InputHTMLAttributes<HTMLInputElement> {
+  /** a short right-aligned number field, in mono */
+  numeric?: boolean;
 }
