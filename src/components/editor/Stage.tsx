@@ -227,14 +227,14 @@ export function Stage(props: { doc: FontDoc; fontId: string }) {
     navigate({ name: "font", id: props.fontId, view: "glyphs" });
   };
 
-  /** Label positions, pushed apart so they never overlap. */
+  /** Work upwards so each label stays above its own guide. */
   const labelYs = createMemo(() => {
     const m = metrics();
-    const all = [...METRIC_LINES.map((l) => ({ key: l.key as string, y: Y(m[l.key]) - 5 })), { key: "baseline", y: Y(0) - 5 }].sort((a, b) => a.y - b.y);
+    const all = [...METRIC_LINES.map((l) => ({ key: l.key as string, y: Y(m[l.key]) - 5 })), { key: "baseline", y: Y(0) - 5 }].sort((a, b) => b.y - a.y);
     const out: Record<string, number> = {};
-    let prev = -Infinity;
+    let prev = Infinity;
     for (const l of all) {
-      const y = Math.max(l.y, prev + 16);
+      const y = Math.min(l.y, prev - 16);
       out[l.key] = y;
       prev = y;
     }

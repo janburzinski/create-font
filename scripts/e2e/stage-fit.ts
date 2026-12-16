@@ -36,6 +36,12 @@ try {
   }
   for (const text of [sample, "hj", "h".repeat(40)]) {
     await input.fill(text);
+    const offsets = await stage.evaluate(el => {
+      const guides = el.querySelectorAll(".m-line");
+      return [...el.querySelectorAll(".m-label")].map((label, i) =>
+        Number(guides[i].getAttribute("y1")) - Number(label.getAttribute("y")));
+    });
+    assert.ok(offsets.every(offset => offset >= 4.99), "each label stays above its guide");
     const clipped = await stage.evaluate(el => {
       const area = el.getBoundingClientRect();
       const bar = el.querySelector(".stage-bar")!.getBoundingClientRect();
