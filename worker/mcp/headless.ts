@@ -1,3 +1,4 @@
+import { compressFont } from "../utils/font-compression";
 import type { FontDoc, FontSummary, VersionSummary } from "../../src/types/font";
 import type { AgentBackend, AgentFont, OpResult } from "../../src/types/agent";
 import { createOps, fail } from "../../src/lib/agent/ops";
@@ -201,7 +202,7 @@ export function serverOps(db: D1Database, meta: AgentMeta, state: AgentState) {
       return "create isn't open in a browser, so there's nothing on screen to move. The font is saved; the user sees your changes when they open it.";
     },
     async build(doc, formats) {
-      return buildFiles(doc, formats);
+      return buildFiles(doc, formats, compressFont);
     },
   };
   return createOps(backend);

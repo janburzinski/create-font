@@ -14,6 +14,7 @@ import { newDoc } from "../../src/lib/font/doc";
 import { buildFont } from "../../src/lib/export/otf";
 import { PRESETS } from "../../src/constants/defaults";
 import { brotliCompress } from "../../src/lib/export/brotli";
+import { compressFont } from "../../worker/utils/font-compression";
 import { woff2 } from "../../src/lib/export/woff2";
 import { crc32, zip } from "../../src/lib/export/zip";
 import { buildFiles, cssString, familyMember, familyMembers, fontFaceCss, penPlans } from "../../src/lib/export/webfont";
@@ -134,6 +135,14 @@ for (const preset of ["Geometric", "Broad nib", "Black", "Hairline"]) {
   const web = woff2(otf.buffer as ArrayBuffer);
   const ms = performance.now() - t;
   const { tables, version } = readWoff2(web);
+  let compressed = false;
+  const native = readWoff2(woff2(otf.buffer as ArrayBuffer, (stream) => {
+    compressed = true;
+    return compressFont(stream);
+  }));
+  check(compressed, "WOFF2 uses the supplied compressor");
+  assert.deepEqual(native.tables, tables, `${preset}: server and browser decode to identical tables`);
+  assert.deepEqual(native.version, version);
   const original = tablesOf(otf);
   check([...original.keys()].sort().join() === [...tables.keys()].join(), `${preset}: same tables`);
   for (const [tag, data] of original) {
